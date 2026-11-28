@@ -46,9 +46,7 @@ std::size_t comic_pose_index(const RuntimeState &state) {
     // All animated states use 3 frames (0, 1, 2), wrap animation_frame modulo 3
     const std::uint8_t wrapped_frame =
         static_cast<std::uint8_t>(state.player.animation_frame % 3U);
-    const std::size_t frame_offset =
-        static_cast<std::size_t>(wrapped_frame) * 2U;
-    return state_offset + frame_offset;
+    return state_offset + static_cast<std::size_t>(wrapped_frame);
   }
 
   // For non-animated states, just return the state offset
