@@ -67,5 +67,9 @@ check-compiler_warnings:
 
 	@cmake --build build --config Debug
 
+run-tests:
+	@SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy cd build; ctest --output-on-failure --build-config Debug
+	@SDL_VIDEODRIVER=dummy cd build; ./comic2_renderer_demo
+
 runapp: build
 	@./build/comic2_reimpl reference/original
