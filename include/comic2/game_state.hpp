@@ -66,18 +66,14 @@ enum class PlayerAnimationState : std::uint8_t {
 
 constexpr std::size_t kAnimationFrameOffsetIdle = 0U;
 constexpr std::size_t kAnimationFrameOffsetWallClimb = 0U;
-constexpr std::size_t kAnimationFrameOffsetSwim = 8U;
-constexpr std::size_t kAnimationFrameOffsetJump = 8U;
-constexpr std::size_t kAnimationFrameOffsetAttack = 14U;
-constexpr std::size_t kAnimationFrameOffsetHurt = 20U;
-constexpr std::size_t kAnimationFrameOffsetDeath = 26U;
+constexpr std::size_t kAnimationFrameOffsetSwim = 0U;
+constexpr std::size_t kAnimationFrameOffsetJump = 1U;
+constexpr std::size_t kAnimationFrameOffsetAttack = 0U;
+constexpr std::size_t kAnimationFrameOffsetHurt = 0U;
+constexpr std::size_t kAnimationFrameOffsetDeath = 0U;
 
 inline bool is_animated_state(PlayerAnimationState state) {
-  return state == PlayerAnimationState::WalkCycle ||
-         state == PlayerAnimationState::JumpRise ||
-         state == PlayerAnimationState::JumpFall ||
-         state == PlayerAnimationState::Attack ||
-         state == PlayerAnimationState::Hurt;
+  return state == PlayerAnimationState::WalkCycle;
 }
 
 inline std::size_t get_state_frame_offset(PlayerAnimationState state) {

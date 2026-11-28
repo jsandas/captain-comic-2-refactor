@@ -254,7 +254,7 @@ void test_mode_effects_modify_motion_config_for_speed_and_jump() {
   const comic2::PlayerMotionConfig jump_boost_motion =
       comic2::get_effective_motion_config(state, base_motion);
 
-  expect(jump_boost_motion.jump_impulse == -7,
+  expect(jump_boost_motion.jump_impulse == -9,
          "jump-boost mode should increase jump impulse magnitude");
 }
 

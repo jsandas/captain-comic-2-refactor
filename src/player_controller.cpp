@@ -66,45 +66,53 @@ void update_animation_state_from_physics(RuntimeState &state) {
 
   // Death takes priority
   if (player.hp == 0) {
-    player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::Death);
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Death);
     return;
   }
 
   // Hurt animation
   if (player.damage_recoil_ticks > 0) {
-    player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::Hurt);
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Hurt);
     return;
   }
 
   // Attack animation (active when firing)
   if (player.weapon_cooldown > 0) {
-    player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::Attack);
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Attack);
     return;
   }
 
   // Airborne states
   if (player.is_airborne) {
     if (player.y_vel < 0) {
-      player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::JumpRise);
+      player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::JumpRise);
     } else {
-      player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::JumpFall);
+      player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::JumpFall);
     }
     return;
   }
 
   // Horizontal movement
   if (player.x_vel != 0) {
-    player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
     return;
   }
 
   // Default idle
-  player.animation_state = static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
 }
 
 void increment_animation_frame(RuntimeState &state) {
   auto &player = state.player;
-  const auto anim_state = static_cast<PlayerAnimationState>(player.animation_state);
+  const auto anim_state =
+      static_cast<PlayerAnimationState>(player.animation_state);
 
   // Only increment frames for animated states
   if (is_animated_state(anim_state)) {
@@ -113,8 +121,9 @@ void increment_animation_frame(RuntimeState &state) {
     if (player.animation_ticks >= 8) {
       player.animation_ticks = 0;
       player.animation_frame++;
-      // Limit frame count based on state (4 frames is common)
-      player.animation_frame = static_cast<std::uint8_t>(player.animation_frame % 4);
+      // Limit frame count based on state (3 frames for all animated states)
+      player.animation_frame =
+          static_cast<std::uint8_t>(player.animation_frame % 3);
     }
   }
 }
