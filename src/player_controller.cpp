@@ -121,9 +121,9 @@ void increment_animation_frame(RuntimeState &state) {
     if (player.animation_ticks >= 8) {
       player.animation_ticks = 0;
       player.animation_frame++;
-      // Limit frame count based on state (4 frames is common)
+      // Limit frame count based on state (3 frames for all animated states)
       player.animation_frame =
-          static_cast<std::uint8_t>(player.animation_frame % 4);
+          static_cast<std::uint8_t>(player.animation_frame % 3);
     }
   }
 }
