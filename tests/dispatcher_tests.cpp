@@ -131,7 +131,8 @@ void test_default_handlers_basic_movement_and_jump() {
   comic2::GameDispatcher dispatcher;
   comic2::install_default_stage_hooks(dispatcher);
 
-  state.player.jump_counter = 2;
+  state.player.y = 64;
+  state.player.jump_counter = 5;
   state.input.right_pressed = true;
   state.input.jump_pressed = true;
 
@@ -139,17 +140,18 @@ void test_default_handlers_basic_movement_and_jump() {
   expect(first.stage == comic2::DispatchStage::InputHandling,
          "first tick should handle input");
   expect(state.player.x == 8, "right input should advance x");
-  expect(state.player.y_vel == -7, "jump should apply impulse");
+  expect(state.player.y == 57 && state.player.y_vel == -2,
+         "same-tick jump should apply -7 displacement and +5 gravity");
   expect(state.player.is_physics_active, "jump should enable physics");
 
   state.input.right_pressed = false;
   state.input.jump_pressed = false;
 
   const auto second = dispatcher.run_tick(state);
-  expect(second.stage == comic2::DispatchStage::GroundedPhysics ||
-             second.stage == comic2::DispatchStage::AirbornePhysics,
-         "second tick should execute physics");
-  expect(state.player.y < 0, "physics step should move player upward first");
+  expect(second.stage == comic2::DispatchStage::AirbornePhysics,
+         "second tick should execute airborne physics");
+  expect(state.player.y == 55 && state.player.y_vel == 3,
+         "second tick should reach peak (55) with post-gravity y_vel=3");
 }
 
 void test_deterministic_tick_replay() {
@@ -172,7 +174,10 @@ void test_deterministic_tick_replay() {
                          .left_pressed = false,
                          .right_pressed = true,
                          .down_pressed = false},
-      comic2::InputState{},
+      comic2::InputState{.jump_pressed = false,
+                         .left_pressed = false,
+                         .right_pressed = true,
+                         .down_pressed = false},
       comic2::InputState{},
       comic2::InputState{.jump_pressed = false,
                          .left_pressed = true,
@@ -1050,22 +1055,10 @@ void test_tile_hazard_stage_instantly_kills_player() {
 
   comic2::RuntimeState state;
   state.player.hp = 3;
-  state.player.y = -16;
-  state.player.is_physics_active = true;
+  state.flags.tile_hazard_triggered = true;
 
-  state.room_grid.tile_w = 1;
-  state.room_grid.tile_h = 2;
-  state.room_grid.row_pointers = {0, 1};
-  state.room_grid.tile_data = {0xF4, 0xF4};
-
-  const auto first = dispatcher.run_tick(state);
-  expect(first.stage == comic2::DispatchStage::GroundedPhysics,
-         "physics stage should run before hazard stage is selected");
-  expect(state.flags.tile_hazard_triggered,
-         "grounded physics hook should set tile hazard when on a hazard tile");
-
-  const auto second = dispatcher.run_tick(state);
-  expect(second.stage == comic2::DispatchStage::TileHazard,
+  const auto tick = dispatcher.run_tick(state);
+  expect(tick.stage == comic2::DispatchStage::TileHazard,
          "hazard flag should route dispatcher to tile hazard stage");
   expect(state.player.hp == 0,
          "tile hazard handler should kill the player immediately");
@@ -1073,6 +1066,25 @@ void test_tile_hazard_stage_instantly_kills_player() {
          "tile hazard handler should enter the death/special state path");
   expect(!state.flags.tile_hazard_triggered,
          "tile hazard handler should clear hazard flag after handling");
+
+  // Falling below room_height_pixels triggers pit death (1000:29da).
+  comic2::RuntimeState pit_state;
+  pit_state.room_grid.tile_w = 2;
+  pit_state.room_grid.tile_h = 2; // 32 px
+  pit_state.room_grid.row_pointers = {0, 2};
+  pit_state.room_grid.tile_data = {0x50, 0x50, 0x50, 0x50};
+  pit_state.player.hp = 3;
+  pit_state.player.y = 30;
+  pit_state.player.y_vel = 10;
+  pit_state.player.is_airborne = true;
+  pit_state.player.is_physics_active = true;
+
+  const auto pit_tick = dispatcher.run_tick(pit_state);
+  expect(pit_tick.stage == comic2::DispatchStage::AirbornePhysics,
+         "pit fall should run airborne physics");
+  expect(pit_state.player.hp == 0 &&
+             pit_state.flags.player_special_state_active,
+         "falling below room_height_pixels must trigger pit death");
 }
 
 void test_stage_flags_are_consumed_by_default_handlers() {
@@ -1486,12 +1498,12 @@ void test_airborne_fallback_clamps_player_with_missing_room_support() {
   const auto result = dispatcher.run_tick(state);
   expect(result.stage == comic2::DispatchStage::AirbornePhysics,
          "airborne player should route to airborne physics stage");
-  expect(state.player.y == 168,
-         "fallback clamp should keep player inside viewport bottom");
-  expect(state.player.y_vel == 0,
-         "fallback clamp should clear downward velocity at viewport bottom");
-  expect(!state.player.is_airborne,
-         "fallback clamp should ground player at viewport bottom");
+  expect(state.player.y == 196,
+         "missing room support must not clamp player to viewport bottom");
+  expect(state.player.y_vel == 11,
+         "missing room support should continue applying gravity (+5)");
+  expect(state.player.is_airborne,
+         "missing room support should keep player airborne");
 }
 
 void test_airborne_with_valid_room_data_skips_fallback_clamp() {

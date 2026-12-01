@@ -195,10 +195,8 @@ void clamp_player_to_room_bounds(RuntimeState &state) {
   const std::int32_t room_pixel_h =
       static_cast<std::int32_t>(state.room_grid.tile_h) * kTileSizePixels;
 
-  const std::int32_t max_x =
-      std::min<std::int32_t>(319, std::max<std::int32_t>(0, room_pixel_w - 8));
-  const std::int32_t max_y = std::min<std::int32_t>(
-      199, std::max<std::int32_t>(0, room_pixel_h - kTileSizePixels));
+  const std::int32_t max_x = std::max<std::int32_t>(0, room_pixel_w - 16);
+  const std::int32_t max_y = std::max<std::int32_t>(0, room_pixel_h - 32);
 
   if (state.player.x < 0) {
     state.player.x = 0;
@@ -807,6 +805,18 @@ initialize_runtime_scene(RuntimeState &state,
     if (load.room_grid_loaded) {
       candidate_state.player.is_physics_active = true;
       clamp_player_to_room_bounds(candidate_state);
+      const std::int32_t vp_w =
+          candidate_state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+      const std::int32_t vp_h =
+          candidate_state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
+      camera_update_x_follow_comic_clamped(
+          candidate_state, vp_w,
+          static_cast<std::int32_t>(candidate_state.room_grid.tile_w) *
+              kTileSizePixels);
+      camera_update_y_follow_comic_clamped(
+          candidate_state, vp_h,
+          static_cast<std::int32_t>(candidate_state.room_grid.tile_h) *
+              kTileSizePixels);
       candidate_state.assets_root = canonical_candidate;
       candidate_state.level_data =
           get_level_runtime_data(candidate_state.current_level);

@@ -2477,7 +2477,7 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
     } else if (input.any_key_pressed || input.jump_pressed ||
                input.fire_pressed || input.pause_pressed ||
                input.mode_activate_pressed || input.left_pressed ||
-               input.right_pressed || input.down_pressed) {
+               input.right_pressed || input.up_pressed || input.down_pressed) {
       return transition_game_lifecycle(state, GameLifecycleState::Intro);
     }
     return true;

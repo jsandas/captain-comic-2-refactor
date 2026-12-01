@@ -1201,11 +1201,26 @@ void test_phase16_interactive_key_rebinding_ui_and_input_handler() {
   expect(std::filesystem::exists(temp_dir / "KEYS.DEF"),
          "Completed key rebinding must persist KEYS.DEF");
 
-  // Verify apply_dos_scancode_to_input maps custom scancodes
+  // Verify apply_dos_scancode_to_input maps custom scancodes & mode/inventory
+  // keys
   comic2::InputState mapped_input{};
   comic2::apply_dos_scancode_to_input(mapped_input, 0x2AU, state.key_bindings);
   expect(mapped_input.fire_pressed,
          "Custom Fire scancode 0x2A must map to fire_pressed");
+
+  comic2::InputState up_input{};
+  comic2::apply_dos_scancode_to_input(up_input, state.key_bindings.up,
+                                      state.key_bindings);
+  expect(up_input.up_pressed && !up_input.mode_activate_pressed,
+         "DOS up binding must set up_pressed and not mode_activate_pressed");
+
+  comic2::InputState mode_input{};
+  comic2::apply_dos_scancode_to_input(mode_input, 0x49U, state.key_bindings);
+  comic2::apply_dos_scancode_to_input(mode_input, 0x51U, state.key_bindings);
+  comic2::apply_dos_scancode_to_input(mode_input, 0x47U, state.key_bindings);
+  expect(mode_input.mode_prev_pressed && mode_input.mode_next_pressed &&
+             mode_input.inventory_pressed,
+         "PgUp/PgDn/Home scancodes must map to mode prev/next/inventory");
 
   std::filesystem::remove_all(temp_dir);
 }

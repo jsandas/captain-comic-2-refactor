@@ -4,8 +4,164 @@
 
 #include "comic2/audio.hpp"
 #include "comic2/projectiles.hpp"
+#include "comic2/renderer.hpp"
 
 namespace comic2 {
+
+namespace {
+
+bool has_valid_room_grid(const RoomTileGrid &grid) {
+  return grid.tile_w > 0 && grid.tile_h > 0 &&
+         grid.row_pointers.size() >= grid.tile_h;
+}
+
+void run_airborne_physics_body(RuntimeState &state,
+                               const PlayerMotionConfig &effective_motion,
+                               const TileCollisionConfig &collision) {
+  // 1. Variable-height accumulative jump thrust (1000:2a10..2a31).
+  if (state.player.jump_counter > 0U) {
+    --state.player.jump_counter;
+    if (state.player.jump_counter > 0U) {
+      if (state.input.jump_pressed) {
+        state.player.y_vel = static_cast<std::int16_t>(
+            state.player.y_vel + effective_motion.jump_impulse);
+      } else if (effective_motion.truncate_jump_on_release) {
+        state.player.jump_counter = 0U;
+        queue_audio_event(state, AudioEvent::JumpTruncate);
+      }
+    }
+  }
+
+  // 2. Vertical integration & gravity (1000:2a31..2a53).
+  state.player.prev_y_vel = state.player.y_vel;
+  std::int32_t next_y =
+      static_cast<std::int32_t>(state.player.y) + state.player.y_vel;
+  if (next_y < 0) {
+    next_y = 0;
+  }
+  state.player.y = static_cast<std::int16_t>(next_y);
+  state.player.y_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
+      static_cast<std::int32_t>(state.player.prev_y_vel) +
+          effective_motion.gravity_per_tick,
+      effective_motion.max_fall_speed));
+
+  // 3. Horizontal air momentum & 8-px stepping (1000:2a54..2a9e).
+  if (effective_motion.accumulate_air_drift) {
+    if (state.input.left_pressed) {
+      state.player.facing_right = false;
+      state.player.x_vel = static_cast<std::int16_t>(std::max<std::int32_t>(
+          state.player.x_vel - effective_motion.air_drift_step,
+          -effective_motion.max_air_drift));
+    }
+    if (state.input.right_pressed) {
+      state.player.facing_right = true;
+      state.player.x_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
+          state.player.x_vel + effective_motion.air_drift_step,
+          effective_motion.max_air_drift));
+    }
+    if (state.player.x_vel < 0) {
+      ++state.player.x_vel;
+      move_left_step_grounded(state, effective_motion, collision);
+    } else if (state.player.x_vel > 0) {
+      --state.player.x_vel;
+      move_right_step_grounded(state, effective_motion, collision);
+    }
+  } else {
+    const std::int16_t clamped_step =
+        (effective_motion.max_air_drift > 0)
+            ? std::min(effective_motion.air_drift_step,
+                       effective_motion.max_air_drift)
+            : effective_motion.air_drift_step;
+    if (state.input.left_pressed && !state.input.right_pressed) {
+      state.player.facing_right = false;
+      state.player.x = static_cast<std::int16_t>(state.player.x - clamped_step);
+      state.player.x_vel = static_cast<std::int16_t>(-clamped_step);
+    } else if (state.input.right_pressed && !state.input.left_pressed) {
+      state.player.facing_right = true;
+      state.player.x = static_cast<std::int16_t>(state.player.x + clamped_step);
+      state.player.x_vel = clamped_step;
+    } else {
+      state.player.x_vel = 0;
+    }
+  }
+
+  // 4. Ceiling collision when post-gravity y_vel <= 0 (1000:2a9e..2ad2).
+  bool hit_ceiling = false;
+  if (state.player.y_vel <= 0 && has_valid_room_grid(state.room_grid)) {
+    const FloorCollisionResult ceil_res = check_floor_collision(
+        state, state.player.x, state.player.y,
+        effective_wall_threshold(state, collision), /*trigger_arm=*/2U);
+    if (ceil_res.hit) {
+      state.player.y_vel = 0;
+      state.player.y =
+          static_cast<std::int16_t>((state.player.y & 0xFFF0) + 10);
+      hit_ceiling = true;
+    }
+  }
+
+  // 5. Falling / landing & anti-tunneling (1000:2ad2..2b8d).
+  bool landed = false;
+  if (!hit_ceiling && state.player.prev_y_vel > 0 &&
+      has_valid_room_grid(state.room_grid)) {
+    std::int16_t land_threshold = effective_floor_threshold(state, collision);
+    if (state.player.drop_through_ticks > 0U) {
+      --state.player.drop_through_ticks;
+      land_threshold = effective_wall_threshold(state, collision);
+    }
+
+    const FloorCollisionResult primary = check_floor_collision(
+        state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
+        land_threshold, /*trigger_arm=*/1U);
+    if (primary.hit) {
+      if (state.player.can_land_on_platform) {
+        state.player.y = static_cast<std::int16_t>(state.player.y & 0xFFF0);
+        state.player.y_vel = 0;
+        state.player.is_airborne = false;
+        state.player.is_physics_active = false;
+        landed = true;
+      }
+    } else {
+      state.player.can_land_on_platform = true;
+    }
+
+    if (!landed) {
+      const FloorCollisionResult secondary = check_floor_collision(
+          state, state.player.x, static_cast<std::int16_t>(state.player.y + 40),
+          land_threshold, /*trigger_arm=*/1U);
+      if (secondary.hit) {
+        state.player.y =
+            static_cast<std::int16_t>((state.player.y + 8) & 0xFFF0);
+        state.player.y_vel = 0;
+        state.player.is_airborne = false;
+        state.player.is_physics_active = false;
+        landed = true;
+      }
+    }
+  } else if ((hit_ceiling || state.player.prev_y_vel <= 0) &&
+             has_valid_room_grid(state.room_grid)) {
+    // 6. Rising / apex one-way platform latch (loc_2b4c, 1000:2b4c..2b6b).
+    const FloorCollisionResult apex_res = check_floor_collision(
+        state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
+        effective_floor_threshold(state, collision), /*trigger_arm=*/0U);
+    state.player.can_land_on_platform = !apex_res.hit;
+  }
+
+  // 7. Finalize airborne frame (1000:2b6b..2b8d).
+  if (!landed) {
+    state.player.is_airborne = true;
+    state.player.is_physics_active = true;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Jump);
+  }
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_h =
+        state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
+    camera_scroll_y_deadzone(
+        state, vp_h, static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  }
+}
+
+} // namespace
 
 namespace detail {
 
@@ -26,106 +182,133 @@ void update_facing_direction_from_input(RuntimeState &state) {
   }
 }
 
-void apply_horizontal_movement(RuntimeState &state,
-                               const PlayerMotionConfig &motion) {
-  const bool move_left = state.input.left_pressed;
-  const bool move_right = state.input.right_pressed;
+} // namespace detail
 
-  update_facing_direction_from_input(state);
+void run_player_frame_prologue(RuntimeState &state) {
+  auto &player = state.player;
+  ++player.frame_counter;
 
-  if (move_left && !move_right) {
-    state.player.x_vel = static_cast<std::int16_t>(-motion.walk_step);
-    state.player.x += state.player.x_vel;
-  } else if (move_right && !move_left) {
-    state.player.x_vel = motion.walk_step;
-    state.player.x += state.player.x_vel;
+  // Cycle authentic anim_frame 1 -> 2 -> 3 -> 1 every tick (1000:2359).
+  player.animation_frame =
+      (player.animation_frame >= 3U || player.animation_frame == 0U)
+          ? 1U
+          : static_cast<std::uint8_t>(player.animation_frame + 1U);
+
+  if (player.hp == 0) {
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Death);
+  } else if (player.damage_recoil_ticks > 0) {
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Hurt);
   } else {
-    state.player.x_vel = 0;
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  }
+
+  if (player.door_cooldown > 0U) {
+    --player.door_cooldown;
   }
 }
 
-bool trigger_fall_if_no_support(RuntimeState &state,
-                                const TileCollisionConfig &collision,
-                                const PlayerMotionConfig &motion) {
-  if (has_floor_support(state, collision)) {
+void replenish_jump_counter_epilogue(RuntimeState &state,
+                                     const PlayerMotionConfig &motion) {
+  if (!state.player.is_airborne && !state.input.jump_pressed) {
+    const std::uint8_t capacity =
+        get_effective_motion_config(state, motion).default_jump_ticks;
+    state.player.jump_counter = capacity;
+    state.player.jump_counter_max = capacity;
+  }
+}
+
+bool move_left_step_grounded(RuntimeState &state,
+                             const PlayerMotionConfig &motion,
+                             const TileCollisionConfig &collision) {
+  state.player.last_step_dir = -1;
+  if (has_valid_room_grid(state.room_grid) && state.player.x <= 0) {
+    state.player.x_vel = 0;
     return false;
   }
 
-  state.player.is_airborne = true;
-  state.player.is_physics_active = true;
-  if (state.player.y_vel < motion.fall_start_velocity) {
-    state.player.y_vel = motion.fall_start_velocity;
+  const std::int16_t cand_x =
+      static_cast<std::int16_t>(state.player.x - motion.walk_step);
+  if (!tile_check_horizontal_step_clear(state, cand_x, collision)) {
+    state.player.x_vel = 0;
+    return false;
+  }
+
+  state.player.x = cand_x;
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_w =
+        state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+    camera_scroll_x_deadzone(
+        state, vp_w, static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
+        /*moving_right=*/false, /*swimming=*/false);
   }
   return true;
 }
 
-} // namespace detail
-
-void update_animation_state_from_physics(RuntimeState &state) {
-  auto &player = state.player;
-
-  // Death takes priority
-  if (player.hp == 0) {
-    player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Death);
-    return;
-  }
-
-  // Hurt animation
-  if (player.damage_recoil_ticks > 0) {
-    player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Hurt);
-    return;
-  }
-
-  // Attack animation (active when firing)
-  if (player.weapon_cooldown > 0) {
-    player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Attack);
-    return;
-  }
-
-  // Airborne states
-  if (player.is_airborne) {
-    if (player.y_vel < 0) {
-      player.animation_state =
-          static_cast<std::uint8_t>(PlayerAnimationState::JumpRise);
-    } else {
-      player.animation_state =
-          static_cast<std::uint8_t>(PlayerAnimationState::JumpFall);
+bool move_right_step_grounded(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision) {
+  state.player.last_step_dir = 1;
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t room_w_px =
+        static_cast<std::int16_t>(state.room_grid.tile_w * 16);
+    if (state.player.x + 16 >= room_w_px) {
+      state.player.x_vel = 0;
+      return false;
     }
-    return;
   }
 
-  // Horizontal movement
-  if (player.x_vel != 0) {
-    player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
-    return;
+  const std::int16_t cand_x =
+      static_cast<std::int16_t>(state.player.x + motion.walk_step);
+  const std::int16_t right_edge_x = static_cast<std::int16_t>(cand_x + 15);
+  if (!tile_check_horizontal_step_clear(state, right_edge_x, collision)) {
+    state.player.x_vel = 0;
+    return false;
   }
 
-  // Default idle
-  player.animation_state =
-      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  state.player.x = cand_x;
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_w =
+        state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+    camera_scroll_x_deadzone(
+        state, vp_w, static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
+        /*moving_right=*/true, /*swimming=*/false);
+  }
+  return true;
 }
 
-void increment_animation_frame(RuntimeState &state) {
-  auto &player = state.player;
-  const auto anim_state =
-      static_cast<PlayerAnimationState>(player.animation_state);
-
-  // Only increment frames for animated states
-  if (is_animated_state(anim_state)) {
-    player.animation_ticks++;
-    // Cycle animation frame every 8 ticks
-    if (player.animation_ticks >= 8) {
-      player.animation_ticks = 0;
-      player.animation_frame++;
-      // Limit frame count based on state (3 frames for all animated states)
-      player.animation_frame =
-          static_cast<std::uint8_t>(player.animation_frame % 3);
-    }
+bool move_player_left(RuntimeState &state, const PlayerMotionConfig &motion,
+                      const TileCollisionConfig &collision) {
+  if (state.player.facing_right) {
+    state.player.facing_right = false;
+    return false;
   }
+  if (state.player.on_ice) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
+    return false;
+  }
+  return move_left_step_grounded(state, motion, collision);
+}
+
+bool move_player_right(RuntimeState &state, const PlayerMotionConfig &motion,
+                       const TileCollisionConfig &collision) {
+  if (!state.player.facing_right) {
+    state.player.facing_right = true;
+    return false;
+  }
+  if (state.player.on_ice) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
+    return false;
+  }
+  return move_right_step_grounded(state, motion, collision);
 }
 
 PlayerMotionConfig
@@ -140,11 +323,17 @@ get_effective_motion_config(const RuntimeState &state,
         static_cast<std::int16_t>(effective_motion.air_drift_step * 2);
   }
 
-  // Jump boost from active mode effect or equipped high-jump boots [DS:0x08ae]
-  if (state.player.boots_equipped ||
-      detail::has_active_mode_effect(state, kModeJumpBoost)) {
+  if (detail::has_active_mode_effect(state, kModeJumpBoost)) {
     effective_motion.jump_impulse =
         static_cast<std::int16_t>(effective_motion.jump_impulse - 2);
+    effective_motion.default_jump_ticks =
+        static_cast<std::uint8_t>(effective_motion.default_jump_ticks + 1);
+  }
+
+  // Authentic Gravity Boots behavior (1000:269b): adds +1 jump tick only,
+  // preserving jump_impulse == -7.
+  if (state.player.boots_equipped &&
+      !detail::has_active_mode_effect(state, kModeJumpBoost)) {
     effective_motion.default_jump_ticks =
         static_cast<std::uint8_t>(effective_motion.default_jump_ticks + 1);
   }
@@ -156,55 +345,22 @@ bool player_check_jump_tile_collision(const RuntimeState &state,
                                       std::int16_t test_x, std::int16_t test_y,
                                       const TileCollisionConfig &collision,
                                       const PlayerMotionConfig &motion) {
-  // Probes tile at feet level (matches player_do_jump 1000:2d61 probe at Y +
-  // 0xD). Authentic probe semantics (1000:2c9d): the tile blocks when
-  // tile_id <= the solid/ceiling threshold (ds:0x0292).
   const std::int16_t probe_y =
       static_cast<std::int16_t>(test_y + motion.feet_probe_offset_y);
-  const auto tile = get_tile_at_pixels(state.room_grid, test_x, probe_y);
-  if (!tile.has_value()) {
-    return false;
-  }
-  const std::uint16_t ceiling =
-      state.tile_ceiling_threshold != 0U
-          ? state.tile_ceiling_threshold
-          : static_cast<std::uint16_t>(collision.ceiling_tile_threshold);
-  return *tile <= ceiling;
+  const std::int16_t tile_id =
+      get_tile_or_open_at_pixels(state.room_grid, test_x, probe_y);
+  return is_solid_wall_tile(tile_id, state, collision);
 }
 
-void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion) {
+void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
+                      const TileCollisionConfig &collision) {
+  apply_grounded_physics_tick(state, motion, collision);
   if (state.transition_state.player_frozen) {
-    state.player.x_vel = 0;
     return;
   }
-
-  const PlayerMotionConfig effective_motion =
-      get_effective_motion_config(state, motion);
-  const bool was_airborne = state.player.is_airborne;
-  detail::apply_horizontal_movement(state, effective_motion);
-
-  if (state.input.jump_pressed && state.player.jump_counter > 0) {
-    state.player.is_airborne = true;
-    state.player.is_physics_active = true;
-    state.player.y_vel = effective_motion.jump_impulse;
-    --state.player.jump_counter;
-    if (effective_motion.accumulate_air_drift) {
-      state.player.x_vel = 0;
-    }
-    if (!was_airborne) {
-      queue_audio_event(state, AudioEvent::Jump);
-    }
-  }
-
   if (state.input.fire_pressed) {
     try_player_fire_projectile(state);
   }
-
-  // Update animation state based on current physics
-  update_animation_state_from_physics(state);
-
-  // Increment animation frame counter
-  increment_animation_frame(state);
 }
 
 void apply_grounded_physics_tick(RuntimeState &state,
@@ -217,47 +373,72 @@ void apply_grounded_physics_tick(RuntimeState &state,
 
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
-  const bool was_airborne = state.player.is_airborne;
-  detail::apply_horizontal_movement(state, effective_motion);
+  run_player_frame_prologue(state);
 
-  if (state.input.jump_pressed && state.player.jump_counter > 0) {
+  // 1. Jump / Drop-through initiation (1000:243f..24a2) runs BEFORE clearing
+  // x_vel so a running jump carries x_vel into player_update_physics.
+  if (state.input.jump_pressed && state.player.jump_counter > 0U) {
     state.player.is_airborne = true;
     state.player.is_physics_active = true;
-    state.player.y_vel = effective_motion.jump_impulse;
-    --state.player.jump_counter;
-    if (effective_motion.accumulate_air_drift) {
+    if (state.input.down_pressed) {
+      state.player.jump_counter = 0U;
+      state.player.y_vel = effective_motion.fall_start_velocity;
       state.player.x_vel = 0;
-    }
-    if (!was_airborne) {
+      state.player.drop_through_ticks = 2U;
+      queue_audio_event(state, AudioEvent::JumpTruncate);
+    } else {
+      if (state.player.on_ice) {
+        state.player.jump_counter =
+            static_cast<std::uint8_t>((state.player.jump_counter >> 1U) + 1U);
+      }
       queue_audio_event(state, AudioEvent::Jump);
     }
+    run_airborne_physics_body(state, effective_motion, collision);
+    replenish_jump_counter_epilogue(state, motion);
     return;
   }
 
+  // External upward velocity guard.
   if (state.player.y_vel < 0) {
     state.player.is_airborne = true;
     state.player.is_physics_active = true;
     return;
   }
 
-  if (detail::trigger_fall_if_no_support(state, collision, effective_motion)) {
-    return;
+  // 2. Grounded horizontal walk & 1-tick turn-in-place (1000:2548..2570).
+  state.player.x_vel = 0;
+  if (state.input.left_pressed) {
+    state.player.x_vel =
+        static_cast<std::int16_t>(-effective_motion.max_air_drift);
+    move_player_left(state, effective_motion, collision);
+  }
+  if (state.input.right_pressed) {
+    state.player.x_vel = effective_motion.max_air_drift;
+    move_player_right(state, effective_motion, collision);
   }
 
-  resolve_ground_contact(state, collision);
-
-  // Replenish jump counter when supported on ground and jump button released
-  // (matches loc_2698: mov AL, [0x899] ... inc AL if boots ... mov [0x898], AL)
-  if (!state.player.is_airborne && !state.input.jump_pressed) {
-    state.player.jump_counter = effective_motion.default_jump_ticks;
-    state.player.jump_counter_max = effective_motion.default_jump_ticks;
+  // 3. Floor support & ledge walk-off (1000:2570..25ba).
+  if (has_valid_room_grid(state.room_grid)) {
+    const FloorCollisionResult floor_res = check_floor_collision(
+        state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
+        effective_floor_threshold(state, collision), /*trigger_arm=*/0U);
+    if (!floor_res.hit) {
+      state.player.is_airborne = true;
+      state.player.is_physics_active = true;
+      state.player.jump_counter = 0U;
+      state.player.y_vel = effective_motion.fall_start_velocity;
+      if (state.player.x_vel > 0) {
+        state.player.x_vel = 1;
+      } else if (state.player.x_vel < 0) {
+        state.player.x_vel = -1;
+      }
+      return;
+    }
+    state.player.is_airborne = false;
+    state.player.is_physics_active = false;
   }
 
-  // Update animation state based on current physics
-  update_animation_state_from_physics(state);
-
-  // Increment animation frame counter
-  increment_animation_frame(state);
+  replenish_jump_counter_epilogue(state, motion);
 }
 
 void apply_airborne_physics_tick(RuntimeState &state,
@@ -270,107 +451,9 @@ void apply_airborne_physics_tick(RuntimeState &state,
 
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
-
-  // Variable jump height: releasing jump key early truncates jump counter
-  // (matches loc_2a2c: mov byte [0x898], 0x0 and loc_249f: int 3 with 0x96F6)
-  if (effective_motion.truncate_jump_on_release && !state.input.jump_pressed) {
-    if (state.player.jump_counter > 0 && state.player.y_vel < 0) {
-      queue_audio_event(state, AudioEvent::JumpTruncate);
-    }
-    state.player.jump_counter = 0;
-  }
-
-  if (state.input.jump_pressed && state.player.y_vel < 0 &&
-      state.player.jump_counter > 0) {
-    state.player.y_vel = effective_motion.jump_impulse;
-    --state.player.jump_counter;
-  }
-
-  const bool move_left = state.input.left_pressed;
-  const bool move_right = state.input.right_pressed;
-
-  detail::update_facing_direction_from_input(state);
-
-  if (effective_motion.accumulate_air_drift) {
-    if (move_left && !move_right) {
-      state.player.x_vel = static_cast<std::int16_t>(std::max<std::int32_t>(
-          state.player.x_vel - effective_motion.air_drift_step,
-          -effective_motion.max_air_drift));
-    } else if (move_right && !move_left) {
-      state.player.x_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
-          state.player.x_vel + effective_motion.air_drift_step,
-          effective_motion.max_air_drift));
-    } else {
-      // Friction dampening towards 0 when no horizontal input (matches
-      // loc_2a88-2a9e)
-      if (state.player.x_vel > 0) {
-        --state.player.x_vel;
-      } else if (state.player.x_vel < 0) {
-        ++state.player.x_vel;
-      }
-    }
-    state.player.x += state.player.x_vel;
-  } else {
-    // Direct step mode: strictly enforce max_air_drift bound
-    const std::int16_t clamped_step =
-        (effective_motion.max_air_drift > 0)
-            ? std::min(effective_motion.air_drift_step,
-                       effective_motion.max_air_drift)
-            : effective_motion.air_drift_step;
-
-    if (move_left && !move_right) {
-      state.player.x -= clamped_step;
-      state.player.x_vel = static_cast<std::int16_t>(-clamped_step);
-    } else if (move_right && !move_left) {
-      state.player.x += clamped_step;
-      state.player.x_vel = clamped_step;
-    } else {
-      state.player.x_vel = 0;
-    }
-  }
-
-  state.player.y += state.player.y_vel;
-
-  // Ceiling stop (player_update_physics 1000:2a9e..2ac5): while rising, a
-  // solid tile at the head (tile <= ds:0x0292) zeroes the rise and snaps the
-  // anchor back down to (y & ~15) + 10.
-  if (state.player.y_vel < 0) {
-    const auto head_tile =
-        get_tile_at_pixels(state.room_grid, state.player.x, state.player.y);
-    const std::uint16_t ceiling =
-        state.tile_ceiling_threshold != 0U
-            ? state.tile_ceiling_threshold
-            : static_cast<std::uint16_t>(collision.ceiling_tile_threshold);
-    if (head_tile.has_value() && *head_tile <= ceiling) {
-      state.player.y_vel = 0;
-      state.player.y =
-          static_cast<std::int16_t>((state.player.y & 0xFFF0) + 10);
-    }
-  }
-
-  state.player.y_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
-      state.player.y_vel + effective_motion.gravity_per_tick,
-      effective_motion.max_fall_speed));
-
-  if (resolve_ground_contact(state, collision)) {
-    if (!state.input.jump_pressed) {
-      state.player.jump_counter = effective_motion.default_jump_ticks;
-      state.player.jump_counter_max = effective_motion.default_jump_ticks;
-    }
-    if (effective_motion.accumulate_air_drift) {
-      state.player.x_vel = 0;
-    }
-    return;
-  }
-
-  state.player.is_airborne = true;
-  state.player.is_physics_active = true;
-
-  // Update animation state based on current physics
-  update_animation_state_from_physics(state);
-
-  // Increment animation frame counter
-  increment_animation_frame(state);
+  run_player_frame_prologue(state);
+  run_airborne_physics_body(state, effective_motion, collision);
+  replenish_jump_counter_epilogue(state, motion);
 }
 
 void apply_physics_tick(RuntimeState &state, const PlayerMotionConfig &motion,

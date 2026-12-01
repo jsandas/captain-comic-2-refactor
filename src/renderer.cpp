@@ -1279,6 +1279,54 @@ void camera_update_y_follow_comic_clamped(RuntimeState &state,
   state.camera_y = std::clamp(target_y, 0, max_camera_y);
 }
 
+void camera_scroll_x_deadzone(RuntimeState &state, std::int32_t viewport_width,
+                              std::int32_t room_width, bool moving_right,
+                              bool swimming) {
+  if (viewport_width <= 0 || room_width <= viewport_width) {
+    return;
+  }
+
+  const std::int32_t max_camera_x =
+      std::max<std::int32_t>(0, room_width - viewport_width);
+  const std::int32_t rel_x =
+      static_cast<std::int32_t>(state.player.x) - state.camera_x;
+
+  if (!moving_right) {
+    if (rel_x < kCameraDeadzoneLeftX && state.camera_x > 0) {
+      state.camera_x = std::max<std::int32_t>(0, state.camera_x - 8);
+    }
+    return;
+  }
+
+  const std::int32_t right_limit =
+      swimming ? kCameraDeadzoneRightSwimX : kCameraDeadzoneRightX;
+  if (rel_x > right_limit && state.camera_x < max_camera_x) {
+    state.camera_x = std::min<std::int32_t>(max_camera_x, state.camera_x + 8);
+  }
+}
+
+void camera_scroll_y_deadzone(RuntimeState &state, std::int32_t viewport_height,
+                              std::int32_t room_height) {
+  if (viewport_height <= 0 || room_height <= viewport_height) {
+    state.camera_y = 0;
+    return;
+  }
+
+  const std::int32_t max_camera_y =
+      std::max<std::int32_t>(0, room_height - viewport_height);
+  const std::int32_t rel_y =
+      static_cast<std::int32_t>(state.player.y) - state.camera_y;
+
+  if (rel_y < kCameraDeadzoneTopY && state.camera_y > 0) {
+    state.camera_y = std::max<std::int32_t>(
+        0, static_cast<std::int32_t>(state.player.y) - kCameraDeadzoneTopY);
+  } else if (rel_y > kCameraDeadzoneBottomY && state.camera_y < max_camera_y) {
+    state.camera_y = std::min<std::int32_t>(
+        max_camera_y,
+        static_cast<std::int32_t>(state.player.y) - kCameraDeadzoneBottomY);
+  }
+}
+
 void MemoryFramePresenter::present(const EgaPlanarSurface &frame) {
   last_frame_ = frame;
   has_frame_ = true;

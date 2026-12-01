@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "comic2/audio.hpp"
+#include "comic2/level_data.hpp"
+#include "comic2/room_loader.hpp"
 
 namespace comic2 {
 
@@ -22,31 +24,20 @@ bool has_valid_room_grid(const RoomTileGrid &grid) {
          grid.row_pointers.size() >= grid.tile_h;
 }
 
-// Resolves the effective solid-floor threshold: the per-level value from the
-// tileset header (ds:0x0294, plumbed through state.tile_hazard_bounds[0])
-// wins when present, otherwise the config default applies.
-std::uint8_t effective_floor_threshold(const RuntimeState &state,
-                                       const TileCollisionConfig &config) {
-  if (state.tile_hazard_bounds[0] != 0U &&
-      state.tile_hazard_bounds[0] <= 0xFFU) {
-    return static_cast<std::uint8_t>(state.tile_hazard_bounds[0]);
-  }
-  return config.floor_tile_threshold;
-}
-
-bool is_solid_at_pixels(const RoomTileGrid &grid, std::int16_t pixel_x,
-                        std::int16_t pixel_y, const TileCollisionConfig &config,
-                        std::uint8_t floor_threshold) {
-  const std::optional<std::uint8_t> tile_id =
-      get_tile_at_pixels(grid, pixel_x, pixel_y);
-  if (!tile_id.has_value()) {
+bool try_apply_tile_trigger(RuntimeState &state, const TileTriggerRange &range,
+                            std::int16_t probe_x, std::int16_t probe_y,
+                            std::int16_t tile_id) {
+  if (tile_id < 0 || tile_id > 0xFF ||
+      (range.min_tile == 0xFFU && range.max_tile == 0xFFU)) {
     return false;
   }
-  // Hazard tiles (spikes etc.) are solid ground that damages on contact.
-  if (is_hazard_tile(*tile_id, config)) {
-    return true;
+  const auto replacement =
+      evaluate_tile_trigger(range, static_cast<std::uint8_t>(tile_id));
+  if (!replacement.has_value()) {
+    return false;
   }
-  return tile_meets_threshold(*tile_id, floor_threshold);
+  set_tile_at_pixels(state.room_grid, probe_x, probe_y, *replacement);
+  return true;
 }
 
 bool is_hazard_at_pixels(const RoomTileGrid &grid, std::int16_t pixel_x,
@@ -91,6 +82,13 @@ std::optional<std::uint8_t> get_tile_at_pixels(const RoomTileGrid &grid,
   return grid.tile_data[tile_off];
 }
 
+std::int16_t get_tile_or_open_at_pixels(const RoomTileGrid &grid,
+                                        std::int16_t pixel_x,
+                                        std::int16_t pixel_y) {
+  const auto tile = get_tile_at_pixels(grid, pixel_x, pixel_y);
+  return tile.has_value() ? static_cast<std::int16_t>(*tile) : kOpenSpaceTileId;
+}
+
 bool set_tile_at_coords(RoomTileGrid &grid, std::uint16_t tile_x,
                         std::uint16_t tile_y, std::uint8_t tile_id) {
   if (grid.tile_w == 0 || grid.tile_h == 0 ||
@@ -119,9 +117,53 @@ bool set_tile_at_pixels(RoomTileGrid &grid, std::int16_t pixel_x,
   return set_tile_at_coords(grid, tile_x, tile_y, tile_id);
 }
 
+std::int16_t effective_wall_threshold(const RuntimeState &state,
+                                      const TileCollisionConfig &config) {
+  if (state.has_loaded_tile_thresholds || state.tile_ceiling_threshold != 0U) {
+    return static_cast<std::int16_t>(state.tile_ceiling_threshold);
+  }
+  return static_cast<std::int16_t>(config.ceiling_tile_threshold);
+}
+
+std::int16_t effective_floor_threshold(const RuntimeState &state,
+                                       const TileCollisionConfig &config) {
+  if (state.has_loaded_tile_thresholds ||
+      (state.tile_hazard_bounds[0] != 0U &&
+       state.tile_hazard_bounds[0] <= 0xFFU)) {
+    return static_cast<std::int16_t>(state.tile_hazard_bounds[0]);
+  }
+  return static_cast<std::int16_t>(config.floor_tile_threshold);
+}
+
+std::int16_t effective_water_threshold(const RuntimeState &state) {
+  if (state.has_loaded_tile_thresholds || state.tile_water_threshold >= 0) {
+    return state.tile_water_threshold;
+  }
+  if (state.tile_hazard_bounds[1] != 0U) {
+    return static_cast<std::int16_t>(state.tile_hazard_bounds[1]);
+  }
+  return -1;
+}
+
 bool tile_meets_threshold(std::uint8_t tile_id, std::uint8_t threshold) {
   // Authentic probe semantics (1000:2c9d): solid when tile_id <= threshold.
   return tile_id <= threshold;
+}
+
+bool is_solid_wall_tile(std::int16_t tile_id, const RuntimeState &state,
+                        const TileCollisionConfig &config) {
+  return tile_id <= effective_wall_threshold(state, config);
+}
+
+bool is_floor_tile(std::int16_t tile_id, std::int16_t threshold) {
+  return tile_id <= threshold;
+}
+
+bool is_water_tile(std::int16_t tile_id, const RuntimeState &state,
+                   const TileCollisionConfig &config) {
+  const std::int16_t water_threshold = effective_water_threshold(state);
+  const std::int16_t floor_threshold = effective_floor_threshold(state, config);
+  return tile_id > floor_threshold && tile_id <= water_threshold;
 }
 
 bool is_tile_passable(std::uint8_t tile_id, const TileCollisionConfig &config) {
@@ -165,24 +207,189 @@ bool update_player_hazard_state(RuntimeState &state,
   return state.flags.tile_hazard_triggered;
 }
 
+FloorCollisionResult check_floor_collision(RuntimeState &state,
+                                           std::int16_t probe_x,
+                                           std::int16_t probe_y,
+                                           std::int16_t threshold,
+                                           std::uint8_t trigger_arm) {
+  FloorCollisionResult result{};
+  if (!has_valid_room_grid(state.room_grid)) {
+    return result;
+  }
+
+  auto probe_point = [&](std::int16_t px, std::int16_t py,
+                         std::int16_t tile_id) {
+    result.last_tile_id = tile_id;
+    if (tile_id <= threshold) {
+      result.hit = true;
+      if (trigger_arm >= 1U && state.level_data != nullptr) {
+        try_apply_tile_trigger(state, state.level_data->touch_trigger, px, py,
+                               tile_id);
+      }
+    }
+    if (trigger_arm >= 2U && state.level_data != nullptr) {
+      if (try_apply_tile_trigger(state, state.level_data->mode2_trigger, px, py,
+                                 tile_id)) {
+        result.hit = true;
+      }
+    }
+  };
+
+  const std::int16_t primary_tile =
+      get_tile_or_open_at_pixels(state.room_grid, probe_x, probe_y);
+  if (primary_tile == kOpenSpaceTileId) {
+    return result;
+  }
+  probe_point(probe_x, probe_y, primary_tile);
+
+  // Width straddle (1000:2cd1 test CX, 0x0C): only check second tile when
+  // probe_x is not 16-px aligned.
+  if ((probe_x & 0x0C) != 0) {
+    const std::int16_t right_x = static_cast<std::int16_t>(probe_x + 16);
+    const std::int16_t right_tile =
+        get_tile_or_open_at_pixels(state.room_grid, right_x, probe_y);
+    probe_point(right_x, probe_y, right_tile);
+  }
+
+  return result;
+}
+
+FloorCollisionResult check_floor_collision(const RuntimeState &state,
+                                           std::int16_t probe_x,
+                                           std::int16_t probe_y,
+                                           std::int16_t threshold) {
+  FloorCollisionResult result{};
+  if (!has_valid_room_grid(state.room_grid)) {
+    return result;
+  }
+
+  const std::int16_t primary_tile =
+      get_tile_or_open_at_pixels(state.room_grid, probe_x, probe_y);
+  if (primary_tile == kOpenSpaceTileId) {
+    return result;
+  }
+  result.last_tile_id = primary_tile;
+  if (primary_tile <= threshold) {
+    result.hit = true;
+  }
+
+  if ((probe_x & 0x0C) != 0) {
+    const std::int16_t right_tile = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(probe_x + 16), probe_y);
+    result.last_tile_id = right_tile;
+    if (right_tile <= threshold) {
+      result.hit = true;
+    }
+  }
+
+  return result;
+}
+
+bool tile_check_horizontal_step_clear(RuntimeState &state,
+                                      std::int16_t probe_edge_x,
+                                      const TileCollisionConfig &config) {
+  if (!has_valid_room_grid(state.room_grid)) {
+    return true;
+  }
+
+  const std::int16_t wall_threshold = effective_wall_threshold(state, config);
+  const std::int16_t floor_threshold = effective_floor_threshold(state, config);
+  const std::int16_t upper_y = static_cast<std::int16_t>(state.player.y + 13);
+  const std::int16_t lower_y = static_cast<std::int16_t>(upper_y + 16);
+
+  const std::int16_t tile_upper =
+      get_tile_or_open_at_pixels(state.room_grid, probe_edge_x, upper_y);
+  if (tile_upper <= wall_threshold) {
+    return false;
+  }
+
+  const std::int16_t tile_lower =
+      get_tile_or_open_at_pixels(state.room_grid, probe_edge_x, lower_y);
+  if (tile_lower <= wall_threshold) {
+    // Anti-stuck escape (1000:2d87): allow step if current column is also
+    // embedded in solid geometry at lower_y.
+    const std::int16_t cur_lower =
+        get_tile_or_open_at_pixels(state.room_grid, state.player.x, lower_y);
+    return cur_lower <= wall_threshold;
+  }
+
+  if (tile_lower <= floor_threshold) {
+    // One-way platform edge (1000:2da1): stepping sideways into a platform
+    // clears can_land_on_platform if current column is passable.
+    const std::int16_t cur_lower =
+        get_tile_or_open_at_pixels(state.room_grid, state.player.x, lower_y);
+    if (cur_lower > floor_threshold) {
+      state.player.can_land_on_platform = false;
+    }
+  }
+
+  return true;
+}
+
+bool check_swim_vertical_clear(const RuntimeState &state, std::int16_t probe_x,
+                               std::int16_t probe_y,
+                               const TileCollisionConfig &config) {
+  if (!has_valid_room_grid(state.room_grid)) {
+    return true;
+  }
+  const std::int16_t room_h_px =
+      static_cast<std::int16_t>(state.room_grid.tile_h * kTileSizePixels);
+  if (probe_y >= room_h_px) {
+    return false;
+  }
+
+  const std::int16_t wall_threshold = effective_wall_threshold(state, config);
+  if (get_tile_or_open_at_pixels(state.room_grid, probe_x, probe_y) <=
+      wall_threshold) {
+    return false;
+  }
+  if (get_tile_or_open_at_pixels(state.room_grid,
+                                 static_cast<std::int16_t>(probe_x + 16),
+                                 probe_y) <= wall_threshold) {
+    return false;
+  }
+  if ((probe_x & 0x0C) != 0) {
+    if (get_tile_or_open_at_pixels(state.room_grid,
+                                   static_cast<std::int16_t>(probe_x + 32),
+                                   probe_y) <= wall_threshold) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool check_swim_side_clear(const RuntimeState &state, std::int16_t edge_x,
+                           std::int16_t probe_y,
+                           const TileCollisionConfig &config) {
+  if (!has_valid_room_grid(state.room_grid)) {
+    return true;
+  }
+  const std::int16_t floor_threshold = effective_floor_threshold(state, config);
+  if (get_tile_or_open_at_pixels(state.room_grid, edge_x, probe_y) <=
+      floor_threshold) {
+    return false;
+  }
+  if ((probe_y & 0x0F) > 4) {
+    if (get_tile_or_open_at_pixels(state.room_grid, edge_x,
+                                   static_cast<std::int16_t>(probe_y + 16)) <=
+        floor_threshold) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool has_floor_support(const RuntimeState &state,
                        const TileCollisionConfig &config) {
   if (!has_valid_room_grid(state.room_grid)) {
     return false;
   }
 
-  const std::uint8_t floor_threshold = effective_floor_threshold(state, config);
+  const std::int16_t floor_threshold = effective_floor_threshold(state, config);
   const std::int16_t probe_y =
       static_cast<std::int16_t>(state.player.y + kPlayerHeightPixels);
-  const std::int16_t left_probe_x =
-      static_cast<std::int16_t>(state.player.x + kFootProbeInsetPixels);
-  const std::int16_t right_probe_x = static_cast<std::int16_t>(
-      state.player.x + kPlayerWidthPixels - 1 - kFootProbeInsetPixels);
-
-  return is_solid_at_pixels(state.room_grid, left_probe_x, probe_y, config,
-                            floor_threshold) ||
-         is_solid_at_pixels(state.room_grid, right_probe_x, probe_y, config,
-                            floor_threshold);
+  return check_floor_collision(state, state.player.x, probe_y, floor_threshold)
+      .hit;
 }
 
 bool resolve_ground_contact(RuntimeState &state,
@@ -195,24 +402,15 @@ bool resolve_ground_contact(RuntimeState &state,
     return false;
   }
 
-  const std::uint8_t floor_threshold = effective_floor_threshold(state, config);
+  const std::int16_t floor_threshold = effective_floor_threshold(state, config);
   const std::int16_t probe_y =
       static_cast<std::int16_t>(state.player.y + kPlayerHeightPixels);
-  const std::int16_t left_probe_x =
-      static_cast<std::int16_t>(state.player.x + kFootProbeInsetPixels);
-  const std::int16_t right_probe_x = static_cast<std::int16_t>(
-      state.player.x + kPlayerWidthPixels - 1 - kFootProbeInsetPixels);
-
-  const bool left_solid = is_solid_at_pixels(state.room_grid, left_probe_x,
-                                             probe_y, config, floor_threshold);
-  const bool right_solid = is_solid_at_pixels(state.room_grid, right_probe_x,
-                                              probe_y, config, floor_threshold);
-  if (!left_solid && !right_solid) {
+  if (!check_floor_collision(state, state.player.x, probe_y, floor_threshold, 0)
+           .hit) {
     return false;
   }
 
-  const std::int16_t tile_top =
-      static_cast<std::int16_t>((probe_y / kTileSizePixels) * kTileSizePixels);
+  const std::int16_t tile_top = static_cast<std::int16_t>(probe_y & 0xFFF0);
   state.player.y = static_cast<std::int16_t>(tile_top - kPlayerHeightPixels);
   state.player.y_vel = 0;
   state.player.is_airborne = false;

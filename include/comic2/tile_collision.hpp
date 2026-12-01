@@ -8,6 +8,15 @@
 
 namespace comic2 {
 
+inline constexpr std::int16_t kOpenSpaceTileId = 0x0100;
+
+struct FloorCollisionResult {
+  bool hit = false;
+  std::int16_t last_tile_id = kOpenSpaceTileId;
+
+  bool operator==(const FloorCollisionResult &) const = default;
+};
+
 struct TileCollisionConfig {
   // Authentic semantics (player_check_swimming / check_floor_collision,
   // 1000:2c9d, and CORE_ENGINE.md ds:0x0292-0x0296): a tile is SOLID when
@@ -43,12 +52,26 @@ struct TileTransformationConfig {
 std::optional<std::uint8_t> get_tile_at_pixels(const RoomTileGrid &grid,
                                                std::int16_t pixel_x,
                                                std::int16_t pixel_y);
+std::int16_t get_tile_or_open_at_pixels(const RoomTileGrid &grid,
+                                        std::int16_t pixel_x,
+                                        std::int16_t pixel_y);
 bool set_tile_at_coords(RoomTileGrid &grid, std::uint16_t tile_x,
                         std::uint16_t tile_y, std::uint8_t tile_id);
 bool set_tile_at_pixels(RoomTileGrid &grid, std::int16_t pixel_x,
                         std::int16_t pixel_y, std::uint8_t tile_id);
 
+std::int16_t effective_wall_threshold(const RuntimeState &state,
+                                      const TileCollisionConfig &config = {});
+std::int16_t effective_floor_threshold(const RuntimeState &state,
+                                       const TileCollisionConfig &config = {});
+std::int16_t effective_water_threshold(const RuntimeState &state);
+
 bool tile_meets_threshold(std::uint8_t tile_id, std::uint8_t threshold);
+bool is_solid_wall_tile(std::int16_t tile_id, const RuntimeState &state,
+                        const TileCollisionConfig &config = {});
+bool is_floor_tile(std::int16_t tile_id, std::int16_t threshold);
+bool is_water_tile(std::int16_t tile_id, const RuntimeState &state,
+                   const TileCollisionConfig &config = {});
 bool is_tile_passable(std::uint8_t tile_id,
                       const TileCollisionConfig &config = {});
 bool is_tile_passable_at_pixels(const RoomTileGrid &grid, std::int16_t pixel_x,
@@ -72,6 +95,25 @@ bool try_activate_warp_beacon(RuntimeState &state, std::int16_t pixel_x,
                               const TileTransformationConfig &config = {});
 bool process_player_tile_interactions(
     RuntimeState &state, const TileTransformationConfig &config = {});
+
+FloorCollisionResult check_floor_collision(RuntimeState &state,
+                                           std::int16_t probe_x,
+                                           std::int16_t probe_y,
+                                           std::int16_t threshold,
+                                           std::uint8_t trigger_arm = 0);
+FloorCollisionResult check_floor_collision(const RuntimeState &state,
+                                           std::int16_t probe_x,
+                                           std::int16_t probe_y,
+                                           std::int16_t threshold);
+bool tile_check_horizontal_step_clear(RuntimeState &state,
+                                      std::int16_t probe_edge_x,
+                                      const TileCollisionConfig &config = {});
+bool check_swim_vertical_clear(const RuntimeState &state, std::int16_t probe_x,
+                               std::int16_t probe_y,
+                               const TileCollisionConfig &config = {});
+bool check_swim_side_clear(const RuntimeState &state, std::int16_t edge_x,
+                           std::int16_t probe_y,
+                           const TileCollisionConfig &config = {});
 
 bool has_floor_support(const RuntimeState &state,
                        const TileCollisionConfig &config);

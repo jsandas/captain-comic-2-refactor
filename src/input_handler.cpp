@@ -287,7 +287,7 @@ void apply_dos_scancode_to_input(InputState &input, std::uint8_t dos_scancode,
     input.right_pressed = true;
   }
   if (dos_scancode == bindings.up) {
-    input.mode_activate_pressed = true;
+    input.up_pressed = true;
   }
   if (dos_scancode == bindings.down) {
     input.down_pressed = true;
@@ -297,6 +297,15 @@ void apply_dos_scancode_to_input(InputState &input, std::uint8_t dos_scancode,
   }
   if (dos_scancode == bindings.fire) {
     input.fire_pressed = true;
+  }
+  if (dos_scancode == 0x49U || dos_scancode == 0x17U) { // PgUp / I
+    input.mode_prev_pressed = true;
+  }
+  if (dos_scancode == 0x51U || dos_scancode == 0x10U) { // PgDn / Q
+    input.mode_next_pressed = true;
+  }
+  if (dos_scancode == 0x47U || dos_scancode == 0x22U) { // Home / G
+    input.inventory_pressed = true;
   }
 }
 
@@ -372,9 +381,13 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
     input.jump_pressed = false;
     input.left_pressed = false;
     input.right_pressed = false;
+    input.up_pressed = false;
     input.down_pressed = false;
     input.fire_pressed = false;
     input.mode_activate_pressed = false;
+    input.mode_prev_pressed = false;
+    input.mode_next_pressed = false;
+    input.inventory_pressed = false;
     input.pause_pressed = false;
     input.any_key_pressed = false;
     input.sdl_keyboard_active = true;
@@ -410,6 +423,9 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         } else if (custom_right != SDL_SCANCODE_UNKNOWN &&
                    event.key.keysym.scancode == custom_right) {
           input.right_pressed = true;
+        } else if (custom_up != SDL_SCANCODE_UNKNOWN &&
+                   event.key.keysym.scancode == custom_up) {
+          input.up_pressed = true;
         } else if (custom_jump != SDL_SCANCODE_UNKNOWN &&
                    event.key.keysym.scancode == custom_jump) {
           input.jump_pressed = true;
@@ -419,18 +435,16 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         } else if (custom_fire != SDL_SCANCODE_UNKNOWN &&
                    event.key.keysym.scancode == custom_fire) {
           input.fire_pressed = true;
-        } else if (custom_up != SDL_SCANCODE_UNKNOWN &&
-                   event.key.keysym.scancode == custom_up) {
-          input.mode_activate_pressed = true;
         } else if (event.key.keysym.scancode == SDL_SCANCODE_LEFT ||
                    event.key.keysym.sym == SDLK_a) {
           input.left_pressed = true;
         } else if (event.key.keysym.scancode == SDL_SCANCODE_RIGHT ||
                    event.key.keysym.sym == SDLK_d) {
           input.right_pressed = true;
-        } else if (event.key.keysym.scancode == SDL_SCANCODE_SPACE ||
-                   event.key.keysym.sym == SDLK_UP ||
+        } else if (event.key.keysym.scancode == SDL_SCANCODE_UP ||
                    event.key.keysym.scancode == SDL_SCANCODE_W) {
+          input.up_pressed = true;
+        } else if (event.key.keysym.scancode == SDL_SCANCODE_SPACE) {
           input.jump_pressed = true;
         } else if (event.key.keysym.scancode == SDL_SCANCODE_DOWN ||
                    event.key.keysym.sym == SDLK_s) {
@@ -440,6 +454,15 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
                    event.key.keysym.sym == SDLK_f ||
                    event.key.keysym.sym == SDLK_j) {
           input.fire_pressed = true;
+        } else if (event.key.keysym.scancode == SDL_SCANCODE_PAGEUP ||
+                   event.key.keysym.sym == SDLK_i) {
+          input.mode_prev_pressed = true;
+        } else if (event.key.keysym.scancode == SDL_SCANCODE_PAGEDOWN ||
+                   event.key.keysym.sym == SDLK_q) {
+          input.mode_next_pressed = true;
+        } else if (event.key.keysym.scancode == SDL_SCANCODE_HOME ||
+                   event.key.keysym.sym == SDLK_g) {
+          input.inventory_pressed = true;
         } else if (event.key.keysym.scancode == SDL_SCANCODE_RETURN ||
                    event.key.keysym.sym == SDLK_e) {
           input.mode_activate_pressed = true;
@@ -477,15 +500,16 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         (custom_right != SDL_SCANCODE_UNKNOWN && keys[custom_right]) ||
         fallback_active(SDL_SCANCODE_RIGHT, custom_right) ||
         fallback_active(SDL_SCANCODE_D, custom_right);
+    input.up_pressed = (custom_up != SDL_SCANCODE_UNKNOWN && keys[custom_up]) ||
+                       fallback_active(SDL_SCANCODE_UP, custom_up) ||
+                       fallback_active(SDL_SCANCODE_W, custom_up);
     input.down_pressed =
         (custom_down != SDL_SCANCODE_UNKNOWN && keys[custom_down]) ||
         fallback_active(SDL_SCANCODE_DOWN, custom_down) ||
         fallback_active(SDL_SCANCODE_S, custom_down);
     input.jump_pressed =
         (custom_jump != SDL_SCANCODE_UNKNOWN && keys[custom_jump]) ||
-        fallback_active(SDL_SCANCODE_SPACE, custom_jump) ||
-        fallback_active(SDL_SCANCODE_UP, custom_jump) ||
-        fallback_active(SDL_SCANCODE_W, custom_jump);
+        fallback_active(SDL_SCANCODE_SPACE, custom_jump);
     input.fire_pressed =
         (custom_fire != SDL_SCANCODE_UNKNOWN && keys[custom_fire]) ||
         fallback_active(SDL_SCANCODE_LCTRL, custom_fire) ||
@@ -493,9 +517,17 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         fallback_active(SDL_SCANCODE_F, custom_fire) ||
         fallback_active(SDL_SCANCODE_J, custom_fire);
     input.mode_activate_pressed =
-        (custom_up != SDL_SCANCODE_UNKNOWN && keys[custom_up]) ||
-        fallback_active(SDL_SCANCODE_RETURN, custom_up) ||
-        fallback_active(SDL_SCANCODE_E, custom_up);
+        fallback_active(SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN) ||
+        fallback_active(SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN);
+    input.mode_prev_pressed =
+        fallback_active(SDL_SCANCODE_PAGEUP, SDL_SCANCODE_UNKNOWN) ||
+        fallback_active(SDL_SCANCODE_I, SDL_SCANCODE_UNKNOWN);
+    input.mode_next_pressed =
+        fallback_active(SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_UNKNOWN) ||
+        fallback_active(SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN);
+    input.inventory_pressed =
+        fallback_active(SDL_SCANCODE_HOME, SDL_SCANCODE_UNKNOWN) ||
+        fallback_active(SDL_SCANCODE_G, SDL_SCANCODE_UNKNOWN);
     input.teleport_pressed = keys[SDL_SCANCODE_T];
 
     return !impl_->quit_requested;
@@ -506,9 +538,13 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
   input.jump_pressed = read_env_bool("COMIC2_INPUT_JUMP");
   input.left_pressed = read_env_bool("COMIC2_INPUT_LEFT");
   input.right_pressed = read_env_bool("COMIC2_INPUT_RIGHT");
+  input.up_pressed = read_env_bool("COMIC2_INPUT_UP");
   input.down_pressed = read_env_bool("COMIC2_INPUT_DOWN");
   input.fire_pressed = read_env_bool("COMIC2_INPUT_FIRE");
   input.mode_activate_pressed = read_env_bool("COMIC2_INPUT_MODE_ACTIVATE");
+  input.mode_prev_pressed = read_env_bool("COMIC2_INPUT_MODE_PREV");
+  input.mode_next_pressed = read_env_bool("COMIC2_INPUT_MODE_NEXT");
+  input.inventory_pressed = read_env_bool("COMIC2_INPUT_INVENTORY");
   input.teleport_pressed = read_env_bool("COMIC2_INPUT_TELEPORT");
   input.any_key_pressed = false;
   input.sdl_keyboard_active = false;

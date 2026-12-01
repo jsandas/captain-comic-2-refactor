@@ -45,8 +45,8 @@ struct PlayerMotionConfig {
   std::int16_t fall_start_velocity = 5;
   std::int16_t feet_probe_offset_y = kOriginalDosFeetProbeOffsetY;
   std::uint8_t default_jump_ticks = 5;
-  bool truncate_jump_on_release = false;
-  bool accumulate_air_drift = false;
+  bool truncate_jump_on_release = true;
+  bool accumulate_air_drift = true;
 };
 
 inline PlayerMotionConfig make_original_dos_motion_config() {
@@ -72,7 +72,21 @@ bool player_check_jump_tile_collision(
     const RuntimeState &state, std::int16_t test_x, std::int16_t test_y,
     const TileCollisionConfig &collision,
     const PlayerMotionConfig &motion = make_original_dos_motion_config());
-void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion);
+void run_player_frame_prologue(RuntimeState &state);
+void replenish_jump_counter_epilogue(RuntimeState &state,
+                                     const PlayerMotionConfig &motion);
+bool move_left_step_grounded(RuntimeState &state,
+                             const PlayerMotionConfig &motion,
+                             const TileCollisionConfig &collision);
+bool move_right_step_grounded(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision);
+bool move_player_left(RuntimeState &state, const PlayerMotionConfig &motion,
+                      const TileCollisionConfig &collision);
+bool move_player_right(RuntimeState &state, const PlayerMotionConfig &motion,
+                       const TileCollisionConfig &collision);
+void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
+                      const TileCollisionConfig &collision = {});
 void apply_grounded_physics_tick(RuntimeState &state,
                                  const PlayerMotionConfig &motion,
                                  const TileCollisionConfig &collision);

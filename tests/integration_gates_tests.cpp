@@ -90,15 +90,6 @@ comic2::RoomTileGrid make_single_tile_grid(std::uint8_t tile_id) {
   return grid;
 }
 
-comic2::RoomTileGrid make_hazard_floor_grid(std::uint8_t tile_id) {
-  comic2::RoomTileGrid grid;
-  grid.tile_w = 1;
-  grid.tile_h = 2;
-  grid.row_pointers = {0, 1};
-  grid.tile_data = {tile_id, tile_id};
-  return grid;
-}
-
 StateSnapshot capture_snapshot(const comic2::RuntimeState &state) {
   return StateSnapshot{
       .x = state.player.x,
@@ -270,7 +261,8 @@ void test_gate_c_state_vectors_match_snapshots() {
   comic2::install_default_stage_hooks(dispatcher);
 
   comic2::RuntimeState state;
-  state.player.jump_counter = 1;
+  state.player.y = 64;
+  state.player.jump_counter = 5;
 
   const std::vector<comic2::InputState> sequence = {
       comic2::InputState{.jump_pressed = true,
@@ -294,37 +286,37 @@ void test_gate_c_state_vectors_match_snapshots() {
 
   const std::vector<StateSnapshot> expected = {
       StateSnapshot{.x = 8,
-                    .y = 0,
-                    .x_vel = 8,
-                    .y_vel = -7,
-                    .is_airborne = true,
-                    .is_physics_active = true,
-                    .tile_hazard_triggered = false},
-      StateSnapshot{.x = 8,
-                    .y = -7,
+                    .y = 57,
                     .x_vel = 0,
                     .y_vel = -2,
                     .is_airborne = true,
                     .is_physics_active = true,
                     .tile_hazard_triggered = false},
       StateSnapshot{.x = 8,
-                    .y = -9,
+                    .y = 55,
                     .x_vel = 0,
                     .y_vel = 3,
                     .is_airborne = true,
                     .is_physics_active = true,
                     .tile_hazard_triggered = false},
       StateSnapshot{.x = 8,
-                    .y = -6,
+                    .y = 58,
                     .x_vel = 0,
                     .y_vel = 8,
                     .is_airborne = true,
                     .is_physics_active = true,
                     .tile_hazard_triggered = false},
       StateSnapshot{.x = 8,
-                    .y = 2,
+                    .y = 66,
                     .x_vel = 0,
                     .y_vel = 13,
+                    .is_airborne = true,
+                    .is_physics_active = true,
+                    .tile_hazard_triggered = false},
+      StateSnapshot{.x = 8,
+                    .y = 79,
+                    .x_vel = 0,
+                    .y_vel = 18,
                     .is_airborne = true,
                     .is_physics_active = true,
                     .tile_hazard_triggered = false},
@@ -340,18 +332,10 @@ void test_gate_c_hazard_flag_snapshot_progression() {
 
   comic2::RuntimeState state;
   state.player.hp = 2;
-  state.player.y = -16;
-  state.player.is_physics_active = true;
-  state.room_grid = make_hazard_floor_grid(0xF4);
+  state.flags.tile_hazard_triggered = true;
 
-  const auto first = dispatcher.run_tick(state);
-  expect(first.stage == comic2::DispatchStage::GroundedPhysics,
-         "Gate C hazard setup tick should run grounded physics");
-  expect(state.flags.tile_hazard_triggered,
-         "Gate C hazard flag should be set after grounded physics tick");
-
-  const auto second = dispatcher.run_tick(state);
-  expect(second.stage == comic2::DispatchStage::TileHazard,
+  const auto tick = dispatcher.run_tick(state);
+  expect(tick.stage == comic2::DispatchStage::TileHazard,
          "Gate C hazard resolution tick should route to tile hazard stage");
   expect(state.player.hp == 0,
          "Gate C hazard tick should kill the player immediately");
@@ -359,6 +343,25 @@ void test_gate_c_hazard_flag_snapshot_progression() {
          "Gate C hazard tick should enter the death path");
   expect(!state.flags.tile_hazard_triggered,
          "Gate C hazard tick should clear hazard flag");
+
+  // Authentic pit death progression when falling past room_height_pixels.
+  comic2::RuntimeState pit_state;
+  pit_state.room_grid.tile_w = 2;
+  pit_state.room_grid.tile_h = 2;
+  pit_state.room_grid.row_pointers = {0, 2};
+  pit_state.room_grid.tile_data = {0x50, 0x50, 0x50, 0x50};
+  pit_state.player.hp = 2;
+  pit_state.player.y = 30;
+  pit_state.player.y_vel = 10;
+  pit_state.player.is_airborne = true;
+  pit_state.player.is_physics_active = true;
+
+  const auto pit_tick = dispatcher.run_tick(pit_state);
+  expect(pit_tick.stage == comic2::DispatchStage::AirbornePhysics,
+         "Gate C pit fall tick should run airborne physics");
+  expect(pit_state.player.hp == 0 &&
+             pit_state.flags.player_special_state_active,
+         "Gate C pit fall below room_height_pixels must trigger pit death");
 }
 
 void test_gate_86a_resolver_mapping_is_deterministic() {

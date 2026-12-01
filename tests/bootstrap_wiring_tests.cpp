@@ -358,10 +358,17 @@ void test_dispatcher_moves_player_when_left_input_is_active() {
 
   check(result.stage == comic2::DispatchStage::GroundedPhysics,
         "dispatcher should run the grounded physics stage for the player");
-  check(state.player.x < 64,
-        "left input should move the player left through the dispatcher path");
+  check(!state.player.facing_right,
+        "first left tick while facing right should turn in place");
+  check(state.player.x == 64,
+        "turn-in-place tick should not displace player x");
   check(state.player.x_vel < 0,
         "left input should set a negative horizontal velocity");
+
+  state.player.is_physics_active = true;
+  dispatcher.run_tick(state);
+  check(state.player.x < 64,
+        "second left input tick should move the player left");
 }
 
 void test_render_loop_renders_multiple_frames() {
@@ -903,10 +910,14 @@ void test_scene_bootstrap_discovers_reference_assets_from_repo_root() {
         "state");
   check(state.room_grid.tile_w > 0 && state.room_grid.tile_h > 0,
         "scene bootstrap should populate room grid dimensions");
-  check(state.player.x >= 0 && state.player.x <= 319,
-        "scene bootstrap should clamp player x into visible bounds");
-  check(state.player.y >= 0 && state.player.y <= 199,
-        "scene bootstrap should clamp player y into visible bounds");
+  const std::int32_t max_x = std::max<std::int32_t>(
+      0, static_cast<std::int32_t>(state.room_grid.tile_w) * 16 - 16);
+  const std::int32_t max_y = std::max<std::int32_t>(
+      0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 - 32);
+  check(state.player.x >= 0 && state.player.x <= max_x,
+        "scene bootstrap should clamp player x into room bounds");
+  check(state.player.y >= 0 && state.player.y <= max_y,
+        "scene bootstrap should clamp player y into room bounds");
 }
 
 void test_scene_bootstrap_does_not_commit_failed_candidate_state() {

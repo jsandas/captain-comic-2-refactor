@@ -279,11 +279,21 @@ void room_transition_player_exit_sequence(RuntimeState &state);
 // camera = clamp(player - offset, 0, room - viewport).
 inline constexpr std::int32_t kCameraCenterOffsetX = 0x60;
 inline constexpr std::int32_t kCameraCenterOffsetY = 0x40;
+inline constexpr std::int32_t kCameraDeadzoneLeftX = 0x50;
+inline constexpr std::int32_t kCameraDeadzoneRightX = 0x70;
+inline constexpr std::int32_t kCameraDeadzoneRightSwimX = 0x60;
+inline constexpr std::int32_t kCameraDeadzoneTopY = 0x30;
+inline constexpr std::int32_t kCameraDeadzoneBottomY = 0x50;
 void camera_update_x_follow_comic_clamped(
     RuntimeState &state, std::int32_t viewport_width, std::int32_t room_width,
     std::int32_t center_offset = kCameraCenterOffsetX);
 void camera_update_y_follow_comic_clamped(
     RuntimeState &state, std::int32_t viewport_height, std::int32_t room_height,
     std::int32_t center_offset = kCameraCenterOffsetY);
+void camera_scroll_x_deadzone(RuntimeState &state, std::int32_t viewport_width,
+                              std::int32_t room_width, bool moving_right,
+                              bool swimming = false);
+void camera_scroll_y_deadzone(RuntimeState &state, std::int32_t viewport_height,
+                              std::int32_t room_height);
 
 } // namespace comic2

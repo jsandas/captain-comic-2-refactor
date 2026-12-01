@@ -349,6 +349,54 @@ void test_camera_x_clamps_to_room_bounds() {
          "camera X should clamp to the room-width viewport limit");
 }
 
+void test_camera_deadzone_scrolling() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.camera_x = 80;
+  state.camera_y = 64;
+
+  // Inside X deadzone [0x50, 0x70] -> no scroll.
+  state.player.x = 80 + 0x50;
+  comic2::camera_scroll_x_deadzone(state, 208, 640, false, false);
+  expect(state.camera_x == 80, "camera X must not scroll inside left deadzone");
+
+  state.player.x = 80 + 0x70;
+  comic2::camera_scroll_x_deadzone(state, 208, 640, true, false);
+  expect(state.camera_x == 80,
+         "camera X must not scroll inside right deadzone");
+
+  // Past right deadzone -> steps +8 px; swimming tightens right deadzone to
+  // 0x60.
+  state.player.x = 80 + 0x78;
+  comic2::camera_scroll_x_deadzone(state, 208, 640, true, false);
+  expect(state.camera_x == 88, "camera X must step +8 past 0x70");
+
+  state.player.x = 88 + 0x68;
+  comic2::camera_scroll_x_deadzone(state, 208, 640, true, true);
+  expect(state.camera_x == 96, "swimming camera X must step +8 past 0x60");
+
+  // Left of 0x50 -> steps -8 px.
+  state.player.x = 96 + 0x48;
+  comic2::camera_scroll_x_deadzone(state, 208, 640, false, false);
+  expect(state.camera_x == 88, "camera X must step -8 below 0x50");
+
+  // Inside Y deadzone [0x30, 0x50] -> no scroll.
+  state.player.y = 64 + 0x40;
+  comic2::camera_scroll_y_deadzone(state, 160, 480);
+  expect(state.camera_y == 64, "camera Y must not scroll inside [0x30, 0x50]");
+
+  // Below 0x30 -> adjusts just enough to keep rel_y == 0x30.
+  state.player.y = 64 + 0x20;
+  comic2::camera_scroll_y_deadzone(state, 160, 480);
+  expect(state.camera_y == (64 + 0x20) - 0x30,
+         "camera Y must keep rel_y >= 0x30");
+
+  // Above 0x50 -> adjusts just enough to keep rel_y == 0x50.
+  state.player.y = state.camera_y + 0x5A;
+  comic2::camera_scroll_y_deadzone(state, 160, 480);
+  expect(state.camera_y == state.player.y - 0x50,
+         "camera Y must keep rel_y <= 0x50");
+}
+
 void test_masked_blit_keeps_byte_aligned_positions() {
   comic2::EgaPlanarSurface surface(320, 200);
   const auto sprite = make_test_sprite(0x01, 2, 1);
@@ -640,6 +688,7 @@ void run_renderer_tests() {
   test_camera_y_clamps_to_room_bounds();
   test_camera_follow_uses_asm_center_offsets();
   test_camera_x_clamps_to_room_bounds();
+  test_camera_deadzone_scrolling();
   test_masked_blit_keeps_byte_aligned_positions();
   test_masked_blit_handles_shifted_positions();
   test_masked_blit_clips_shifted_sprite_at_viewport_edge();
