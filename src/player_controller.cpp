@@ -1,8 +1,11 @@
 #include "comic2/player_controller.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 
 #include "comic2/audio.hpp"
+#include "comic2/level_data.hpp"
 #include "comic2/projectiles.hpp"
 #include "comic2/renderer.hpp"
 
@@ -10,9 +13,150 @@ namespace comic2 {
 
 namespace {
 
+struct PickaxeTransformRule {
+  std::uint16_t src_desc;
+  std::uint16_t dst_desc;
+  std::uint16_t dst_flags;
+};
+
+// Authentic 11-entry Pickaxe object transformation table from unpacked.exe
+// (DS:0x0944..0x0987, used at 1000:3519).
+constexpr std::array<PickaxeTransformRule, 11> kPickaxeTransformTable = {{
+    {0x9D5EU, 0xA28EU, 0x0009U},
+    {0x9CB8U, 0x9C12U, 0x0004U},
+    {0xA142U, 0xB094U, 0x0080U},
+    {0xADFCU, 0xAFEEU, 0x0080U},
+    {0xAEA2U, 0x9D5EU, 0x0006U},
+    {0xAF48U, 0x9D5EU, 0x0006U},
+    {0xB286U, 0xB1E0U, 0x0080U},
+    {0xA1E8U, 0x9CB8U, 0x0005U},
+    {0xAA18U, 0x9E04U, 0x0007U},
+    {0xB5C4U, 0xB66AU, 0x0080U},
+    {0xB85CU, 0xAFEEU, 0x0080U},
+}};
+
 bool has_valid_room_grid(const RoomTileGrid &grid) {
   return grid.tile_w > 0 && grid.tile_h > 0 &&
          grid.row_pointers.size() >= grid.tile_h;
+}
+
+std::int32_t viewport_width_px(const RuntimeState &state) {
+  return state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+}
+
+std::int32_t viewport_height_px(const RuntimeState &state) {
+  return state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
+}
+
+void scroll_camera_x_if_valid(RuntimeState &state, bool moving_right,
+                              bool swimming) {
+  if (!has_valid_room_grid(state.room_grid)) {
+    return;
+  }
+  camera_scroll_x_deadzone(state, viewport_width_px(state),
+                           static_cast<std::int32_t>(state.room_grid.tile_w) *
+                               16,
+                           moving_right, swimming);
+}
+
+void scroll_camera_y_if_valid(RuntimeState &state) {
+  if (!has_valid_room_grid(state.room_grid)) {
+    return;
+  }
+  camera_scroll_y_deadzone(state, viewport_height_px(state),
+                           static_cast<std::int32_t>(state.room_grid.tile_h) *
+                               16);
+}
+
+void step_horizontal_momentum(RuntimeState &state,
+                              const PlayerMotionConfig &effective_motion,
+                              const TileCollisionConfig &collision,
+                              bool swimming) {
+  if (effective_motion.accumulate_air_drift) {
+    if (state.input.left_pressed) {
+      state.player.facing_right = false;
+      state.player.x_vel = static_cast<std::int16_t>(std::max<std::int32_t>(
+          state.player.x_vel - effective_motion.air_drift_step,
+          -effective_motion.max_air_drift));
+    }
+    if (state.input.right_pressed) {
+      state.player.facing_right = true;
+      state.player.x_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
+          state.player.x_vel + effective_motion.air_drift_step,
+          effective_motion.max_air_drift));
+    }
+    if (state.player.x_vel < 0) {
+      ++state.player.x_vel;
+      if (swimming) {
+        move_left_step_swimming(state, effective_motion, collision);
+      } else {
+        move_left_step_grounded(state, effective_motion, collision);
+      }
+    } else if (state.player.x_vel > 0) {
+      --state.player.x_vel;
+      if (swimming) {
+        move_right_step_swimming(state, effective_motion, collision);
+      } else {
+        move_right_step_grounded(state, effective_motion, collision);
+      }
+    }
+    return;
+  }
+
+  const std::int16_t clamped_step =
+      (effective_motion.max_air_drift > 0)
+          ? std::min(effective_motion.air_drift_step,
+                     effective_motion.max_air_drift)
+          : effective_motion.air_drift_step;
+  if (state.input.left_pressed && !state.input.right_pressed) {
+    state.player.facing_right = false;
+    state.player.x = static_cast<std::int16_t>(state.player.x - clamped_step);
+    state.player.x_vel = static_cast<std::int16_t>(-clamped_step);
+  } else if (state.input.right_pressed && !state.input.left_pressed) {
+    state.player.facing_right = true;
+    state.player.x = static_cast<std::int16_t>(state.player.x + clamped_step);
+    state.player.x_vel = clamped_step;
+  } else {
+    state.player.x_vel = 0;
+  }
+}
+
+void allocate_transient_effect(RuntimeState &state, std::uint8_t type,
+                               std::uint8_t replacement_tile, std::int16_t x,
+                               std::int16_t y) {
+  const bool already_active = std::any_of(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [x, y](const TransientTileEffect &slot) {
+        return slot.type != 0U && slot.x == x && slot.y == y;
+      });
+  if (already_active) {
+    return;
+  }
+  const auto free_it = std::find_if(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [](const TransientTileEffect &slot) { return slot.type == 0U; });
+  if (free_it != state.transient_tile_effects.end()) {
+    free_it->type = type;
+    free_it->replacement_tile = replacement_tile;
+    free_it->frame = 0U;
+    free_it->x = x;
+    free_it->y = y;
+  }
+}
+
+bool player_owns_action_mode(const PlayerState &player, std::uint8_t mode) {
+  switch (mode) {
+  case kActionModeBlaster:
+    return true;
+  case kActionModeWand:
+    return player.wand_equipped;
+  case kActionModeJetpack:
+    return player.jetpack_equipped;
+  case kActionModePickaxe:
+    return player.pickaxe_equipped;
+  default:
+    return false;
+  }
 }
 
 void run_airborne_physics_body(RuntimeState &state,
@@ -46,44 +190,8 @@ void run_airborne_physics_body(RuntimeState &state,
       effective_motion.max_fall_speed));
 
   // 3. Horizontal air momentum & 8-px stepping (1000:2a54..2a9e).
-  if (effective_motion.accumulate_air_drift) {
-    if (state.input.left_pressed) {
-      state.player.facing_right = false;
-      state.player.x_vel = static_cast<std::int16_t>(std::max<std::int32_t>(
-          state.player.x_vel - effective_motion.air_drift_step,
-          -effective_motion.max_air_drift));
-    }
-    if (state.input.right_pressed) {
-      state.player.facing_right = true;
-      state.player.x_vel = static_cast<std::int16_t>(std::min<std::int32_t>(
-          state.player.x_vel + effective_motion.air_drift_step,
-          effective_motion.max_air_drift));
-    }
-    if (state.player.x_vel < 0) {
-      ++state.player.x_vel;
-      move_left_step_grounded(state, effective_motion, collision);
-    } else if (state.player.x_vel > 0) {
-      --state.player.x_vel;
-      move_right_step_grounded(state, effective_motion, collision);
-    }
-  } else {
-    const std::int16_t clamped_step =
-        (effective_motion.max_air_drift > 0)
-            ? std::min(effective_motion.air_drift_step,
-                       effective_motion.max_air_drift)
-            : effective_motion.air_drift_step;
-    if (state.input.left_pressed && !state.input.right_pressed) {
-      state.player.facing_right = false;
-      state.player.x = static_cast<std::int16_t>(state.player.x - clamped_step);
-      state.player.x_vel = static_cast<std::int16_t>(-clamped_step);
-    } else if (state.input.right_pressed && !state.input.left_pressed) {
-      state.player.facing_right = true;
-      state.player.x = static_cast<std::int16_t>(state.player.x + clamped_step);
-      state.player.x_vel = clamped_step;
-    } else {
-      state.player.x_vel = 0;
-    }
-  }
+  step_horizontal_momentum(state, effective_motion, collision,
+                           /*swimming=*/false);
 
   // 4. Ceiling collision when post-gravity y_vel <= 0 (1000:2a9e..2ad2).
   bool hit_ceiling = false;
@@ -101,40 +209,53 @@ void run_airborne_physics_body(RuntimeState &state,
 
   // 5. Falling / landing & anti-tunneling (1000:2ad2..2b8d).
   bool landed = false;
-  if (!hit_ceiling && state.player.prev_y_vel > 0 &&
-      has_valid_room_grid(state.room_grid)) {
-    std::int16_t land_threshold = effective_floor_threshold(state, collision);
-    if (state.player.drop_through_ticks > 0U) {
-      --state.player.drop_through_ticks;
-      land_threshold = effective_wall_threshold(state, collision);
+  if (!hit_ceiling && state.player.prev_y_vel > 0) {
+    // 5a. Stage 2 carrier catch (1000:2ad9..2ae5).
+    if (state.carrier.state == 1U && check_stage2_carrier_catch(state)) {
+      scroll_camera_y_if_valid(state);
+      return;
     }
 
-    const FloorCollisionResult primary = check_floor_collision(
-        state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
-        land_threshold, /*trigger_arm=*/1U);
-    if (primary.hit) {
-      if (state.player.can_land_on_platform) {
-        state.player.y = static_cast<std::int16_t>(state.player.y & 0xFFF0);
-        state.player.y_vel = 0;
-        state.player.is_airborne = false;
-        state.player.is_physics_active = false;
-        landed = true;
+    if (has_valid_room_grid(state.room_grid)) {
+      std::int16_t land_threshold = effective_floor_threshold(state, collision);
+      if (state.player.drop_through_ticks > 0U) {
+        --state.player.drop_through_ticks;
+        land_threshold = effective_wall_threshold(state, collision);
       }
-    } else {
-      state.player.can_land_on_platform = true;
-    }
 
-    if (!landed) {
-      const FloorCollisionResult secondary = check_floor_collision(
-          state, state.player.x, static_cast<std::int16_t>(state.player.y + 40),
-          land_threshold, /*trigger_arm=*/1U);
-      if (secondary.hit) {
-        state.player.y =
-            static_cast<std::int16_t>((state.player.y + 8) & 0xFFF0);
-        state.player.y_vel = 0;
-        state.player.is_airborne = false;
-        state.player.is_physics_active = false;
-        landed = true;
+      const FloorCollisionResult primary = check_floor_collision(
+          state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
+          land_threshold,
+          /*trigger_arm=*/1U);
+      if (primary.hit) {
+        if (state.player.can_land_on_platform) {
+          state.player.y = static_cast<std::int16_t>(state.player.y & 0xFFF0);
+          state.player.y_vel = 0;
+          state.player.is_airborne = false;
+          state.player.is_physics_active = false;
+          landed = true;
+        }
+      } else {
+        if (is_water_tile(primary.last_tile_id, state, collision)) {
+          handle_water_entry(state, collision);
+          return;
+        }
+        state.player.can_land_on_platform = true;
+      }
+
+      if (!landed) {
+        const FloorCollisionResult secondary = check_floor_collision(
+            state, state.player.x,
+            static_cast<std::int16_t>(state.player.y + 40), land_threshold,
+            /*trigger_arm=*/1U);
+        if (secondary.hit) {
+          state.player.y =
+              static_cast<std::int16_t>((state.player.y + 8) & 0xFFF0);
+          state.player.y_vel = 0;
+          state.player.is_airborne = false;
+          state.player.is_physics_active = false;
+          landed = true;
+        }
       }
     }
   } else if ((hit_ceiling || state.player.prev_y_vel <= 0) &&
@@ -153,25 +274,75 @@ void run_airborne_physics_body(RuntimeState &state,
     state.player.animation_state =
         static_cast<std::uint8_t>(PlayerAnimationState::Jump);
   }
-  if (has_valid_room_grid(state.room_grid)) {
-    const std::int32_t vp_h =
-        state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
-    camera_scroll_y_deadzone(
-        state, vp_h, static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  scroll_camera_y_if_valid(state);
+}
+
+void trigger_mode2_blocked_hint(RuntimeState &state) {
+  if (state.player.is_swimming ||
+      state.player.active_action_mode != kActionModeJetpack) {
+    return;
   }
+  const bool no_fuel = (state.player.fuel == 0U);
+  const bool stage14 = (state.current_level == 14U);
+  if (!no_fuel && !stage14) {
+    return;
+  }
+  if (!state.input.up_pressed && !state.input.fire_pressed) {
+    return;
+  }
+  state.player.overlay_active = true;
+  state.player.overlay_ticks = 8U;
+  state.player.overlay_sprite_frame = no_fuel ? 1U : 2U;
+  state.input.up_pressed = false;
+}
+
+void run_epilogue_after_movement(RuntimeState &state,
+                                 const PlayerMotionConfig &motion,
+                                 const TileCollisionConfig &collision) {
+  if (state.carrier.state != 0U) {
+    update_stage2_carrier(state, collision);
+  }
+  replenish_jump_counter_epilogue(state, motion);
+  update_transient_tile_effects(state);
+}
+
+void run_stage9_ice_check(RuntimeState &state,
+                          const PlayerMotionConfig &effective_motion,
+                          const TileCollisionConfig &collision) {
+  if (state.player.is_airborne) {
+    return;
+  }
+  state.player.on_ice = false;
+  if (state.current_level != 9U || state.player.ice_cleats_equipped ||
+      !has_valid_room_grid(state.room_grid)) {
+    return;
+  }
+
+  const std::int16_t foot_y = static_cast<std::int16_t>(state.player.y + 32);
+  const std::int16_t t0 =
+      get_tile_or_open_at_pixels(state.room_grid, state.player.x, foot_y);
+  bool on_ice = (t0 >= 0x1C && t0 <= 0x1E);
+  if (!on_ice && (state.player.x & 8) != 0) {
+    const std::int16_t t1 = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(state.player.x + 16),
+        foot_y);
+    on_ice = (t1 >= 0x1C && t1 <= 0x1E);
+  }
+  if (!on_ice) {
+    return;
+  }
+
+  state.player.on_ice = true;
+  const std::uint8_t saved_anim_state = state.player.animation_state;
+  if (state.player.last_step_dir < 0) {
+    move_left_step_grounded(state, effective_motion, collision);
+  } else {
+    move_right_step_grounded(state, effective_motion, collision);
+  }
+  state.player.animation_state = saved_anim_state;
 }
 
 } // namespace
-
-namespace detail {
-
-bool has_active_mode_effect(const RuntimeState &state,
-                            std::uint8_t requested_mode) {
-  return state.player.active_mode_effect == requested_mode &&
-         state.player.mode_effect_ticks > 0U;
-}
-
-} // namespace detail
 
 void run_player_frame_prologue(RuntimeState &state) {
   auto &player = state.player;
@@ -196,6 +367,9 @@ void run_player_frame_prologue(RuntimeState &state) {
 
   if (player.door_cooldown > 0U) {
     --player.door_cooldown;
+  }
+  if (player.splash_overlay.timer > 0U) {
+    --player.splash_overlay.timer;
   }
 }
 
@@ -228,13 +402,7 @@ bool move_left_step_grounded(RuntimeState &state,
   state.player.x = cand_x;
   state.player.animation_state =
       static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
-  if (has_valid_room_grid(state.room_grid)) {
-    const std::int32_t vp_w =
-        state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
-    camera_scroll_x_deadzone(
-        state, vp_w, static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
-        /*moving_right=*/false, /*swimming=*/false);
-  }
+  scroll_camera_x_if_valid(state, /*moving_right=*/false, /*swimming=*/false);
   return true;
 }
 
@@ -262,13 +430,7 @@ bool move_right_step_grounded(RuntimeState &state,
   state.player.x = cand_x;
   state.player.animation_state =
       static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
-  if (has_valid_room_grid(state.room_grid)) {
-    const std::int32_t vp_w =
-        state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
-    camera_scroll_x_deadzone(
-        state, vp_w, static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
-        /*moving_right=*/true, /*swimming=*/false);
-  }
+  scroll_camera_x_if_valid(state, /*moving_right=*/true, /*swimming=*/false);
   return true;
 }
 
@@ -305,24 +467,9 @@ get_effective_motion_config(const RuntimeState &state,
                             const PlayerMotionConfig &motion) {
   PlayerMotionConfig effective_motion = motion;
 
-  if (detail::has_active_mode_effect(state, kModeSpeedBoost)) {
-    effective_motion.walk_step =
-        static_cast<std::int16_t>(effective_motion.walk_step * 2);
-    effective_motion.air_drift_step =
-        static_cast<std::int16_t>(effective_motion.air_drift_step * 2);
-  }
-
-  if (detail::has_active_mode_effect(state, kModeJumpBoost)) {
-    effective_motion.jump_impulse =
-        static_cast<std::int16_t>(effective_motion.jump_impulse - 2);
-    effective_motion.default_jump_ticks =
-        static_cast<std::uint8_t>(effective_motion.default_jump_ticks + 1);
-  }
-
   // Authentic Gravity Boots behavior (1000:269b): adds +1 jump tick only,
   // preserving jump_impulse == -7.
-  if (state.player.boots_equipped &&
-      !detail::has_active_mode_effect(state, kModeJumpBoost)) {
+  if (state.player.boots_equipped) {
     effective_motion.default_jump_ticks =
         static_cast<std::uint8_t>(effective_motion.default_jump_ticks + 1);
   }
@@ -341,14 +488,770 @@ bool player_check_jump_tile_collision(const RuntimeState &state,
   return is_solid_wall_tile(tile_id, state, collision);
 }
 
+void handle_water_entry(RuntimeState &state,
+                        const TileCollisionConfig &collision) {
+  auto &player = state.player;
+  queue_audio_event(state, AudioEvent::LevelStart);
+
+  // Transform 16x32 hitbox into 32x16 horizontal swimming body (1000:2dd0).
+  player.y = static_cast<std::int16_t>(player.y + 16);
+  player.x = static_cast<std::int16_t>(
+      std::max<std::int32_t>(0, static_cast<std::int32_t>(player.x) - 8));
+
+  player.splash_overlay.y = static_cast<std::int16_t>(player.y - 20);
+  player.splash_overlay.x = static_cast<std::int16_t>(
+      std::max<std::int32_t>(0, static_cast<std::int32_t>(player.x) - 4));
+  player.splash_overlay.timer = 2U;
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t floor_thresh =
+        effective_floor_threshold(state, collision);
+    if (get_tile_or_open_at_pixels(state.room_grid, player.x, player.y) <=
+        floor_thresh) {
+      player.x = static_cast<std::int16_t>(player.x + 8);
+    }
+    if (get_tile_or_open_at_pixels(state.room_grid,
+                                   static_cast<std::int16_t>(player.x + 31),
+                                   player.y) <= floor_thresh) {
+      player.x = static_cast<std::int16_t>(player.x - 8);
+    }
+  }
+
+  player.is_physics_active = false;
+  player.is_airborne = false;
+  player.is_hover_active = false;
+  player.is_swimming = true;
+  player.active_action_mode = kActionModeBlaster;
+  state.ui.active_mode_mask = 0x01U;
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Swim);
+  scroll_camera_y_if_valid(state);
+}
+
+void handle_water_exit(RuntimeState &state, bool with_jump) {
+  auto &player = state.player;
+  queue_audio_event(state, AudioEvent::Jump);
+
+  // Restore 16x32 upright hitbox from 32x16 swimming body (1000:2e59 / 2ea0).
+  player.y = static_cast<std::int16_t>(player.y - 16);
+  player.x = static_cast<std::int16_t>(player.x + 8);
+
+  player.splash_overlay.y = static_cast<std::int16_t>(player.y - 6);
+  player.splash_overlay.x = static_cast<std::int16_t>(
+      std::max<std::int32_t>(0, static_cast<std::int32_t>(player.x) - 12));
+  player.splash_overlay.timer = 2U;
+
+  player.jump_counter = with_jump ? player.jump_counter_max : 0U;
+  player.is_swimming = false;
+  player.is_physics_active = true;
+  player.is_airborne = true;
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Jump);
+  scroll_camera_y_if_valid(state);
+}
+
+bool move_left_step_swimming(RuntimeState &state,
+                             const PlayerMotionConfig &motion,
+                             const TileCollisionConfig &collision) {
+  if (has_valid_room_grid(state.room_grid) && state.player.x <= 0) {
+    state.player.x_vel = 0;
+    return false;
+  }
+
+  const std::int16_t cand_x =
+      static_cast<std::int16_t>(state.player.x - motion.walk_step);
+  if (!check_swim_side_clear(state, cand_x, state.player.y, collision)) {
+    state.player.x_vel = 0;
+    return false;
+  }
+
+  state.player.x = cand_x;
+  scroll_camera_x_if_valid(state, /*moving_right=*/false, /*swimming=*/true);
+  return true;
+}
+
+bool move_right_step_swimming(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision) {
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t room_w_px =
+        static_cast<std::int16_t>(state.room_grid.tile_w * 16);
+    if (state.player.x + 32 >= room_w_px) {
+      state.player.x_vel = 0;
+      return false;
+    }
+  }
+
+  const std::int16_t cand_x =
+      static_cast<std::int16_t>(state.player.x + motion.walk_step);
+  const std::int16_t right_edge_x = static_cast<std::int16_t>(cand_x + 31);
+  if (!check_swim_side_clear(state, right_edge_x, state.player.y, collision)) {
+    state.player.x_vel = 0;
+    return false;
+  }
+
+  state.player.x = cand_x;
+  scroll_camera_x_if_valid(state, /*moving_right=*/true, /*swimming=*/true);
+  return true;
+}
+
+void handle_swimming_movement(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision) {
+  auto &player = state.player;
+
+  // 1. Vertical buoyancy & swim-up (1000:2edc..2f43).
+  std::int32_t target_y = static_cast<std::int32_t>(player.y) + player.y_vel -
+                          (state.input.up_pressed ? 2 : 0);
+  if (target_y < 0) {
+    target_y = 0;
+  }
+  const std::int16_t cand_y = static_cast<std::int16_t>(target_y);
+
+  if (player.y_vel > 0) {
+    if (!check_swim_vertical_clear(state, player.x,
+                                   static_cast<std::int16_t>(cand_y + 15),
+                                   collision)) {
+      player.y = static_cast<std::int16_t>(cand_y & 0xFFF0);
+    } else {
+      player.y = cand_y;
+    }
+  } else if (player.y_vel < 0) {
+    if (!check_swim_vertical_clear(state, player.x, cand_y, collision)) {
+      player.y = static_cast<std::int16_t>((cand_y & 0xFFF0) + 16);
+    } else {
+      player.y = cand_y;
+    }
+  } else {
+    player.y = cand_y;
+  }
+
+  // Natural buoyancy acceleration: -5/tick capped at -4 (1000:2f31..2f43).
+  player.y_vel = static_cast<std::int16_t>(
+      std::max<std::int32_t>(static_cast<std::int32_t>(player.y_vel) - 5, -4));
+
+  // 2. Horizontal 32-px swimming momentum (1000:2f44..2f8d).
+  step_horizontal_momentum(state, motion, collision, /*swimming=*/true);
+
+  // 3. Dive input (1000:2f8e..2fa8).
+  if (state.input.down_pressed) {
+    player.y_vel = static_cast<std::int16_t>(
+        std::min<std::int32_t>(static_cast<std::int32_t>(player.y_vel) + 7, 4));
+  }
+
+  // 4. Surface float & water exit checks (1000:2fa9..2feb).
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t water_top = effective_water_threshold(state);
+    const std::int16_t top_tile = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(player.x + 16), player.y);
+    if (top_tile > water_top) {
+      player.y = static_cast<std::int16_t>((player.y & 0xFFF0) + 12);
+      if (state.input.jump_pressed) {
+        handle_water_exit(state, /*with_jump=*/true);
+        return;
+      }
+    }
+
+    const std::int16_t mid_tile = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(player.x + 16),
+        static_cast<std::int16_t>(player.y + 8));
+    if (mid_tile > water_top) {
+      handle_water_exit(state, /*with_jump=*/false);
+      return;
+    }
+  }
+
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Swim);
+  scroll_camera_y_if_valid(state);
+}
+
+bool cycle_player_action_mode(RuntimeState &state, std::int8_t delta) {
+  auto &player = state.player;
+  if (delta == 0 || player.is_swimming || state.carrier.state == 2U ||
+      state.minecart.state == 2U) {
+    return false;
+  }
+
+  // Linear scan across modes 0..3 without wrapping (1000:329a..32cb).
+  for (int next = static_cast<int>(player.active_action_mode) + delta;
+       next >= 0 && next < 4; next += delta) {
+    const std::uint8_t candidate = static_cast<std::uint8_t>(next);
+    if (!player_owns_action_mode(player, candidate)) {
+      continue;
+    }
+
+    player.wand_action_active = false;
+    player.active_action_mode = candidate;
+    state.ui.active_mode_mask = static_cast<std::uint8_t>(1U << candidate);
+
+    if (candidate == kActionModeJetpack) {
+      if (player.fuel != 0U && state.current_level != 14U) {
+        player.is_physics_active = false;
+        player.is_airborne = false;
+        player.is_hover_active = true;
+      }
+    } else if (player.is_hover_active) {
+      player.is_hover_active = false;
+      player.is_physics_active = true;
+      player.is_airborne = true;
+      player.jump_counter = 0U;
+    }
+    return true;
+  }
+
+  return false;
+}
+
+void handle_jetpack_hover_mode(RuntimeState &state,
+                               const PlayerMotionConfig &motion,
+                               const TileCollisionConfig &collision) {
+  auto &player = state.player;
+  if (state.current_level == 14U || player.fuel == 0U) {
+    player.is_hover_active = false;
+    player.is_physics_active = true;
+    player.is_airborne = true;
+    player.jump_counter = 0U;
+    run_airborne_physics_body(state, motion, collision);
+    return;
+  }
+
+  // Drain packed-BCD fuel every 4th frame unless infinite-fuel flag is set.
+  if ((player.frame_counter & 3U) == 0U && !player.jetpack_infinite_fuel) {
+    player.fuel =
+        decode_fuel_bcd(decrement_fuel_bcd(encode_fuel_bcd(player.fuel)));
+  }
+
+  // Thrust on Fire or Up: -2/tick capped at -12 (1000:3341..3363).
+  if (state.input.fire_pressed || state.input.up_pressed) {
+    player.y_vel = static_cast<std::int16_t>(std::max<std::int32_t>(
+        static_cast<std::int32_t>(player.y_vel) - 2, -12));
+  }
+
+  // Vertical integration & gentle gravity +1/tick capped at +8
+  // (1000:3363..3387).
+  std::int16_t prev = player.y_vel;
+  std::int32_t next_y = static_cast<std::int32_t>(player.y) + prev;
+  if (next_y < 0) {
+    next_y = 0;
+    prev = 0;
+  }
+  player.y = static_cast<std::int16_t>(next_y);
+  player.prev_y_vel = prev;
+  player.y_vel = static_cast<std::int16_t>(
+      std::min<std::int32_t>(static_cast<std::int32_t>(prev) + 1, 8));
+
+  // Horizontal momentum (1000:3388..33d2).
+  step_horizontal_momentum(state, motion, collision, /*swimming=*/false);
+
+  // Ceiling collision when post-gravity y_vel <= 0 (1000:33d2..3405).
+  bool hit_ceiling = false;
+  if (player.y_vel <= 0 && has_valid_room_grid(state.room_grid)) {
+    const FloorCollisionResult ceil_res = check_floor_collision(
+        state, player.x, player.y, effective_wall_threshold(state, collision),
+        /*trigger_arm=*/2U);
+    if (ceil_res.hit) {
+      player.y_vel = 0;
+      player.y = static_cast<std::int16_t>((player.y & 0xFFF0) + 10);
+      hit_ceiling = true;
+    }
+  }
+
+  // Floor / water / room-bottom landing when prev_y_vel > 0 (1000:3405..3460).
+  if (!hit_ceiling && player.prev_y_vel > 0 &&
+      has_valid_room_grid(state.room_grid)) {
+    const std::int16_t land_thresh =
+        state.input.down_pressed ? effective_wall_threshold(state, collision)
+                                 : effective_floor_threshold(state, collision);
+    const FloorCollisionResult floor_res = check_floor_collision(
+        state, player.x, static_cast<std::int16_t>(player.y + 32), land_thresh,
+        /*trigger_arm=*/0U);
+    if (floor_res.hit) {
+      player.y = static_cast<std::int16_t>(player.y & 0xFFF0);
+      player.y_vel = 0;
+    } else if (is_water_tile(floor_res.last_tile_id, state, collision)) {
+      handle_water_entry(state, collision);
+      return;
+    } else {
+      const std::int16_t room_h_px =
+          static_cast<std::int16_t>(state.room_grid.tile_h * 16);
+      if (player.y + 40 >= room_h_px) {
+        player.y = static_cast<std::int16_t>(
+            std::min<std::int32_t>((player.y + 8) & 0xFFF0,
+                                   std::max<std::int32_t>(0, room_h_px - 32)));
+        player.y_vel = 0;
+      }
+    }
+  }
+
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Hover);
+  scroll_camera_y_if_valid(state);
+}
+
+bool try_enter_doorway(RuntimeState &state) {
+  auto &player = state.player;
+  if (player.door_cooldown != 0U || !state.input.up_pressed) {
+    return false;
+  }
+
+  // Stage 5 Room 3 save/stage-select pedestal (1000:24b5..24e7).
+  if (state.current_level == 5U && state.current_room == 3U &&
+      player.y == 0x70 && player.x >= 0x270 && player.x <= 0x2A0 &&
+      state.story_script_progress < 5U) {
+    state.ui.modal_active = true;
+    state.ui.modal_prompt = "Save / Select Stage";
+    state.input.up_pressed = false;
+    return true;
+  }
+
+  const auto door = find_matching_doorway(
+      state.current_level, state.current_room, player.x, player.y);
+  if (!door.has_value()) {
+    return false;
+  }
+
+  if (door->required_item_ptr != 0U) {
+    const bool already_unlocked =
+        std::find(state.unlocked_door_ptrs.begin(),
+                  state.unlocked_door_ptrs.end(),
+                  door->required_item_ptr) != state.unlocked_door_ptrs.end();
+    if (!already_unlocked) {
+      if (player.key_count == 0U) {
+        player.overlay_active = true;
+        player.overlay_ticks = 8U;
+        player.overlay_sprite_frame = 3U;
+        return false;
+      }
+      --player.key_count;
+      state.unlocked_door_ptrs.push_back(door->required_item_ptr);
+    }
+  }
+
+  player.door_cooldown = 5U;
+  player.x_vel = 0;
+  state.input.up_pressed = false;
+  queue_audio_event(state, AudioEvent::DoorOpen);
+
+  if (door->target_level == 0xFFFFU) {
+    player.pedestal_suppress = true;
+    state.pending_room_transition = PendingRoomTransition{
+        .target_room = 3U,
+        .target_player_x = 0x28,
+        .target_level = std::uint16_t{5U},
+        .target_player_y = std::int16_t{0x60},
+    };
+    state.flags.level_transition_pending = true;
+  } else if (door->target_level == 0xFFFEU) {
+    state.boss_victory = true;
+    state.level_complete = true;
+    state.ui.level_complete_modal = true;
+  } else {
+    const auto dst = get_room_doorway_by_index(
+        door->target_level, door->target_room, door->target_door_idx);
+    const std::int16_t spawn_x =
+        dst.has_value() ? static_cast<std::int16_t>(dst->x + (dst->width >> 1))
+                        : 0;
+    const std::optional<std::int16_t> spawn_y =
+        dst.has_value() ? std::optional<std::int16_t>(dst->y) : std::nullopt;
+    state.pending_room_transition = PendingRoomTransition{
+        .target_room = door->target_room,
+        .target_player_x = spawn_x,
+        .target_level = door->target_level,
+        .target_player_y = spawn_y,
+    };
+    state.flags.level_transition_pending = true;
+  }
+  return true;
+}
+
+bool try_start_wand_action(RuntimeState &state) {
+  auto &player = state.player;
+  if (player.is_airborne || player.is_swimming || player.is_hover_active ||
+      player.wand_action_active || player.pickaxe_action_active) {
+    return false;
+  }
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t room_w_px =
+        static_cast<std::int16_t>(state.room_grid.tile_w * 16);
+    if (!player.facing_right && player.x < 8) {
+      return false;
+    }
+    if (player.facing_right && player.x > room_w_px - 24) {
+      return false;
+    }
+  }
+
+  player.action_dir = player.facing_right ? 1U : 2U;
+  player.wand_action_active = true;
+  player.action_lock_ticks = 3U;
+  player.animation_frame = 1U;
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Wand);
+  player.x_vel = 0;
+  return true;
+}
+
+void step_wand_action_lock(RuntimeState &state) {
+  auto &player = state.player;
+  if (!player.wand_action_active) {
+    return;
+  }
+
+  if (player.action_lock_ticks == 3U && state.input.fire_pressed) {
+    player.animation_frame = 1U;
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Wand);
+    return;
+  }
+
+  if (player.action_lock_ticks > 0U) {
+    --player.action_lock_ticks;
+  }
+
+  if (player.action_lock_ticks == 0U) {
+    player.wand_action_active = false;
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    return;
+  }
+
+  if ((player.x & 8) == 0 && has_valid_room_grid(state.room_grid) &&
+      state.level_data != nullptr) {
+    const std::int16_t tx = static_cast<std::int16_t>(
+        player.x + (player.action_dir == 1U ? 16 : -16));
+    const std::int16_t ty = static_cast<std::int16_t>(
+        player.y + (player.action_lock_ticks == 2U ? 0 : 16));
+    const auto tile = get_tile_at_pixels(state.room_grid, tx, ty);
+    if (tile.has_value()) {
+      const auto replacement =
+          evaluate_tile_trigger(state.level_data->touch_trigger, *tile);
+      if (replacement.has_value()) {
+        allocate_transient_effect(state, /*type=*/1U, *replacement, tx, ty);
+        queue_audio_event(state, AudioEvent::DoorOpen);
+      }
+    }
+  }
+
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Wand);
+}
+
+bool try_start_pickaxe_action(RuntimeState &state) {
+  auto &player = state.player;
+  if (player.is_airborne || player.is_swimming || player.is_hover_active ||
+      player.wand_action_active || player.pickaxe_action_active) {
+    return false;
+  }
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t room_w_px =
+        static_cast<std::int16_t>(state.room_grid.tile_w * 16);
+    if (!player.facing_right && player.x < 8) {
+      return false;
+    }
+    if (player.facing_right && player.x > room_w_px - 24) {
+      return false;
+    }
+  }
+
+  player.action_dir = player.facing_right ? 1U : 2U;
+  player.pickaxe_action_active = true;
+  player.action_lock_ticks = 3U;
+  player.animation_frame = 1U;
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Pickaxe);
+  player.x_vel = 0;
+  return true;
+}
+
+void step_pickaxe_action_lock(RuntimeState &state) {
+  auto &player = state.player;
+  if (!player.pickaxe_action_active) {
+    return;
+  }
+
+  if (player.action_lock_ticks > 0U) {
+    --player.action_lock_ticks;
+  }
+
+  if (player.action_lock_ticks == 0U) {
+    player.pickaxe_action_active = false;
+    player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    return;
+  }
+
+  if (player.action_lock_ticks == 1U) {
+    const std::int16_t tx = static_cast<std::int16_t>(
+        player.x + (player.action_dir == 1U ? 16 : -16));
+    const std::int16_t ty = static_cast<std::int16_t>(player.y + 16);
+
+    for (auto &obj : state.mapped_objects) {
+      if ((obj.state_flags & 0x8000U) != 0U) {
+        continue;
+      }
+      if (static_cast<std::int16_t>(obj.world_x) != tx ||
+          static_cast<std::int16_t>(obj.world_y) != ty) {
+        continue;
+      }
+
+      if (obj.descriptor_ptr == 0xAFEEU && state.story_script_progress >= 5U) {
+        obj.room_x = 0xFFFEU;
+        obj.state_flags |= 0x8000U;
+        player.pickaxe_action_active = false;
+        player.animation_state =
+            static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+        ++player.pickaxe_crystal_count;
+        queue_audio_event(state, AudioEvent::EnemyDefeat);
+        if (player.pickaxe_crystal_count >= 6U) {
+          state.boss_victory = true;
+          state.level_complete = true;
+          state.ui.level_complete_modal = true;
+        }
+        return;
+      }
+
+      const auto rule_it = std::find_if(
+          kPickaxeTransformTable.begin(), kPickaxeTransformTable.end(),
+          [&obj](const PickaxeTransformRule &rule) {
+            return obj.descriptor_ptr == rule.src_desc;
+          });
+      if (rule_it != kPickaxeTransformTable.end()) {
+        obj.descriptor_ptr = rule_it->dst_desc;
+        obj.state_flags = rule_it->dst_flags;
+        allocate_transient_effect(state, /*type=*/2U, 0U, tx, ty);
+        queue_audio_event(state, AudioEvent::EnemyDefeat);
+      }
+      break;
+    }
+  }
+
+  player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Pickaxe);
+}
+
+void update_transient_tile_effects(RuntimeState &state) {
+  for (auto &slot : state.transient_tile_effects) {
+    if (slot.type == 0U) {
+      continue;
+    }
+    ++slot.frame;
+    if (slot.frame >= 3U) {
+      if (slot.type == 1U && has_valid_room_grid(state.room_grid)) {
+        set_tile_at_pixels(state.room_grid, slot.x, slot.y,
+                           slot.replacement_tile);
+      }
+      slot = TransientTileEffect{};
+    }
+  }
+}
+
+bool check_stage2_carrier_catch(RuntimeState &state) {
+  if (state.carrier.state != 1U) {
+    return false;
+  }
+  const std::int16_t dx =
+      static_cast<std::int16_t>(state.player.x - state.carrier.x);
+  const std::int16_t dy =
+      static_cast<std::int16_t>(std::abs(state.carrier.y - state.player.y));
+  if (dx < 0 || dx > 16 || dy > 12) {
+    return false;
+  }
+
+  state.carrier.state = 2U;
+  state.carrier.vel_x = 8;
+  state.player.y = static_cast<std::int16_t>((state.player.y + 8) & 0xFFF0);
+  state.player.is_airborne = false;
+  state.player.is_physics_active = false;
+  state.player.y_vel = 0;
+  return true;
+}
+
+void update_stage2_carrier(RuntimeState &state,
+                           const TileCollisionConfig &collision) {
+  auto &carrier = state.carrier;
+  if (carrier.state == 0U) {
+    return;
+  }
+
+  carrier.x = static_cast<std::int16_t>(carrier.x + carrier.vel_x);
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t mid_tile = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(carrier.x + 16),
+        static_cast<std::int16_t>(carrier.y + 16));
+    if (mid_tile == 0x1B) {
+      carrier.phase = 3U;
+    } else {
+      const std::int16_t probe_x = static_cast<std::int16_t>(
+          carrier.phase == 2U ? carrier.x : (carrier.x + 16));
+      const std::int16_t guide_tile = get_tile_or_open_at_pixels(
+          state.room_grid, probe_x, static_cast<std::int16_t>(carrier.y + 32));
+      if (guide_tile == 0x1A) {
+        carrier.phase = 1U;
+      } else if (guide_tile == 0x1B) {
+        carrier.phase = 3U;
+      } else if (guide_tile <= 0x19) {
+        ++carrier.phase;
+        if (carrier.phase == 4U) {
+          --carrier.phase;
+        } else {
+          carrier.phase = 2U;
+        }
+      } else if (carrier.phase > 1U) {
+        --carrier.phase;
+      }
+    }
+  }
+
+  if (carrier.phase == 1U) {
+    carrier.y = static_cast<std::int16_t>(carrier.y + carrier.vel_x);
+  } else if (carrier.phase == 3U) {
+    carrier.y = static_cast<std::int16_t>(carrier.y - carrier.vel_x);
+  }
+
+  if (carrier.state >= 2U) {
+    state.player.facing_right = true;
+    state.player.x = static_cast<std::int16_t>(carrier.x + 8);
+    state.player.y = carrier.y;
+    if (has_valid_room_grid(state.room_grid)) {
+      const std::int16_t wall_tile = get_tile_or_open_at_pixels(
+          state.room_grid, static_cast<std::int16_t>(state.player.x + 8),
+          state.player.y);
+      if (wall_tile <= effective_wall_threshold(state, collision)) {
+        carrier.state = 1U;
+        state.player.is_physics_active = true;
+        state.player.is_airborne = true;
+        state.player.jump_counter = 0U;
+        state.player.x_vel = -5;
+        state.player.animation_state =
+            static_cast<std::uint8_t>(PlayerAnimationState::Jump);
+      }
+    }
+  }
+}
+
+void handle_stage2_carrier_mounted(RuntimeState &state,
+                                   const PlayerMotionConfig &motion,
+                                   const TileCollisionConfig &collision) {
+  auto &player = state.player;
+  if (player.active_action_mode != kActionModeBlaster) {
+    player.active_action_mode = kActionModeBlaster;
+    state.ui.active_mode_mask = 0x01U;
+  }
+
+  if (state.input.jump_pressed && player.jump_counter > 0U) {
+    player.is_physics_active = true;
+    player.is_airborne = true;
+    player.x_vel = 5;
+    state.carrier.state = 1U;
+    run_airborne_physics_body(state, get_effective_motion_config(state, motion),
+                              collision);
+    return;
+  }
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_w = viewport_width_px(state);
+    const std::int32_t room_w_px =
+        static_cast<std::int32_t>(state.room_grid.tile_w) * 16;
+    if (player.x - state.camera_x > 0x70 && state.camera_x + vp_w < room_w_px) {
+      state.camera_x += 8;
+    }
+    scroll_camera_y_if_valid(state);
+  }
+}
+
+void handle_stage9_minecart_mounted(RuntimeState &state,
+                                    const TileCollisionConfig &collision) {
+  auto &player = state.player;
+  auto &cart = state.minecart;
+  if (player.active_action_mode != kActionModeBlaster) {
+    player.active_action_mode = kActionModeBlaster;
+    state.ui.active_mode_mask = 0x01U;
+  }
+
+  cart.vel_y = static_cast<std::int16_t>(
+      std::min<std::int32_t>(static_cast<std::int32_t>(cart.vel_y) + 2, 12));
+  cart.x = static_cast<std::int16_t>(cart.x + 8);
+  std::int16_t cand_y = static_cast<std::int16_t>(cart.y + cart.vel_y);
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t probe_x = static_cast<std::int16_t>(cart.x + 16);
+    const std::int16_t tile_a = get_tile_or_open_at_pixels(
+        state.room_grid, probe_x, static_cast<std::int16_t>(cand_y + 32));
+    const std::int16_t tile_c = get_tile_or_open_at_pixels(
+        state.room_grid, probe_x, static_cast<std::int16_t>(cand_y + 16));
+    const std::int16_t wall_t = effective_wall_threshold(state, collision);
+
+    if (tile_a == 0x16) {
+      cand_y = static_cast<std::int16_t>((cand_y + 16) & 0xFFF0);
+      player.death_freeze_ticks = 10U;
+      queue_audio_event(state, AudioEvent::Hit);
+    } else if (tile_c == 0x20) {
+      cand_y = static_cast<std::int16_t>(cand_y & 0xFFF0);
+      if (cart.vel_y >= 0) {
+        cart.vel_y = -16;
+      }
+    } else if (tile_a <= wall_t) {
+      cand_y = static_cast<std::int16_t>(cand_y & 0xFFF0);
+      cart.vel_y = 1;
+      if (tile_c == 0x1F) {
+        // Sloped rail keeps vel_y = 1
+      } else if (tile_c == 0x16) {
+        player.death_freeze_ticks = 10U;
+        queue_audio_event(state, AudioEvent::Hit);
+      } else {
+        cart.vel_y = 0;
+        if (state.input.jump_pressed && player.jump_counter > 0U) {
+          cand_y = static_cast<std::int16_t>(cand_y & 0xFFF0);
+          cart.vel_y = -16;
+        }
+      }
+    }
+
+    if (cart.vel_y < 0 && tile_c <= wall_t) {
+      cand_y = cart.y;
+      cart.vel_y = 0;
+    }
+  }
+
+  cart.y = cand_y;
+  cart.vel_y_dir = static_cast<std::int8_t>(cart.vel_y);
+  player.jump_counter = state.input.jump_pressed ? 0U : player.jump_counter_max;
+  player.x = static_cast<std::int16_t>(cart.x + 8);
+  player.y = cart.y;
+  if (player.death_freeze_ticks == 10U) {
+    player.y = static_cast<std::int16_t>(player.y + 16);
+    player.x = static_cast<std::int16_t>(player.x - 8);
+  }
+
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_w = viewport_width_px(state);
+    const std::int32_t room_w_px =
+        static_cast<std::int32_t>(state.room_grid.tile_w) * 16;
+    if (player.x - state.camera_x > 0x70 && state.camera_x + vp_w < room_w_px) {
+      state.camera_x += 8;
+    }
+    scroll_camera_y_if_valid(state);
+  }
+}
+
 void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
                       const TileCollisionConfig &collision) {
   apply_grounded_physics_tick(state, motion, collision);
-  if (state.transition_state.player_frozen) {
+  if (state.transition_state.player_frozen ||
+      state.player.death_freeze_ticks > 0U) {
     return;
   }
   if (state.input.fire_pressed) {
-    try_player_fire_projectile(state);
+    if (state.player.active_action_mode == kActionModeBlaster) {
+      try_player_fire_projectile(state);
+    } else if (state.player.active_action_mode == kActionModeWand) {
+      try_start_wand_action(state);
+    } else if (state.player.active_action_mode == kActionModePickaxe) {
+      try_start_pickaxe_action(state);
+    }
   }
 }
 
@@ -364,8 +1267,91 @@ void apply_grounded_physics_tick(RuntimeState &state,
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
 
-  // 1. Jump / Drop-through initiation (1000:243f..24a2) runs BEFORE clearing
-  // x_vel so a running jump carries x_vel into player_update_physics.
+  if (state.player.death_freeze_ticks > 0U) {
+    --state.player.death_freeze_ticks;
+    return;
+  }
+
+  // Priority 2: Stage 2 Carrier Mounted (ds:0x0924 > 1, 1000:238e).
+  if (state.carrier.state > 1U) {
+    handle_stage2_carrier_mounted(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 3: Stage 9 Minecart Mounted (ds:0x092c > 1, 1000:2398).
+  if (state.minecart.state > 1U) {
+    handle_stage9_minecart_mounted(state, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 4: Swimming (ds:0x089d != 0, 1000:23a2).
+  if (state.player.is_swimming) {
+    handle_swimming_movement(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 5: Mode 2 empty fuel / Stage 14 hint (1000:23ac..23e0).
+  trigger_mode2_blocked_hint(state);
+
+  // Priority 6: Airborne Physics (ds:0x0897 != 0, 1000:23e0).
+  if (state.player.is_airborne) {
+    run_airborne_physics_body(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 7: Wand 3-tick action lock (ds:0x08a3 != 0, 1000:23ea).
+  if (state.player.wand_action_active) {
+    step_wand_action_lock(state);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 8: Pickaxe 3-tick action lock (ds:0x08a7 != 0, 1000:23f4).
+  if (state.player.pickaxe_action_active) {
+    step_pickaxe_action_lock(state);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 9: Stage 9 Minecart proximity mount (1000:23fe..2415).
+  if (state.minecart.state == 1U) {
+    const std::int16_t dx =
+        static_cast<std::int16_t>(state.player.x - state.minecart.x);
+    if (dx >= 0 && dx <= 0x18) {
+      state.minecart.vel_y = 0;
+      state.player.is_hover_active = false;
+      state.minecart.state = 2U;
+      handle_stage9_minecart_mounted(state, collision);
+      run_epilogue_after_movement(state, motion, collision);
+      return;
+    }
+  }
+
+  // Priority 10: Grounded water entry probe (x+8, y+31) (1000:2416..2435).
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int16_t probe_tile = get_tile_or_open_at_pixels(
+        state.room_grid, static_cast<std::int16_t>(state.player.x + 8),
+        static_cast<std::int16_t>(state.player.y + 31));
+    if (is_water_tile(probe_tile, state, collision)) {
+      handle_water_entry(state, collision);
+      run_epilogue_after_movement(state, motion, collision);
+      return;
+    }
+  }
+
+  // Priority 11: Jetpack / Hover active (ds:0x08a6 != 0, 1000:2435).
+  if (state.player.is_hover_active) {
+    handle_jetpack_hover_mode(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // Priority 12: Grounded Input Handling (1000:243f..267f).
+  // 12a. Jump / Drop-through initiation runs BEFORE clearing x_vel.
   if (state.input.jump_pressed && state.player.jump_counter > 0U) {
     state.player.is_airborne = true;
     state.player.is_physics_active = true;
@@ -383,7 +1369,7 @@ void apply_grounded_physics_tick(RuntimeState &state,
       queue_audio_event(state, AudioEvent::Jump);
     }
     run_airborne_physics_body(state, effective_motion, collision);
-    replenish_jump_counter_epilogue(state, motion);
+    run_epilogue_after_movement(state, motion, collision);
     return;
   }
 
@@ -391,10 +1377,17 @@ void apply_grounded_physics_tick(RuntimeState &state,
   if (state.player.y_vel < 0) {
     state.player.is_airborne = true;
     state.player.is_physics_active = true;
+    run_epilogue_after_movement(state, motion, collision);
     return;
   }
 
-  // 2. Grounded horizontal walk & 1-tick turn-in-place (1000:2548..2570).
+  // 12b. Doorway interaction (1000:24a3..2547).
+  if (try_enter_doorway(state)) {
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
+  // 12c. Grounded horizontal walk & 1-tick turn-in-place (1000:2548..2570).
   state.player.x_vel = 0;
   if (state.input.left_pressed) {
     state.player.x_vel =
@@ -406,7 +1399,7 @@ void apply_grounded_physics_tick(RuntimeState &state,
     move_player_right(state, effective_motion, collision);
   }
 
-  // 3. Floor support & ledge walk-off (1000:2570..25ba).
+  // 12d. Floor support & ledge walk-off (1000:2570..25ba).
   if (has_valid_room_grid(state.room_grid)) {
     const FloorCollisionResult floor_res = check_floor_collision(
         state, state.player.x, static_cast<std::int16_t>(state.player.y + 32),
@@ -421,13 +1414,30 @@ void apply_grounded_physics_tick(RuntimeState &state,
       } else if (state.player.x_vel < 0) {
         state.player.x_vel = -1;
       }
+      run_epilogue_after_movement(state, motion, collision);
       return;
     }
     state.player.is_airborne = false;
     state.player.is_physics_active = false;
+    if (state.player.teleport_on_land) {
+      state.player.teleport_on_land = false;
+      state.player.pedestal_suppress = true;
+      queue_audio_event(state, AudioEvent::Teleport);
+      state.pending_room_transition = PendingRoomTransition{
+          .target_room = 3U,
+          .target_player_x = 0x28,
+          .target_level = std::uint16_t{5U},
+          .target_player_y = std::int16_t{0x60},
+      };
+      state.flags.level_transition_pending = true;
+      run_epilogue_after_movement(state, motion, collision);
+      return;
+    }
   }
 
-  replenish_jump_counter_epilogue(state, motion);
+  // 12e. Stage 9 slippery / ice floor check (1000:25ba..2621).
+  run_stage9_ice_check(state, effective_motion, collision);
+  run_epilogue_after_movement(state, motion, collision);
 }
 
 void apply_airborne_physics_tick(RuntimeState &state,
@@ -441,8 +1451,35 @@ void apply_airborne_physics_tick(RuntimeState &state,
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
+
+  if (state.player.death_freeze_ticks > 0U) {
+    --state.player.death_freeze_ticks;
+    return;
+  }
+
+  if (state.carrier.state > 1U) {
+    handle_stage2_carrier_mounted(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+  if (state.minecart.state > 1U) {
+    handle_stage9_minecart_mounted(state, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+  if (state.player.is_swimming) {
+    handle_swimming_movement(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+  if (state.player.is_hover_active) {
+    handle_jetpack_hover_mode(state, effective_motion, collision);
+    run_epilogue_after_movement(state, motion, collision);
+    return;
+  }
+
   run_airborne_physics_body(state, effective_motion, collision);
-  replenish_jump_counter_epilogue(state, motion);
+  run_epilogue_after_movement(state, motion, collision);
 }
 
 void apply_physics_tick(RuntimeState &state, const PlayerMotionConfig &motion,

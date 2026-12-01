@@ -312,4 +312,67 @@ bool ent_move_y_and_bounce(const GameState &state, RuntimeEntitySlot32 &slot) {
   return ent_move_y_and_bounce(make_physics_context(state), slot);
 }
 
+bool apply_monster_bouncer_contact(RuntimeState &state,
+                                   RuntimeEntitySlot32 &slot) {
+  const std::uint8_t sub_type =
+      static_cast<std::uint8_t>((slot.type_flags >> 8U) & 0xFFU);
+  if (sub_type < 0x7BU || sub_type > 0x7FU) {
+    return false;
+  }
+
+  auto &player = state.player;
+  const bool active_non_hover = !player.is_hover_active;
+
+  switch (sub_type) {
+  case 0x7FU: // 1000:4e52
+    if (!player.is_hover_active && !player.is_airborne) {
+      player.is_physics_active = true;
+      player.is_airborne = true;
+      player.jump_counter = 0U;
+      player.x_vel = slot.param_a;
+      player.y_vel = -8;
+    } else {
+      player.x_vel = slot.param_a;
+      player.y_vel = static_cast<std::int16_t>(player.y_vel - 8);
+    }
+    break;
+  case 0x7EU: // 1000:4e84
+    player.is_physics_active = active_non_hover;
+    player.is_airborne = active_non_hover;
+    player.jump_counter = 0U;
+    player.x_vel = (slot.dir_toggle == 2U) ? -8 : 8;
+    player.y_vel = -12;
+    break;
+  case 0x7DU: // 1000:4ead
+    if (static_cast<std::int16_t>(slot.y - player.y) > 6) {
+      player.is_physics_active = active_non_hover;
+      player.is_airborne = active_non_hover;
+      player.jump_counter = 0U;
+      player.y_vel = slot.param_b;
+      player.x_vel = 0;
+      player.x = slot.x;
+    }
+    break;
+  case 0x7CU: // 1000:4e3e -> loc_4e4f (no impulse, no damage)
+    break;
+  case 0x7BU: // 1000:4ede
+    player.is_physics_active = active_non_hover;
+    player.is_airborne = active_non_hover;
+    player.jump_counter = 0U;
+    if (slot.dir_toggle == 2U) {
+      slot.dir_toggle = 1U;
+      player.x_vel = -8;
+    } else {
+      slot.dir_toggle = 2U;
+      player.x_vel = 8;
+    }
+    player.y_vel = -3;
+    break;
+  default:
+    return false;
+  }
+
+  return true;
+}
+
 } // namespace comic2

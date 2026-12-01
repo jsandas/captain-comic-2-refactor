@@ -123,4 +123,7 @@ bool load_room_tilemap_from_asset_root(RuntimeState &state,
                                        const std::filesystem::path &root,
                                        std::uint16_t level, std::uint16_t room);
 
+void init_room_vehicles(RuntimeState &state);
+void init_room_entry_mounted_vehicles(RuntimeState &state);
+
 } // namespace comic2

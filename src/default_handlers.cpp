@@ -159,9 +159,15 @@ void complete_pending_room_transition(RuntimeState &state) {
       is_cavern_room_dark(state.current_level, state.current_room);
   update_room_lighting_palette(state);
   state.player.x = transition.target_player_x;
-  state.player.y = std::clamp(
-      state.player.y, static_cast<std::int16_t>(0),
-      static_cast<std::int16_t>(kViewportHeightPixels - kPlayerHeightPixels));
+  const std::int16_t max_y =
+      state.room_grid.tile_h > 0
+          ? static_cast<std::int16_t>(std::max<std::int32_t>(
+                0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 -
+                       kPlayerHeightPixels))
+          : static_cast<std::int16_t>(kViewportHeightPixels -
+                                      kPlayerHeightPixels);
+  state.player.y =
+      std::clamp(state.player.y, static_cast<std::int16_t>(0), max_y);
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
@@ -172,6 +178,12 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.wand_action_active = false;
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0;
+  state.player.death_freeze_ticks = 0;
+  state.player.splash_overlay = SplashOverlayState{};
+  state.transient_tile_effects = {};
   state.player.fireball_meter_counter = 0U;
   state.player.shield_meter_subbars = 0U;
   state.player.shield_fill_countdown = 12U;
@@ -211,9 +223,13 @@ void advance_transition_state(RuntimeState &state) {
 
 void apply_default_airborne_physics(RuntimeState &state) {
   apply_airborne_physics_tick(state, kDefaultMotion, kDefaultCollision);
-  if (!state.transition_state.player_frozen && state.input.fire_pressed) {
+  if (!state.transition_state.player_frozen &&
+      state.player.death_freeze_ticks == 0U && state.input.fire_pressed &&
+      !state.player.is_swimming && !state.player.is_hover_active &&
+      state.player.active_action_mode == kActionModeBlaster) {
     try_player_fire_projectile(state);
   }
+  update_player_mode_cycle(state);
   update_room_transition_from_player_bounds(state);
   check_player_pit_death(state);
 }
@@ -342,9 +358,19 @@ void show_pending_room_event_message(RuntimeState &state) {
 
 void apply_default_grounded_physics(RuntimeState &state) {
   apply_grounded_physics_tick(state, kDefaultMotion, kDefaultCollision);
-  if (!state.transition_state.player_frozen && state.input.fire_pressed) {
-    try_player_fire_projectile(state);
+  if (!state.transition_state.player_frozen &&
+      state.player.death_freeze_ticks == 0U && state.input.fire_pressed &&
+      !state.player.is_swimming && !state.player.is_hover_active &&
+      state.carrier.state <= 1U && state.minecart.state <= 1U) {
+    if (state.player.active_action_mode == kActionModeBlaster) {
+      try_player_fire_projectile(state);
+    } else if (state.player.active_action_mode == kActionModeWand) {
+      try_start_wand_action(state);
+    } else if (state.player.active_action_mode == kActionModePickaxe) {
+      try_start_pickaxe_action(state);
+    }
   }
+  update_player_mode_cycle(state);
   update_room_transition_from_player_bounds(state);
   check_player_pit_death(state);
 }
@@ -377,6 +403,10 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.runtime_slots.clear();
   state.active_entities.clear();
   state.mapped_objects.clear();
+  state.carrier = CarrierState{};
+  state.minecart = MinecartState{};
+  state.transient_tile_effects = {};
+  state.unlocked_door_ptrs.clear();
   state.activation_state = EntityActivationState{};
   state.activation_toggle = 1;
   state.camera_x = 0;
@@ -397,6 +427,12 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.wand_action_active = false;
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0;
+  state.player.death_freeze_ticks = 0;
+  state.player.splash_overlay = SplashOverlayState{};
+  state.transient_tile_effects = {};
   state.player.is_animation_active = false;
   state.player.is_attack_active = false;
   state.player.animation_state =
@@ -448,6 +484,10 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.runtime_slots.clear();
   state.active_entities.clear();
   state.mapped_objects.clear();
+  state.carrier = CarrierState{};
+  state.minecart = MinecartState{};
+  state.transient_tile_effects = {};
+  state.unlocked_door_ptrs.clear();
   state.activation_state = EntityActivationState{};
   state.activation_toggle = 1;
   state.camera_x = 0;
@@ -476,6 +516,12 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.wand_action_active = false;
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0;
+  state.player.death_freeze_ticks = 0;
+  state.player.splash_overlay = SplashOverlayState{};
+  state.transient_tile_effects = {};
   state.player.invuln_ticks = 0;
   state.player.damage_recoil_ticks = 0;
   state.player.death_timer_ticks = 0;
@@ -576,6 +622,13 @@ void handle_level_transition(RuntimeState &state) {
     if (candidate_state.player.fuel < 25U) {
       candidate_state.player.fuel = 25U;
     }
+    candidate_state.player.wand_action_active = false;
+    candidate_state.player.pickaxe_action_active = false;
+    candidate_state.player.action_lock_ticks = 0;
+    candidate_state.player.death_freeze_ticks = 0;
+    candidate_state.player.splash_overlay = SplashOverlayState{};
+    candidate_state.transient_tile_effects = {};
+    init_room_entry_mounted_vehicles(candidate_state);
     state = std::move(candidate_state);
     queue_audio_event(state, AudioEvent::LevelStart);
   } else {
@@ -1072,49 +1125,12 @@ void handle_player_special_state(RuntimeState &state) {
 }
 
 void update_player_mode_cycle(RuntimeState &state) {
-  if (!state.input.down_pressed) {
-    return;
+  if (state.input.mode_prev_pressed) {
+    cycle_player_action_mode(state, -1);
   }
-
-  const std::uint8_t inventory_mask = state.progression.mode_inventory_mask;
-  if (inventory_mask == 0U) {
-    state.ui.active_mode_mask = 0U;
-    return;
+  if (state.input.mode_next_pressed) {
+    cycle_player_action_mode(state, 1);
   }
-
-  constexpr std::uint8_t kModeBits[4] = {0x01U, 0x02U, 0x04U, 0x08U};
-  const std::uint8_t current_mask =
-      static_cast<std::uint8_t>(state.ui.active_mode_mask & 0x0FU);
-
-  std::size_t current_index = 4U;
-  for (std::size_t index = 0U; index < 4U; ++index) {
-    if (current_mask == kModeBits[index]) {
-      current_index = index;
-      break;
-    }
-  }
-
-  if (current_index == 4U) {
-    for (std::size_t index = 0U; index < 4U; ++index) {
-      if ((inventory_mask & kModeBits[index]) != 0U) {
-        state.ui.active_mode_mask = kModeBits[index];
-        return;
-      }
-    }
-    state.ui.active_mode_mask = 0U;
-    return;
-  }
-
-  for (std::size_t step = 0U; step < 4U; ++step) {
-    const std::size_t next_index = (current_index + step + 1U) % 4U;
-    const std::uint8_t candidate_mask = kModeBits[next_index];
-    if ((inventory_mask & candidate_mask) != 0U) {
-      state.ui.active_mode_mask = candidate_mask;
-      return;
-    }
-  }
-
-  state.ui.active_mode_mask = 0U;
 }
 
 void update_player_mode_activation(RuntimeState &state) {
@@ -1268,9 +1284,7 @@ void handle_input_fallback(RuntimeState &state) {
     try_use_teleport_wand(state);
   }
   process_player_tile_interactions(state);
-  if (!state.player.is_airborne) {
-    update_player_mode_cycle(state);
-  }
+  update_player_mode_cycle(state);
   update_player_mode_activation(state);
   update_player_mode_effect(state);
   update_progression_state(state);
@@ -1289,7 +1303,8 @@ void handle_input_fallback(RuntimeState &state) {
 
   // Keep grounded physics in the dispatch chain while on-foot so ledge/floor
   // transitions are evaluated via the documented stage priority path.
-  if (!state.player.is_airborne) {
+  if (!state.player.is_airborne && !state.player.is_swimming &&
+      !state.player.is_hover_active) {
     state.player.is_physics_active = true;
   }
 }

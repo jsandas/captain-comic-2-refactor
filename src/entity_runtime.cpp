@@ -135,10 +135,16 @@ const std::array<BehaviorFn, 8> kBehaviorTable = {
 
 bool collides_with_player(const RuntimeEntitySlot32 &slot,
                           const RuntimeState &state) {
+  const std::int16_t player_w =
+      state.player.is_swimming ? 32 : kPlayerHitboxWidth;
+  const std::int16_t player_h =
+      state.player.is_swimming ? 16 : kPlayerHitboxHeight;
   const std::int16_t player_left = state.player.x;
   const std::int16_t player_top = state.player.y;
-  const std::int16_t player_right = player_left + kPlayerHitboxWidth;
-  const std::int16_t player_bottom = player_top + kPlayerHitboxHeight;
+  const std::int16_t player_right =
+      static_cast<std::int16_t>(player_left + player_w);
+  const std::int16_t player_bottom =
+      static_cast<std::int16_t>(player_top + player_h);
 
   const std::int16_t slot_w = slot.hitbox_w > 0 ? slot.hitbox_w : 16;
   const std::int16_t slot_h = slot.hitbox_h > 0 ? slot.hitbox_h : 16;
@@ -1349,6 +1355,10 @@ void apply_entity_combat(RuntimeState &state) {
       state.player.score = static_cast<std::uint16_t>(state.player.score + 50U);
       queue_audio_event(state, AudioEvent::Pickup);
       deactivate_runtime_slot(slot);
+      continue;
+    }
+
+    if (apply_monster_bouncer_contact(state, slot)) {
       continue;
     }
 

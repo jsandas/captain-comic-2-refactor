@@ -90,17 +90,34 @@ def main():
                 })
             rooms_transitions.append(zones)
 
-        # List A: item / special entities
+        # List A: item / special entities (legacy 12-byte view) + 18-byte doorways
         pA = desc[4]
         listA_ptrs = struct.unpack(f'<{room_count}H', seg000[pA:pA+room_count*2])
         rooms_listA = []
+        rooms_doorways = []
         for rm, t in enumerate(listA_ptrs):
             cnt = struct.unpack('<H', seg000[t:t+2])[0]
             items = []
+            doors = []
             for i in range(cnt):
-                entry = seg000[t+2+i*12 : t+2+(i+1)*12]
-                items.append(list(struct.unpack('<6H', entry)))
+                entry12 = seg000[t+2+i*12 : t+2+(i+1)*12]
+                items.append(list(struct.unpack('<6H', entry12)))
+                entry18 = seg000[t+2+i*18 : t+2+(i+1)*18]
+                dx, dy, dw, anim_type, anim_param, anim_tiles, tgt_lvl, tgt_rm, tgt_idx, req_ptr = struct.unpack('<3HBB5H', entry18)
+                doors.append({
+                    'x': dx,
+                    'y': dy,
+                    'width': dw,
+                    'anim_type': anim_type,
+                    'anim_param': anim_param,
+                    'anim_tiles': anim_tiles,
+                    'target_level': tgt_lvl,
+                    'target_room': tgt_rm,
+                    'target_door_idx': tgt_idx,
+                    'required_item_ptr': req_ptr,
+                })
             rooms_listA.append(items)
+            rooms_doorways.append(doors)
 
         # List C: active enemy entities
         pC = desc[6]
@@ -122,6 +139,7 @@ def main():
             'mode2_trigger': m_trig,
             'transition_zones': rooms_transitions,
             'list_a': rooms_listA,
+            'doorways': rooms_doorways,
             'room_entities': rooms_listC
         })
 

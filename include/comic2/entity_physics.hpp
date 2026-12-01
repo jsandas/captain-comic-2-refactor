@@ -90,4 +90,9 @@ bool ent_apply_gravity_and_move_y(const GameState &state,
 
 bool ent_move_y_and_bounce(const GameState &state, RuntimeEntitySlot32 &slot);
 
+// 1000:4e29..4f14 - Monster bouncer/spring contact (subtypes 0x7B..0x7F in
+// upper byte of type_flags). Returns true if handled as a bouncer.
+bool apply_monster_bouncer_contact(RuntimeState &state,
+                                   RuntimeEntitySlot32 &slot);
+
 } // namespace comic2

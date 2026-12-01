@@ -1018,6 +1018,26 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     }
   }
 
+  // Render water splash overlay (ds:0x089e..0x08a2) when active.
+  if (state.player.splash_overlay.timer > 0U) {
+    const std::int32_t sx =
+        vp_x + (state.player.splash_overlay.x - state.camera_x);
+    const std::int32_t sy =
+        vp_y + (state.player.splash_overlay.y - state.camera_y);
+    for (std::int32_t dy = 0; dy < 4; ++dy) {
+      for (std::int32_t dx = 0; dx < 8; ++dx) {
+        if (((dx + dy) & 1) == 0) {
+          const std::int32_t px = sx + dx * 2;
+          const std::int32_t py = sy + dy * 2;
+          if (px >= vp_x && px < vp_x + vp_w && py >= vp_y &&
+              py < vp_y + vp_h) {
+            set_pixel(frame, px, py, 0x0BU);
+          }
+        }
+      }
+    }
+  }
+
   // Phase 10.1: draw any timed overlay last before the HUD.
   if (used_asset_background && should_render_timed_overlay(state)) {
     if (!draw_timed_overlay_sprite_from_asset(frame, state, *asset, vp_x,

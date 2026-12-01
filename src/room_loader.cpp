@@ -655,6 +655,7 @@ bool load_room_tilemap_from_resource_buffer(RuntimeState &state,
   }
   hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);
+  init_room_vehicles(state);
 
   return true;
 }
@@ -720,6 +721,7 @@ bool load_room_tilemap_from_resource_file(
   }
   hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);
+  init_room_vehicles(state);
 
   return true;
 }
@@ -891,6 +893,47 @@ std::optional<std::uint8_t> evaluate_tile_trigger(const TileTriggerRange &range,
     return std::nullopt;
   }
   return range.values[idx];
+}
+
+void init_room_vehicles(RuntimeState &state) {
+  state.carrier = CarrierState{};
+  if (state.current_level == 2U && state.current_room == 0U) {
+    state.carrier.state = 1U;
+    state.carrier.phase = 2U;
+    state.carrier.vel_x = 0;
+    state.carrier.x = 0xB0;
+    state.carrier.y = 0xE0;
+  }
+
+  state.minecart = MinecartState{};
+  if (state.current_level == 9U && state.current_room == 0U) {
+    state.minecart.state = 1U;
+    state.minecart.vel_y_dir = 0;
+    state.minecart.vel_y = 0;
+    state.minecart.x = 0x558;
+    state.minecart.y = 0x20;
+  }
+
+  state.transient_tile_effects = {};
+}
+
+void init_room_entry_mounted_vehicles(RuntimeState &state) {
+  if (state.current_level == 2U && state.current_room == 1U &&
+      state.player.x == 0) {
+    state.carrier.state = 2U;
+    state.carrier.phase = 2U;
+    state.carrier.vel_x = 8;
+    state.carrier.x = 0;
+    state.carrier.y = 0x20;
+  }
+  if (state.current_level == 9U && state.current_room == 1U &&
+      state.player.x == 0) {
+    state.minecart.state = 2U;
+    state.minecart.vel_y_dir = 0;
+    state.minecart.vel_y = 0;
+    state.minecart.x = 0;
+    state.minecart.y = 0xC0;
+  }
 }
 
 } // namespace comic2
