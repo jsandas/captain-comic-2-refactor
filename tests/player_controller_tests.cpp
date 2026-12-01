@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -184,15 +185,18 @@ void test_dos_full_jump_trajectory_without_and_with_boots() {
   const std::vector<std::int16_t> expected_vy_no_boots = {-2, -4, -6, -8, -3, 2,
                                                           7,  12, 17, 22, 0};
 
+  std::int16_t min_y_no_boots = no_boots.player.y;
   for (std::size_t tick = 0; tick < expected_y_no_boots.size(); ++tick) {
     comic2::apply_physics_tick(no_boots, dos_motion, collision);
     expect(no_boots.player.y == expected_y_no_boots[tick],
            "no-boots DOS jump trajectory y mismatch");
     expect(no_boots.player.y_vel == expected_vy_no_boots[tick],
            "no-boots DOS jump trajectory y_vel mismatch");
+    min_y_no_boots = std::min(min_y_no_boots, no_boots.player.y);
   }
   expect(!no_boots.player.is_airborne, "no-boots jump must land on tick 11");
-  expect(128 - 77 == 51, "no-boots jump peak must be 51 px (3.19 tiles)");
+  expect(128 - min_y_no_boots == 51,
+         "no-boots jump peak must be 51 px (3.19 tiles)");
 
   // 2. With boots (jc=6, impulse still -7): peak -70 px on tick 7, lands
   // tick 13.
@@ -212,13 +216,16 @@ void test_dos_full_jump_trajectory_without_and_with_boots() {
   boots.input.jump_pressed = true;
   const std::vector<std::int16_t> expected_y_boots = {
       121, 112, 101, 88, 73, 63, 58, 58, 63, 73, 88, 108, 128};
+  std::int16_t min_y_boots = boots.player.y;
   for (std::size_t tick = 0; tick < expected_y_boots.size(); ++tick) {
     comic2::apply_physics_tick(boots, dos_motion, collision);
     expect(boots.player.y == expected_y_boots[tick],
            "boots DOS jump trajectory y mismatch");
+    min_y_boots = std::min(min_y_boots, boots.player.y);
   }
   expect(!boots.player.is_airborne, "boots jump must land on tick 13");
-  expect(128 - 58 == 70, "boots jump peak must be 70 px (4.375 tiles)");
+  expect(128 - min_y_boots == 70,
+         "boots jump peak must be 70 px (4.375 tiles)");
 }
 
 void test_dos_short_hop_peak_9px_and_anti_tunneling_landing() {
@@ -270,10 +277,7 @@ void test_ledge_walk_off_clamps_x_vel_to_1() {
   // Floor on col 0..1 at row 2 (y=32), gap at col 2..5.
   comic2::set_tile_at_coords(state.room_grid, 0, 2, 0x02);
   comic2::set_tile_at_coords(state.room_grid, 1, 2, 0x02);
-  state.player.x = 24; // straddles col 1 and 2? wait: 24 & 0x0C = 8 -> probes
-                       // x=24 (col 1) and x=40 (col 2).
-  // Put player at x=16 (col 1 only), step right -> x=24 (still supported by col
-  // 1), step right -> x=32 (col 2 only -> unsupported!).
+  // Start at x=24 (supported by col 1); stepping right to x=32 leaves support.
   state.player.x = 24;
   state.player.y = 0; // feet at y=32
   state.player.facing_right = true;

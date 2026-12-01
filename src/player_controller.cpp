@@ -171,17 +171,6 @@ bool has_active_mode_effect(const RuntimeState &state,
          state.player.mode_effect_ticks > 0U;
 }
 
-void update_facing_direction_from_input(RuntimeState &state) {
-  const bool move_left = state.input.left_pressed;
-  const bool move_right = state.input.right_pressed;
-
-  if (move_left && !move_right) {
-    state.player.facing_right = false;
-  } else if (move_right && !move_left) {
-    state.player.facing_right = true;
-  }
-}
-
 } // namespace detail
 
 void run_player_frame_prologue(RuntimeState &state) {
