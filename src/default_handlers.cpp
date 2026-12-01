@@ -17,7 +17,7 @@ namespace comic2 {
 
 namespace {
 
-constexpr PlayerMotionConfig kDefaultMotion{};
+const PlayerMotionConfig kDefaultMotion = make_original_dos_motion_config();
 constexpr std::int16_t kViewportWidthPixels = 320;
 constexpr std::int16_t kViewportHeightPixels = 200;
 constexpr std::int16_t kPlayerHeightPixels = 32;
@@ -44,15 +44,21 @@ bool has_floor_support_data(const RuntimeState &state) {
   return grid.tile_data.size() >= min_required;
 }
 
-void clamp_player_vertical_bounds(RuntimeState &state) {
-  const std::int16_t max_y =
-      static_cast<std::int16_t>(kViewportHeightPixels - kPlayerHeightPixels);
-
-  if (state.player.y > max_y) {
-    state.player.y = max_y;
-    state.player.y_vel = 0;
-    state.player.is_airborne = false;
-    state.player.is_physics_active = false;
+void check_player_pit_death(RuntimeState &state) {
+  if (!has_floor_support_data(state) || state.player.hp == 0) {
+    return;
+  }
+  const std::int16_t room_height_px =
+      static_cast<std::int16_t>(state.room_grid.tile_h * 16);
+  if (state.player.y > room_height_px) {
+    state.player.hp = 0;
+    state.player.death_timer_ticks = 3;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Death);
+    state.player.is_animation_active = true;
+    state.transition_state.player_frozen = true;
+    state.flags.player_special_state_active = true;
+    queue_audio_event(state, AudioEvent::Death);
   }
 }
 
@@ -159,6 +165,13 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
+  state.player.is_swimming = false;
+  state.player.is_hover_active = false;
+  state.player.drop_through_ticks = 0;
+  state.player.can_land_on_platform = true;
+  state.player.teleport_on_land = false;
+  state.player.prev_y_vel = 0;
+  state.player.on_ice = false;
   state.player.fireball_meter_counter = 0U;
   state.player.shield_meter_subbars = 0U;
   state.player.shield_fill_countdown = 12U;
@@ -198,11 +211,11 @@ void advance_transition_state(RuntimeState &state) {
 
 void apply_default_airborne_physics(RuntimeState &state) {
   apply_airborne_physics_tick(state, kDefaultMotion, kDefaultCollision);
-  if (!has_floor_support_data(state)) {
-    clamp_player_vertical_bounds(state);
+  if (!state.transition_state.player_frozen && state.input.fire_pressed) {
+    try_player_fire_projectile(state);
   }
   update_room_transition_from_player_bounds(state);
-  update_player_hazard_state(state, kDefaultCollision);
+  check_player_pit_death(state);
 }
 
 void detect_proximity_room_event_trigger(RuntimeState &state) {
@@ -329,11 +342,11 @@ void show_pending_room_event_message(RuntimeState &state) {
 
 void apply_default_grounded_physics(RuntimeState &state) {
   apply_grounded_physics_tick(state, kDefaultMotion, kDefaultCollision);
-  if (!has_floor_support_data(state)) {
-    clamp_player_vertical_bounds(state);
+  if (!state.transition_state.player_frozen && state.input.fire_pressed) {
+    try_player_fire_projectile(state);
   }
   update_room_transition_from_player_bounds(state);
-  update_player_hazard_state(state, kDefaultCollision);
+  check_player_pit_death(state);
 }
 
 void reset_runtime_for_new_game(RuntimeState &state) {
@@ -377,6 +390,13 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.player.y_vel = 0;
   state.player.is_airborne = false;
   state.player.is_physics_active = true;
+  state.player.is_swimming = false;
+  state.player.is_hover_active = false;
+  state.player.drop_through_ticks = 0;
+  state.player.can_land_on_platform = true;
+  state.player.teleport_on_land = false;
+  state.player.prev_y_vel = 0;
+  state.player.on_ice = false;
   state.player.is_animation_active = false;
   state.player.is_attack_active = false;
   state.player.animation_state =
@@ -449,6 +469,13 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
+  state.player.is_swimming = false;
+  state.player.is_hover_active = false;
+  state.player.drop_through_ticks = 0;
+  state.player.can_land_on_platform = true;
+  state.player.teleport_on_land = false;
+  state.player.prev_y_vel = 0;
+  state.player.on_ice = false;
   state.player.invuln_ticks = 0;
   state.player.damage_recoil_ticks = 0;
   state.player.death_timer_ticks = 0;
@@ -582,22 +609,6 @@ void handle_airborne_physics(RuntimeState &state) {
   update_entity_behaviors(state);
   apply_entity_combat(state);
   apply_default_airborne_physics(state);
-  if (state.room_grid.tile_w > 0) {
-    const std::int32_t vp_w =
-        state.bezel_frame.has_value() ? kPlayfieldWidth : kViewportWidthPixels;
-    camera_update_x_follow_comic_clamped(
-        state, vp_w,
-        std::max<std::int32_t>(
-            0, static_cast<std::int32_t>(state.room_grid.tile_w) * 16),
-        kCameraCenterOffsetX);
-  }
-  if (state.bezel_frame.has_value() && state.room_grid.tile_h > 0) {
-    camera_update_y_follow_comic_clamped(
-        state, kPlayfieldHeight,
-        std::max<std::int32_t>(
-            0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16),
-        kCameraCenterOffsetY);
-  }
   state.player.is_physics_active = state.player.is_airborne;
 }
 
@@ -626,22 +637,6 @@ void handle_grounded_physics(RuntimeState &state) {
   update_entity_behaviors(state);
   apply_entity_combat(state);
   apply_default_grounded_physics(state);
-  if (state.room_grid.tile_w > 0) {
-    const std::int32_t vp_w =
-        state.bezel_frame.has_value() ? kPlayfieldWidth : kViewportWidthPixels;
-    camera_update_x_follow_comic_clamped(
-        state, vp_w,
-        std::max<std::int32_t>(
-            0, static_cast<std::int32_t>(state.room_grid.tile_w) * 16),
-        kCameraCenterOffsetX);
-  }
-  if (state.bezel_frame.has_value() && state.room_grid.tile_h > 0) {
-    camera_update_y_follow_comic_clamped(
-        state, kPlayfieldHeight,
-        std::max<std::int32_t>(
-            0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16),
-        kCameraCenterOffsetY);
-  }
   state.player.is_physics_active = state.player.is_airborne;
 }
 
@@ -650,20 +645,24 @@ void handle_player_animation(RuntimeState &state) {
 
   const auto animation_state =
       static_cast<PlayerAnimationState>(state.player.animation_state);
+  auto advance_anim_frame = [](std::uint8_t frame) -> std::uint8_t {
+    return (frame >= 3U || frame == 0U) ? 1U
+                                        : static_cast<std::uint8_t>(frame + 1U);
+  };
   if (animation_state == PlayerAnimationState::WalkCycle) {
     state.player.animation_ticks =
         static_cast<std::uint8_t>(state.player.animation_ticks + 1U);
     state.player.animation_frame =
-        static_cast<std::uint8_t>((state.player.animation_frame + 1U) % 4U);
+        advance_anim_frame(state.player.animation_frame);
   } else if (state.player.is_airborne) {
     state.player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::JumpFall);
+        static_cast<std::uint8_t>(PlayerAnimationState::Jump);
   } else if (state.player.x_vel != 0 || state.player.y_vel != 0 ||
              state.input.left_pressed || state.input.right_pressed) {
     state.player.animation_state =
         static_cast<std::uint8_t>(PlayerAnimationState::WalkCycle);
     state.player.animation_frame =
-        static_cast<std::uint8_t>((state.player.animation_frame + 1U) % 4U);
+        advance_anim_frame(state.player.animation_frame);
   } else {
     state.player.animation_state =
         static_cast<std::uint8_t>(PlayerAnimationState::Idle);
@@ -1264,12 +1263,14 @@ void handle_input_fallback(RuntimeState &state) {
 
   update_entity_behaviors(state);
   apply_entity_combat(state);
-  apply_input_tick(state, kDefaultMotion);
+  apply_input_tick(state, kDefaultMotion, kDefaultCollision);
   if (state.input.teleport_pressed) {
     try_use_teleport_wand(state);
   }
   process_player_tile_interactions(state);
-  update_player_mode_cycle(state);
+  if (!state.player.is_airborne) {
+    update_player_mode_cycle(state);
+  }
   update_player_mode_activation(state);
   update_player_mode_effect(state);
   update_progression_state(state);
@@ -1284,7 +1285,7 @@ void handle_input_fallback(RuntimeState &state) {
     state.transition_state.player_frozen = true;
   }
   update_room_transition_from_player_bounds(state);
-  update_player_hazard_state(state, kDefaultCollision);
+  check_player_pit_death(state);
 
   // Keep grounded physics in the dispatch chain while on-foot so ledge/floor
   // transitions are evaluated via the documented stage priority path.

@@ -40,9 +40,13 @@ struct InputState {
   bool jump_pressed = false;
   bool left_pressed = false;
   bool right_pressed = false;
+  bool up_pressed = false;
   bool down_pressed = false;
   bool fire_pressed = false;
   bool mode_activate_pressed = false;
+  bool mode_prev_pressed = false;
+  bool mode_next_pressed = false;
+  bool inventory_pressed = false;
   bool teleport_pressed = false;
   bool pause_pressed = false;
   bool any_key_pressed = false;
@@ -53,15 +57,20 @@ struct InputState {
 };
 
 enum class PlayerAnimationState : std::uint8_t {
-  Idle = 0,
-  WalkCycle = 1,
-  JumpRise = 2,
-  JumpFall = 3,
-  WallClimb = 4,
-  Swim = 5,
-  Attack = 6,
-  Hurt = 7,
-  Death = 8,
+  Idle = 0,      // ds:0x08ae = 0
+  WalkCycle = 1, // ds:0x08ae = 1
+  Jump = 2,      // ds:0x08ae = 2 (authentic Jump/Fall)
+  JumpRise = 2,  // alias for Jump
+  Swim = 3,      // ds:0x08ae = 3
+  Wand = 4,      // ds:0x08ae = 4
+  Hover = 5,     // ds:0x08ae = 5
+  Pickaxe = 6,   // ds:0x08ae = 6
+  // Extended UI/combat compatibility states:
+  JumpFall = 7,
+  Attack = 8,
+  Hurt = 9,
+  Death = 10,
+  WallClimb = 11,
 };
 
 constexpr std::size_t kAnimationFrameOffsetIdle = 0U;
@@ -73,7 +82,11 @@ constexpr std::size_t kAnimationFrameOffsetHurt = 0U;
 constexpr std::size_t kAnimationFrameOffsetDeath = 0U;
 
 inline bool is_animated_state(PlayerAnimationState state) {
-  return state == PlayerAnimationState::WalkCycle;
+  return state == PlayerAnimationState::WalkCycle ||
+         state == PlayerAnimationState::Swim ||
+         state == PlayerAnimationState::Wand ||
+         state == PlayerAnimationState::Hover ||
+         state == PlayerAnimationState::Pickaxe;
 }
 
 inline std::size_t get_state_frame_offset(PlayerAnimationState state) {
@@ -82,7 +95,7 @@ inline std::size_t get_state_frame_offset(PlayerAnimationState state) {
     return kAnimationFrameOffsetWallClimb;
   case PlayerAnimationState::Swim:
     return kAnimationFrameOffsetSwim;
-  case PlayerAnimationState::JumpRise:
+  case PlayerAnimationState::Jump:
   case PlayerAnimationState::JumpFall:
     return kAnimationFrameOffsetJump;
   case PlayerAnimationState::Attack:
@@ -96,21 +109,57 @@ inline std::size_t get_state_frame_offset(PlayerAnimationState state) {
   }
 }
 
+struct SplashOverlayState {
+  std::uint8_t timer = 0; // ds:0x089e
+  std::int16_t x = 0;     // ds:0x089f
+  std::int16_t y = 0;     // ds:0x08a1
+
+  bool operator==(const SplashOverlayState &) const = default;
+};
+
+struct MinecartState {
+  std::uint8_t state = 0;    // ds:0x092c (0=inactive, 1=ready, 2=mounted)
+  std::int8_t vel_y_dir = 0; // ds:0x092d
+  std::int16_t vel_y = 0;    // ds:0x092e
+  std::int16_t x = 0;        // ds:0x0930
+  std::int16_t y = 0;        // ds:0x0932
+
+  bool operator==(const MinecartState &) const = default;
+};
+
 struct PlayerState {
-  std::int16_t x = 0;
-  std::int16_t y = 0;
-  std::int16_t x_vel = 0;
-  std::int16_t y_vel = 0;
+  std::int16_t x = 0;     // ds:0x06c6
+  std::int16_t y = 0;     // ds:0x06c8
+  std::int16_t x_vel = 0; // ds:0x0892: horizontal momentum counter (-5..+5)
+  std::int16_t y_vel =
+      0; // ds:0x0894: vertical velocity in pixels/tick (-15..+23)
 
   bool is_airborne = false;
-  bool is_physics_active = false;
+  bool is_physics_active = false; // ds:0x0897
+  bool is_swimming = false;       // ds:0x089d
+  bool is_hover_active = false;   // ds:0x08a6
   bool is_animation_active = false;
   bool is_attack_active = false;
-  bool facing_right = true;
+  bool facing_right = true; // ds:0x08ad (1=Right, 2=Left)
+
+  std::uint8_t drop_through_ticks = 0; // ds:0x089a
+  bool can_land_on_platform = true;    // ds:0x089b
+  bool teleport_on_land = false;       // ds:0x089c
+  std::int16_t prev_y_vel = 0;         // ds:0x9620
+  bool on_ice = false;                 // ds:0x9628
+  std::int8_t last_step_dir = 0;       // ds:0x9629 (-1=left, +1=right)
+  std::uint8_t door_cooldown = 0;      // ds:0x962a
+  std::uint8_t frame_counter = 0;      // ds:0x962b
+  std::uint8_t active_action_mode =
+      0; // ds:0x0896 (0=Blaster,1=Wand,2=Jetpack,3=Pickaxe)
+  bool wand_action_active = false;    // ds:0x08a3
+  bool pickaxe_action_active = false; // ds:0x08a7
+  std::uint8_t action_lock_ticks = 0; // ds:0x08a4
+  std::uint8_t action_dir = 0;        // ds:0x08a5 (1=Right, 2=Left)
 
   std::uint8_t animation_state =
-      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
-  std::uint8_t animation_frame = 0;
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle); // ds:0x08ae
+  std::uint8_t animation_frame = 0;                          // ds:0x08af
   std::uint8_t animation_ticks = 0;
   std::uint8_t attack_overlay_ticks = 0;
   std::uint8_t death_timer_ticks = 0;
@@ -119,41 +168,38 @@ struct PlayerState {
   std::uint8_t overlay_sprite_frame = 0;
   std::uint8_t active_mode_effect = 0;
   std::uint8_t mode_effect_ticks = 0;
+  SplashOverlayState splash_overlay{};
 
-  std::uint8_t jump_counter = 0;
+  std::uint8_t jump_counter = 0; // ds:0x0898 remaining jump-thrust ticks
   std::uint8_t jump_counter_max =
-      5; // [DS:0x0899] base max jump capacity (5, increased to 6 with boots)
+      5; // ds:0x0899 base max jump capacity (5, +1 with boots)
   std::uint8_t hp = 12;
-  std::uint8_t shield_power =
-      5; // [DS:0x089a] current shield energy (default 5, max 8)
-  std::uint8_t firepower = 1; // [DS:0x08ac] blast power level (1-5)
+  std::uint8_t shield_power = 5; // current shield energy (default 5, max 8)
+  std::uint8_t firepower = 1;    // ds:0x08ac blast power level (1-5)
   std::uint8_t gems = 0;
-  std::uint8_t fuel = 25; // [DS:0x0222] jetpack fuel counter (default 25)
+  std::uint8_t fuel = 25; // ds:0x0222 jetpack fuel counter
   std::uint8_t lives = 3;
   std::uint16_t score = 0;
-  std::uint16_t score_high = 0; // [DS:0x0928] high word of 32-bit score counter
-  std::uint8_t invuln_ticks =
-      0; // [DS:0x0892] damage invulnerability frame countdown
+  std::uint16_t score_high = 0;
+  std::uint8_t invuln_ticks = 0; // damage invulnerability frame countdown
   std::uint8_t damage_recoil_ticks = 0;
   std::uint8_t weapon_cooldown =
-      0; // [DS:0x08a8] firing rate limiter cooldown timer
+      0; // ds:0x08a8 firing rate limiter cooldown timer
   std::uint8_t fireball_meter_counter =
-      23; // [DS:0x08ea] 0..23 fireball meter counter (hud_draw_number_word /
-          // hud_draw_char at 1000:3ace..3b50)
-  std::uint8_t shield_meter_subbars =
-      12; // [DS:0x08eb] 0..12 lit shield sub-bars (hud_flash_item at
-          // 1000:3b51..3bc5)
+      23; // ds:0x08ea 0..23 fireball meter counter
+  std::uint8_t shield_meter_subbars = 12; // ds:0x08eb 0..12 lit shield sub-bars
   std::uint8_t shield_fill_countdown =
-      0; // [DS:0x08ed] 12-tick room-entry/pickup shield fill countdown
-         // (1000:2281, decremented at 1000:29d0)
+      0; // ds:0x08ed 12-tick room-entry/pickup shield fill countdown
 
-  // Confirmed inventory and equipment fields from comic2_data.asm (DS:0x08ae -
-  // 0x08b6):
-  bool boots_equipped = false;   // [DS:0x08ae] High-jump / gravity boots flag
-  bool lantern_equipped = false; // [DS:0x08b0] Cavern lantern illumination flag
-  bool corkscrew_equipped = false; // [DS:0x08b2] Grate corkscrew unlock flag
-  bool wand_equipped = false;      // [DS:0x08b4] Teleportation wand flag
-  std::uint8_t key_count = 0;      // [DS:0x08b6] Door keys collected count
+  // Inventory and equipment flags (checked via item headers /
+  // ds:0x021d..0x021f):
+  bool boots_equipped = false;     // Gravity boots (cs:0x0e5c / cs:0x0e64)
+  bool lantern_equipped = false;   // Cavern lantern illumination flag
+  bool corkscrew_equipped = false; // Grate corkscrew unlock flag
+  bool wand_equipped = false;    // ds:0x021d Teleportation / action wand unlock
+  bool jetpack_equipped = false; // ds:0x021e Jetpack unlock
+  bool pickaxe_equipped = false; // ds:0x021f Pickaxe unlock
+  std::uint8_t key_count = 0;    // Door keys collected count
   std::uint8_t wand_charges =
       0; // Teleportation wand charges (0 = unlimited; >0 decrements per use)
 
@@ -302,6 +348,11 @@ struct RuntimeState {
   std::array<std::uint16_t, 2> tile_hazard_bounds{0, 0};
   // Solid wall/ceiling threshold (ds:0x0292) from the tileset header word 0.
   std::uint16_t tile_ceiling_threshold{0};
+  // Signed water tile threshold (ds:0x0296) from tileset header word 2 (-1 = no
+  // water).
+  std::int16_t tile_water_threshold = -1;
+  bool has_loaded_tile_thresholds = false;
+  MinecartState minecart{}; // ds:0x092c..0x0933
   std::vector<Ega4PlaneImage> level_tileset;
   std::vector<MaskedSpriteRecord> level_sprites;
   std::vector<std::uint8_t> level_script_bytes;

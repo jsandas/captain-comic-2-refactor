@@ -7,6 +7,7 @@ This folder contains documentation for the Captain Comic II reimplementation pro
 - **[SDL2 Quick Start](SDL2_QUICKSTART.md)** - Get started with SDL2 visual presenter in 5 minutes
 - **[SDL2 Integration Guide](SDL2_INTEGRATION.md)** - Comprehensive SDL2 documentation
 - **[Phase 7.6 Summary](PHASE_7.6_SUMMARY.md)** - Implementation details for rendering phase
+- **[Player Movement Analysis & Implementation Plan](PLAYER_MOVEMENT_ANALYSIS.md)** - Original 8086 assembly analysis, C++ gap audit, and phased implementation roadmap
 
 ## Project Documentation
 
