@@ -1035,17 +1035,8 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     draw_player_marker(frame, state, vp_x, vp_y);
   }
 
-  if (state.transition_state.active) {
-    apply_transition_palette_tint(frame, state.transition_state);
-    if (state.transition_state.effect_type == 0) {
-      room_transition_palette_wave(frame, state.transition_state);
-    } else {
-      room_transition_reveal_sequence_a(frame, state.transition_state);
-    }
-  }
-
   // Cavern Lantern & Darkness Mechanics (Phase 14 Slice 2 / Gate 14-B)
-  // Applied after transition effects so unlit cavern playfields remain black.
+  // Applied after playfield rendering so unlit cavern playfields remain black.
   update_room_lighting_palette(state);
   apply_cavern_darkness_mask(frame, state, vp_x, vp_y, vp_w, vp_h);
 

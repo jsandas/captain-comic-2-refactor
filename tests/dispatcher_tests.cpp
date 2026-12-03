@@ -9,6 +9,7 @@
 #include "comic2/entity_physics.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
+#include "comic2/level_data.hpp"
 
 namespace {
 
@@ -1300,6 +1301,135 @@ void test_level_transition_loads_room_tilemap() {
          "level transition should build the row pointer table");
 }
 
+void test_level_transition_clamps_camera_to_new_room_and_bezel_height() {
+  comic2::RuntimeState state;
+  state.current_level = 1;
+  state.current_room = 0;
+  // Previous room is smaller than the viewport (10x8 tiles = 160x128 px).
+  state.room_grid.tile_w = 10;
+  state.room_grid.tile_h = 8;
+  state.bezel_frame = comic2::Ega4PlaneImage{};
+  state.player.is_physics_active = true;
+  state.player.fireball_meter_counter = 23U;
+  state.player.shield_meter_subbars = 12U;
+  state.player.shield_fill_countdown = 0U;
+  state.player.fuel = 10U;
+  state.flags.level_transition_pending = true;
+  state.pending_room_transition = comic2::PendingRoomTransition{
+      .target_room = 0,
+      .target_player_x = 400,
+      .target_level = std::nullopt,
+      .target_player_y = 200,
+  };
+
+  // Target room is 32x16 tiles (512x256 px). 32*16 = 512 <= 0x2A0.
+  std::vector<std::uint8_t> decoded_room_bytes(0x2C4, 0x00);
+  std::fill_n(decoded_room_bytes.begin(), 32U * 16U, std::uint8_t{0x50U});
+  for (std::uint16_t row = 0; row < 16U; ++row) {
+    const std::uint16_t ptr = static_cast<std::uint16_t>(row * 32U);
+    const std::size_t off = 0x2A0U + static_cast<std::size_t>(row) * 2U;
+    decoded_room_bytes[off] = static_cast<std::uint8_t>(ptr & 0xFFU);
+    decoded_room_bytes[off + 1U] =
+        static_cast<std::uint8_t>((ptr >> 8) & 0xFFU);
+  }
+  state.room_resource_bytes =
+      make_room_resource_bytes(1, 0, 32, 16, 0x20, decoded_room_bytes);
+
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  const auto first = dispatcher.run_tick(state);
+  expect(first.stage == comic2::DispatchStage::LevelTransition,
+         "pending transition should execute LevelTransition stage");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "loaded room transition should complete immediately without freezing "
+         "player control");
+  expect(state.player.fireball_meter_counter == 23U &&
+             state.player.shield_meter_subbars == 12U &&
+             state.player.shield_fill_countdown == 0U &&
+             state.player.fuel == 10U,
+         "room transition must preserve shield/fireball meters and fuel");
+  // Bezel playfield is 208x160; max_camera_x = 512 - 208 = 304,
+  // max_camera_y = 256 - 160 = 96.
+  expect(state.camera_x == 304,
+         "camera_x should clamp against the newly loaded room dimensions");
+  expect(state.camera_y == 96,
+         "camera_y should clamp against the newly loaded room dimensions");
+
+  state.input.right_pressed = true;
+  const auto followup = dispatcher.run_tick(state);
+  expect(followup.stage == comic2::DispatchStage::GroundedPhysics,
+         "post-transition follow-up tick should immediately allow gameplay");
+  expect(state.player.x > 400,
+         "player should be controllable immediately after room transition");
+
+  // Separately verify advance_transition_state respects bezel playfield height
+  // when an active synthetic transition runs.
+  comic2::RuntimeState active_state;
+  active_state.room_grid.tile_w = 32;
+  active_state.room_grid.tile_h = 16;
+  active_state.bezel_frame = comic2::Ega4PlaneImage{};
+  active_state.player.y = 200;
+  active_state.transition_state.active = true;
+  active_state.transition_state.tick_count = 0;
+  const auto active_tick = dispatcher.run_tick(active_state);
+  expect(active_tick.stage == comic2::DispatchStage::InputHandling,
+         "active transition follow-up tick should run InputHandling");
+  expect(active_state.camera_y == 96,
+         "active transition follow-up should respect bezel playfield height");
+}
+
+void test_room_edge_transition_does_not_ping_pong_when_idle_or_moving_away() {
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  auto make_room1_edge_state = []() {
+    comic2::RuntimeState state;
+    state.current_level = 0;
+    state.current_room = 1;
+    state.level_data = comic2::get_level_runtime_data(0);
+    state.room_grid.tile_w = 64;
+    state.room_grid.tile_h = 20;
+    state.room_grid.row_pointers.resize(state.room_grid.tile_h);
+    for (std::uint16_t row = 0; row < state.room_grid.tile_h; ++row) {
+      state.room_grid.row_pointers[row] = static_cast<std::uint16_t>(row * 64U);
+    }
+    state.room_grid.tile_data.assign(64U * 20U, 0x50U);
+    state.player.x = 1008;
+    state.player.y = 192;
+    state.player.is_airborne = false;
+    state.player.is_physics_active = true;
+    return state;
+  };
+
+  {
+    auto idle_state = make_room1_edge_state();
+    dispatcher.run_tick(idle_state);
+    expect(!idle_state.flags.level_transition_pending,
+           "idle player at destination edge zone must not ping-pong back");
+  }
+
+  {
+    auto away_state = make_room1_edge_state();
+    away_state.input.left_pressed = true;
+    dispatcher.run_tick(away_state);
+    expect(!away_state.flags.level_transition_pending,
+           "player moving away from destination edge zone must not ping-pong");
+  }
+
+  {
+    auto into_state = make_room1_edge_state();
+    into_state.input.right_pressed = true;
+    dispatcher.run_tick(into_state);
+    expect(
+        into_state.flags.level_transition_pending &&
+            into_state.pending_room_transition.has_value() &&
+            into_state.pending_room_transition->target_room == 0U,
+        "player moving into edge zone must trigger transition back to room 0");
+  }
+}
+
 void test_level_transition_right_edge_reloads_target_room_from_assets() {
   const auto root = std::filesystem::temp_directory_path() /
                     "comic2_transition_right_edge_assets";
@@ -2086,6 +2216,8 @@ void run_dispatcher_tests() {
   test_input_fallback_arms_grounded_physics_for_next_tick();
   test_transition_completion_finalizes_room_and_player_position();
   test_level_transition_loads_room_tilemap();
+  test_level_transition_clamps_camera_to_new_room_and_bezel_height();
+  test_room_edge_transition_does_not_ping_pong_when_idle_or_moving_away();
   test_level_transition_right_edge_reloads_target_room_from_assets();
   test_level_transition_left_edge_room0_clamps_without_transition();
   test_level_transition_failure_preserves_prior_runtime_state();

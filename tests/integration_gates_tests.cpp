@@ -1151,8 +1151,10 @@ void test_gate_11f_room_transition_reloads_geometry_and_entity_slots() {
          "Gate 11-F: room transition should reload the next room tile width");
   expect(state.room_grid.tile_h == 8U,
          "Gate 11-F: room transition should reload the next room tile height");
-  expect(state.transition_state.active,
-         "Gate 11-F: room transition should activate the transition state");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "Gate 11-F: room transition should complete immediately with player "
+         "control restored");
   expect(
       state.runtime_slots.size() <= 6U,
       "Gate 11-F: runtime entity slots should be refreshed during room reload");
@@ -1490,8 +1492,10 @@ void test_gate_13c_trigger_activation() {
          "Gate 13-C: player x should update to target spawn x (1008)");
   expect(state.player.y == 16,
          "Gate 13-C: player y should update to target spawn y (16)");
-  expect(state.transition_state.active,
-         "Gate 13-C: transition state must become active");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "Gate 13-C: level transition must complete immediately with player "
+         "control restored");
 
   // 2. Tile trigger range evaluation parity
   const auto *lvl0 = state.level_data;

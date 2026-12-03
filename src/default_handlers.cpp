@@ -89,6 +89,15 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
     }
 
     if (matched_zone.has_value() && matched_zone->target_level != 0xFFFF) {
+      const bool moving_into_zone =
+          (matched_zone->x == 0)
+              ? (state.input.left_pressed || state.player.x_vel < 0)
+              : (state.input.right_pressed || state.player.x_vel > 0 ||
+                 state.carrier.state == 2U || state.minecart.state == 2U);
+      if (!moving_into_zone) {
+        return;
+      }
+
       std::int16_t target_x = 0;
       std::optional<std::int16_t> target_y;
 
@@ -184,12 +193,6 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.death_freeze_ticks = 0;
   state.player.splash_overlay = SplashOverlayState{};
   state.transient_tile_effects = {};
-  state.player.fireball_meter_counter = 0U;
-  state.player.shield_meter_subbars = 0U;
-  state.player.shield_fill_countdown = 12U;
-  if (state.player.fuel < 25U) {
-    state.player.fuel = 25U;
-  }
   state.room_entrance_x = state.player.x;
   state.room_entrance_y = state.player.y;
   state.warp_beacon = std::nullopt;
@@ -215,9 +218,10 @@ void advance_transition_state(RuntimeState &state) {
     return;
   }
 
+  const std::int32_t vp_h =
+      state.bezel_frame.has_value() ? kPlayfieldHeight : kViewportHeightPixels;
   camera_update_y_follow_comic_clamped(
-      state, kViewportHeightPixels,
-      std::max<std::int32_t>(0, state.room_grid.tile_h * 16),
+      state, vp_h, std::max<std::int32_t>(0, state.room_grid.tile_h * 16),
       kCameraCenterOffsetY);
 }
 
@@ -616,25 +620,19 @@ void handle_level_transition(RuntimeState &state) {
   }
 
   if (loaded) {
-    candidate_state.player.fireball_meter_counter = 0U;
-    candidate_state.player.shield_meter_subbars = 0U;
-    candidate_state.player.shield_fill_countdown = 12U;
-    if (candidate_state.player.fuel < 25U) {
-      candidate_state.player.fuel = 25U;
-    }
-    candidate_state.player.wand_action_active = false;
-    candidate_state.player.pickaxe_action_active = false;
-    candidate_state.player.action_lock_ticks = 0;
-    candidate_state.player.death_freeze_ticks = 0;
-    candidate_state.player.splash_overlay = SplashOverlayState{};
-    candidate_state.transient_tile_effects = {};
+    complete_pending_room_transition(candidate_state);
     init_room_entry_mounted_vehicles(candidate_state);
+    camera_update_x_follow_comic_clamped(
+        candidate_state, vp_w,
+        std::max<std::int32_t>(0, candidate_state.room_grid.tile_w * 16),
+        kCameraCenterOffsetX);
+    camera_update_y_follow_comic_clamped(
+        candidate_state, vp_h,
+        std::max<std::int32_t>(0, candidate_state.room_grid.tile_h * 16),
+        kCameraCenterOffsetY);
     state = std::move(candidate_state);
     queue_audio_event(state, AudioEvent::LevelStart);
   } else {
-    if (state.player.fuel < 25U) {
-      state.player.fuel = 25U;
-    }
     state.transition_state.active = true;
     state.transition_state.player_frozen = true;
     state.transition_state.effect_type =
