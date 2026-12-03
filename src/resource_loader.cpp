@@ -350,7 +350,9 @@ decode_masked_sprite_sheet(std::span<const std::uint8_t> payload) {
           offset + opaque_record_size <= payload.size() &&
           ((payload.size() - offset) % opaque_record_size) == 0U) {
         sprite.image_data_off = 0U;
-        sprite.mask_bytes.assign(mask_byte_count, 0xFFU);
+        // Mask bit 0 clears the background (opaque) per vid_clear_page
+        // (1000:77a3).
+        sprite.mask_bytes.assign(mask_byte_count, 0x00U);
         const auto image_begin =
             payload.begin() +
             static_cast<std::ptrdiff_t>(offset + opaque_header_size);

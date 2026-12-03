@@ -96,32 +96,17 @@ bool draw_level_sprite_record(EgaPlanarSurface &frame,
     return false;
   }
 
-  const Ega4PlaneImage sprite = make_masked_sprite_image(record);
-
   const auto vp = resolve_playfield_viewport(state, frame);
-  const std::int32_t vp_x = vp.x;
-  const std::int32_t vp_y = vp.y;
-  const std::int32_t vp_w = vp.w;
-  const std::int32_t vp_h = vp.h;
-
   const std::int32_t px = state.player.x - state.camera_x + x_offset;
   const std::int32_t py = state.player.y - state.camera_y + y_offset;
   if (!is_sprite_in_viewport(px, py,
                              static_cast<std::int32_t>(record.width_pixels),
                              static_cast<std::int32_t>(record.height_rows),
-                             vp_x, vp_y, vp_w, vp_h)) {
+                             vp.x, vp.y, vp.w, vp.h)) {
     return true;
   }
 
-  const std::int32_t max_px = std::max<std::int32_t>(
-      vp_x, vp_x + vp_w - static_cast<std::int32_t>(record.width_pixels));
-  const std::int32_t max_py = std::max<std::int32_t>(
-      vp_y, vp_y + vp_h - static_cast<std::int32_t>(record.height_rows));
-  const std::size_t clamped_px =
-      static_cast<std::size_t>(std::clamp<std::int32_t>(px, vp_x, max_px));
-  const std::size_t clamped_py =
-      static_cast<std::size_t>(std::clamp<std::int32_t>(py, vp_y, max_py));
-  gfx_rle_blit_masked_or_4plane(frame, clamped_px, clamped_py, sprite);
+  gfx_blit_masked_sprite(frame, px, py, record, vp);
   return true;
 }
 } // namespace

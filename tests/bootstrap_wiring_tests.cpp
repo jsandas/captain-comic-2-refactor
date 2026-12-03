@@ -1126,6 +1126,136 @@ void test_render_loop_drives_live_frontend_lifecycle() {
   set_test_env("COMIC2_INPUT_JUMP", "0", 1);
 }
 
+void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
+  auto make_state_with_white_tiles_and_bezel = []() {
+    auto state = comic2::make_default_runtime_state();
+    state.bezel_frame = comic2::Ega4PlaneImage{};
+    auto &bezel = *state.bezel_frame;
+    bezel.width_bytes = 40U;
+    bezel.height_rows = 200U;
+    bezel.row_span_bytes = 0x1F40U;
+    for (auto &plane : bezel.planes) {
+      plane.assign(8000U, 0x00U);
+    }
+    // Paint bezel frame border with sentinel color 0x05.
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        set_bezel_pixel(bezel, x, y, 0x05U);
+      }
+    }
+
+    // Room grid filled with solid bright 0x0F (white) 16x16 tiles.
+    state.room_grid.tile_w = 16;
+    state.room_grid.tile_h = 12;
+    state.room_grid.row_pointers.resize(state.room_grid.tile_h);
+    state.room_grid.tile_data.assign(
+        static_cast<std::size_t>(state.room_grid.tile_w) *
+            state.room_grid.tile_h,
+        0U);
+    for (std::size_t row = 0; row < state.room_grid.tile_h; ++row) {
+      state.room_grid.row_pointers[row] =
+          static_cast<std::uint16_t>(row * state.room_grid.tile_w);
+    }
+
+    comic2::Ega4PlaneImage white_tile{};
+    white_tile.width_bytes = 2U;
+    white_tile.height_rows = 16U;
+    white_tile.row_span_bytes = 32U;
+    for (auto &plane : white_tile.planes) {
+      plane.assign(32U, 0xFFU);
+    }
+    state.level_tileset = {white_tile};
+    return state;
+  };
+
+  const auto &comic_sprites = comic2::get_embedded_comic_walk_sprites();
+  check(comic_sprites.size() >= 6U,
+        "embedded Comic walk sprites must be available");
+
+  // Verify both byte-aligned (x=16) and shifted (x=20) positions, and both
+  // facing right and facing left, over bright 0x0F world tiles.
+  for (const std::int16_t player_x : {std::int16_t{16}, std::int16_t{20}}) {
+    for (const bool facing_right : {true, false}) {
+      auto state = make_state_with_white_tiles_and_bezel();
+      state.player.x = player_x;
+      state.player.y = 24;
+      state.player.facing_right = facing_right;
+      state.player.animation_state =
+          static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
+      state.player.animation_frame = 1;
+
+      comic2::MemoryFramePresenter presenter;
+      comic2::render_bootstrap_frame(presenter, state);
+      check(presenter.has_frame(), "player render must present a frame");
+
+      const auto &frame = presenter.last_frame();
+      const std::size_t sprite_index =
+          comic2::select_player_sprite_frame(state);
+      const auto &rec = comic_sprites[sprite_index];
+      const std::size_t wb =
+          (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
+
+      for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
+        for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
+          const std::size_t byte_idx = sy * wb + sx / 8U;
+          const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+          const bool keep_bg = ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+
+          std::uint8_t expected_sprite_color = 0U;
+          for (std::size_t plane = 0; plane < 4U; ++plane) {
+            if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+              expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
+            }
+          }
+
+          const std::size_t fx =
+              static_cast<std::size_t>(state.player.x + comic2::kPlayfieldX +
+                                       static_cast<std::int32_t>(sx));
+          const std::size_t fy =
+              static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
+                                       static_cast<std::int32_t>(sy));
+          const std::uint8_t actual = read_color_index(frame, fx, fy);
+
+          if (!keep_bg) {
+            check(actual == expected_sprite_color,
+                  "opaque player sprite pixel must not be occluded by white "
+                  "world tiles");
+          } else {
+            check(actual == 0x0FU,
+                  "transparent player sprite pixel must preserve world tile");
+          }
+        }
+      }
+    }
+  }
+
+  // Verify player straddling the left bezel edge clips cleanly to kPlayfieldX
+  // without overwriting the bezel border (0x05).
+  {
+    auto state = make_state_with_white_tiles_and_bezel();
+    state.player.x = 0;
+    state.player.y = 24;
+    state.camera_x = 4; // px = 0 - 4 + kPlayfieldX(8) = 4
+    state.player.facing_right = true;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle);
+
+    comic2::MemoryFramePresenter presenter;
+    comic2::render_bootstrap_frame(presenter, state);
+    const auto &frame = presenter.last_frame();
+
+    for (std::size_t fy = 24U + comic2::kPlayfieldY;
+         fy < 24U + comic2::kPlayfieldY + 32U; ++fy) {
+      for (std::size_t fx = 4U;
+           fx < static_cast<std::size_t>(comic2::kPlayfieldX); ++fx) {
+        check(read_color_index(frame, fx, fy) == 0x05U,
+              "bezel border left of playfield must remain untouched when "
+              "player straddles edge");
+      }
+    }
+  }
+}
+
 } // namespace
 
 void run_bootstrap_wiring_tests() {
@@ -1158,5 +1288,6 @@ void run_bootstrap_wiring_tests() {
   test_render_bootstrap_frame_renders_level_sprite_with_tileset_and_bezel();
   test_render_bootstrap_frame_ignores_level_sprites_for_player();
   test_render_bootstrap_frame_forwards_dynamic_palette_to_presenter();
+  test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles();
   test_render_loop_drives_live_frontend_lifecycle();
 }

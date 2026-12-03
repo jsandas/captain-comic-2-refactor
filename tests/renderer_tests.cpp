@@ -667,10 +667,104 @@ void test_make_masked_sprite_image_validation() {
          "overflowing row span should throw std::invalid_argument");
 }
 
+void test_gfx_blit_masked_sprite_clears_background_and_clips_to_viewport() {
+  comic2::MaskedSpriteRecord sprite{};
+  sprite.width_pixels = 16;
+  sprite.height_rows = 16;
+  const auto byte_count = sprite.mask_byte_count();
+  sprite.mask_bytes.assign(byte_count, 0xFFU);
+  for (auto &plane : sprite.planes) {
+    plane.assign(byte_count, 0x00U);
+  }
+
+  // Row 0: pixel 0 = opaque black (mask bit 0, color 0),
+  //        pixel 1 = opaque red (mask bit 0, color 4 = plane 2),
+  //        pixels 2..7 = transparent (mask bit 1).
+  sprite.mask_bytes[0] = 0x3FU;
+  sprite.planes[2][0] = 0x40U;
+  // Row 5, pixel 5 (at x=4+5=9 when blitted at x=4, y=4): opaque red.
+  sprite.mask_bytes[5 * 2] = static_cast<std::uint8_t>(~(1U << (7 - 5)));
+  sprite.planes[2][5 * 2] = static_cast<std::uint8_t>(1U << (7 - 5));
+  // Row 5, pixel 6: opaque black.
+  sprite.mask_bytes[5 * 2] &= static_cast<std::uint8_t>(~(1U << (7 - 6)));
+  // Row 5, pixel 7 remains transparent (mask bit 1).
+
+  const comic2::PlayfieldViewport vp{8, 8, 208, 160};
+
+  // Byte-aligned blit inside viewport over white (0x0F) background.
+  {
+    comic2::EgaPlanarSurface surface(320, 200);
+    surface.clear(0xFFU);
+    comic2::gfx_blit_masked_sprite(surface, 16, 16, sprite, vp);
+
+    expect(read_surface_color(surface, 16, 16) == 0x00U,
+           "opaque black sprite pixel must clear bright background");
+    expect(read_surface_color(surface, 17, 16) == 0x04U,
+           "opaque colored sprite pixel must not OR-corrupt on white");
+    expect(read_surface_color(surface, 18, 16) == 0x0FU,
+           "transparent sprite pixel must preserve background");
+  }
+
+  // Shifted X and straddling top-left clip boundary (x=4, y=4 vs vp=(8,8)).
+  {
+    comic2::EgaPlanarSurface surface(320, 200);
+    surface.clear(0xFFU);
+    comic2::gfx_blit_masked_sprite(surface, 4, 4, sprite, vp);
+
+    expect(read_surface_color(surface, 4, 4) == 0x0FU,
+           "clipped pixel left/above viewport must remain untouched");
+    expect(read_surface_color(surface, 5, 4) == 0x0FU,
+           "clipped pixel above viewport must remain untouched");
+    expect(read_surface_color(surface, 9, 9) == 0x04U,
+           "shifted visible opaque colored pixel inside viewport must render");
+    expect(read_surface_color(surface, 10, 9) == 0x00U,
+           "shifted visible opaque black pixel inside viewport must clear bg");
+    expect(read_surface_color(surface, 11, 9) == 0x0FU,
+           "shifted visible transparent pixel must preserve background");
+  }
+}
+
+void test_runtime_entity_masked_sprite_overwrites_bright_background() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.level_sprites.resize(2);
+
+  comic2::MaskedSpriteRecord rec{};
+  rec.width_pixels = 16;
+  rec.height_rows = 16;
+  const auto byte_count = rec.mask_byte_count();
+  rec.mask_bytes.assign(byte_count, 0xFFU);
+  for (auto &plane : rec.planes) {
+    plane.assign(byte_count, 0x00U);
+  }
+  // Pixel 0 opaque (mask bit 0) with color 0x04 (red on plane 2); pixels 1..7
+  // transparent.
+  rec.mask_bytes[0] = 0x7FU;
+  rec.planes[2][0] = 0x80U;
+  state.level_sprites[0] = rec;
+
+  state.runtime_slots.resize(1);
+  state.runtime_slots[0].x = 0;
+  state.runtime_slots[0].y = 0;
+  state.runtime_slots[0].mapped_object_ptr = 1;
+  state.runtime_slots[0].behavior_state = comic2::kBehaviorGem;
+  state.runtime_slots[0].type_flags = 0;
+
+  comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0xFFU);
+  comic2::draw_runtime_entity_sprites(frame, state);
+
+  expect(read_surface_color(frame, 0, 0) == 0x04U,
+         "entity masked sprite pixel must overwrite white background");
+  expect(read_surface_color(frame, 1, 0) == 0x0FU,
+         "entity transparent pixel must preserve white background");
+}
+
 } // namespace
 
 void run_renderer_tests() {
   test_make_masked_sprite_image_validation();
+  test_gfx_blit_masked_sprite_clears_background_and_clips_to_viewport();
+  test_runtime_entity_masked_sprite_overwrites_bright_background();
   test_surface_geometry();
   test_surface_plane_rw();
   test_presenter_copies_frame();

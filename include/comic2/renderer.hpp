@@ -163,6 +163,11 @@ struct PlayfieldViewport {
   std::int32_t h;
 };
 
+void gfx_blit_masked_sprite(EgaPlanarSurface &dest, std::int32_t x_pixels,
+                            std::int32_t y_rows,
+                            const MaskedSpriteRecord &record,
+                            const PlayfieldViewport &clip);
+
 inline PlayfieldViewport
 resolve_playfield_viewport(const RuntimeState &state,
                            const EgaPlanarSurface &frame) {
