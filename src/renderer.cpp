@@ -325,8 +325,7 @@ std::size_t map_projectile_to_sprite_index(const RuntimeState &state,
 bool try_draw_level_sprite_record(EgaPlanarSurface &frame,
                                   const RuntimeState &state,
                                   std::size_t sprite_index,
-                                  std::int32_t x_pixels, std::int32_t y_rows,
-                                  std::int32_t width, std::int32_t height) {
+                                  std::int32_t x_pixels, std::int32_t y_rows) {
   if (sprite_index >= state.level_sprites.size()) {
     return false;
   }
@@ -337,26 +336,14 @@ bool try_draw_level_sprite_record(EgaPlanarSurface &frame,
   }
 
   const auto vp = resolve_playfield_viewport(state, frame);
-  const std::int32_t vp_x = vp.x;
-  const std::int32_t vp_y = vp.y;
-  const std::int32_t vp_w = vp.w;
-  const std::int32_t vp_h = vp.h;
-
-  if (!is_sprite_in_viewport(x_pixels, y_rows, width, height, vp_x, vp_y, vp_w,
-                             vp_h)) {
+  if (!is_sprite_in_viewport(x_pixels, y_rows,
+                             static_cast<std::int32_t>(record.width_pixels),
+                             static_cast<std::int32_t>(record.height_rows),
+                             vp.x, vp.y, vp.w, vp.h)) {
     return true;
   }
 
-  const auto sprite = make_masked_sprite_image(record);
-  const std::int32_t max_x = std::max<std::int32_t>(vp_x, vp_x + vp_w - width);
-  const std::int32_t max_y = std::max<std::int32_t>(vp_y, vp_y + vp_h - height);
-  const std::int32_t clamped_x =
-      std::max<std::int32_t>(vp_x, std::min(x_pixels, max_x));
-  const std::int32_t clamped_y =
-      std::max<std::int32_t>(vp_y, std::min(y_rows, max_y));
-
-  gfx_rle_blit_masked_or_4plane(frame, static_cast<std::size_t>(clamped_x),
-                                static_cast<std::size_t>(clamped_y), sprite);
+  gfx_blit_masked_sprite(frame, x_pixels, y_rows, record, vp);
   return true;
 }
 
@@ -484,25 +471,36 @@ make_projectile_placeholder_sprite(const ProjectileState &projectile) {
 
 void gfx_blit_masked_sprite(EgaPlanarSurface &dest, std::int32_t x_pixels,
                             std::int32_t y_rows,
-                            const MaskedSpriteRecord &record) {
-  if (!is_valid_masked_sprite_record(record)) {
+                            const MaskedSpriteRecord &record,
+                            const PlayfieldViewport &clip) {
+  if (!is_valid_masked_sprite_record(record) || clip.w <= 0 || clip.h <= 0) {
+    return;
+  }
+
+  const std::int32_t clip_x0 = std::max<std::int32_t>(0, clip.x);
+  const std::int32_t clip_y0 = std::max<std::int32_t>(0, clip.y);
+  const std::int32_t clip_x1 = std::min<std::int32_t>(
+      static_cast<std::int32_t>(dest.width_pixels()), clip.x + clip.w);
+  const std::int32_t clip_y1 = std::min<std::int32_t>(
+      static_cast<std::int32_t>(dest.height_rows()), clip.y + clip.h);
+  if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) {
     return;
   }
 
   const std::size_t width_bytes =
       (static_cast<std::size_t>(record.width_pixels) + 7U) / 8U;
-  const std::size_t width_px = width_bytes * 8U;
+  const std::size_t width_px = static_cast<std::size_t>(record.width_pixels);
   const std::size_t height_px = static_cast<std::size_t>(record.height_rows);
 
   for (std::size_t row = 0; row < height_px; ++row) {
     const std::int32_t dy = y_rows + static_cast<std::int32_t>(row);
-    if (dy < 0 || dy >= static_cast<std::int32_t>(dest.height_rows())) {
+    if (dy < clip_y0 || dy >= clip_y1) {
       continue;
     }
     const std::size_t row_off = row * width_bytes;
     for (std::size_t sx = 0; sx < width_px; ++sx) {
       const std::int32_t dx = x_pixels + static_cast<std::int32_t>(sx);
-      if (dx < 0 || dx >= static_cast<std::int32_t>(dest.width_pixels())) {
+      if (dx < clip_x0 || dx >= clip_x1) {
         continue;
       }
       const std::size_t sbyte = sx / 8U;
@@ -523,6 +521,15 @@ void gfx_blit_masked_sprite(EgaPlanarSurface &dest, std::int32_t x_pixels,
                         static_cast<std::uint8_t>(bg_color | sprite_color));
     }
   }
+}
+
+void gfx_blit_masked_sprite(EgaPlanarSurface &dest, std::int32_t x_pixels,
+                            std::int32_t y_rows,
+                            const MaskedSpriteRecord &record) {
+  const PlayfieldViewport full_surface{
+      0, 0, static_cast<std::int32_t>(dest.width_pixels()),
+      static_cast<std::int32_t>(dest.height_rows())};
+  gfx_blit_masked_sprite(dest, x_pixels, y_rows, record, full_surface);
 }
 
 void gfx_rle_blit_opaque_4plane(EgaPlanarSurface &dest, std::size_t x_pixels,
@@ -783,8 +790,7 @@ void draw_runtime_entity_sprites(EgaPlanarSurface &frame,
 
     const auto sprite_index =
         map_runtime_entity_slot_to_sprite_index(state, slot);
-    if (try_draw_level_sprite_record(frame, state, sprite_index, px0, py0, 16,
-                                     16)) {
+    if (try_draw_level_sprite_record(frame, state, sprite_index, px0, py0)) {
       continue;
     }
 
@@ -821,13 +827,12 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
 
     const std::int32_t px0 = projectile.x - state.camera_x + x_offset;
     const std::int32_t py0 = projectile.y - state.camera_y + y_offset;
-    if (px0 < vp_x - 8 || py0 < vp_y - 8) {
+    if (px0 < vp_x - 16 || py0 < vp_y - 8) {
       continue;
     }
 
     const auto sprite_index = map_projectile_to_sprite_index(state, projectile);
-    if (try_draw_level_sprite_record(frame, state, sprite_index, px0, py0, 8,
-                                     8)) {
+    if (try_draw_level_sprite_record(frame, state, sprite_index, px0, py0)) {
       continue;
     }
 
