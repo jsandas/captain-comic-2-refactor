@@ -7,9 +7,10 @@
 
 namespace comic2 {
 
-inline constexpr std::uint8_t kModeSpeedBoost = 0x01U;
-inline constexpr std::uint8_t kModeInvulnerability = 0x02U;
-inline constexpr std::uint8_t kModeJumpBoost = 0x04U;
+inline constexpr std::uint8_t kActionModeBlaster = 0U;
+inline constexpr std::uint8_t kActionModeWand = 1U;
+inline constexpr std::uint8_t kActionModeJetpack = 2U;
+inline constexpr std::uint8_t kActionModePickaxe = 3U;
 
 // Authentic DOS 8086 constants verified from
 // reference/comic2/comic2_standalone.asm:
@@ -65,6 +66,41 @@ inline PlayerMotionConfig make_original_dos_motion_config() {
   };
 }
 
+inline std::uint16_t encode_fuel_bcd(std::uint8_t decimal_fuel) {
+  const std::uint8_t clamped = decimal_fuel > 99U ? 99U : decimal_fuel;
+  const std::uint8_t tens = static_cast<std::uint8_t>(clamped / 10U);
+  const std::uint8_t ones = static_cast<std::uint8_t>(clamped % 10U);
+  return static_cast<std::uint16_t>((static_cast<std::uint16_t>(tens) << 8U) |
+                                    ones);
+}
+
+inline std::uint8_t decode_fuel_bcd(std::uint16_t bcd_fuel) {
+  const std::uint8_t tens = static_cast<std::uint8_t>((bcd_fuel >> 8U) & 0xFFU);
+  const std::uint8_t ones = static_cast<std::uint8_t>(bcd_fuel & 0xFFU);
+  const std::uint16_t total =
+      static_cast<std::uint16_t>(tens) * 10U + static_cast<std::uint16_t>(ones);
+  return static_cast<std::uint8_t>(total > 99U ? 99U : total);
+}
+
+inline std::uint16_t decrement_fuel_bcd(std::uint16_t bcd_fuel) {
+  if (bcd_fuel == 0U) {
+    return 0U;
+  }
+  std::uint8_t ones = static_cast<std::uint8_t>(bcd_fuel & 0xFFU);
+  std::uint8_t tens = static_cast<std::uint8_t>((bcd_fuel >> 8U) & 0xFFU);
+  if (ones == 0U) {
+    if (tens == 0U) {
+      return 0U;
+    }
+    ones = 9U;
+    --tens;
+  } else {
+    --ones;
+  }
+  return static_cast<std::uint16_t>((static_cast<std::uint16_t>(tens) << 8U) |
+                                    ones);
+}
+
 PlayerMotionConfig
 get_effective_motion_config(const RuntimeState &state,
                             const PlayerMotionConfig &motion);
@@ -85,6 +121,36 @@ bool move_player_left(RuntimeState &state, const PlayerMotionConfig &motion,
                       const TileCollisionConfig &collision);
 bool move_player_right(RuntimeState &state, const PlayerMotionConfig &motion,
                        const TileCollisionConfig &collision);
+void handle_water_entry(RuntimeState &state,
+                        const TileCollisionConfig &collision = {});
+void handle_water_exit(RuntimeState &state, bool with_jump);
+bool move_left_step_swimming(RuntimeState &state,
+                             const PlayerMotionConfig &motion,
+                             const TileCollisionConfig &collision);
+bool move_right_step_swimming(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision);
+void handle_swimming_movement(RuntimeState &state,
+                              const PlayerMotionConfig &motion,
+                              const TileCollisionConfig &collision);
+bool cycle_player_action_mode(RuntimeState &state, std::int8_t delta);
+void handle_jetpack_hover_mode(RuntimeState &state,
+                               const PlayerMotionConfig &motion,
+                               const TileCollisionConfig &collision);
+bool try_enter_doorway(RuntimeState &state);
+bool try_start_wand_action(RuntimeState &state);
+void step_wand_action_lock(RuntimeState &state);
+bool try_start_pickaxe_action(RuntimeState &state);
+void step_pickaxe_action_lock(RuntimeState &state);
+void update_transient_tile_effects(RuntimeState &state);
+bool check_stage2_carrier_catch(RuntimeState &state);
+void update_stage2_carrier(RuntimeState &state,
+                           const TileCollisionConfig &collision = {});
+void handle_stage2_carrier_mounted(RuntimeState &state,
+                                   const PlayerMotionConfig &motion,
+                                   const TileCollisionConfig &collision);
+void handle_stage9_minecart_mounted(RuntimeState &state,
+                                    const TileCollisionConfig &collision);
 void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
                       const TileCollisionConfig &collision = {});
 void apply_grounded_physics_tick(RuntimeState &state,

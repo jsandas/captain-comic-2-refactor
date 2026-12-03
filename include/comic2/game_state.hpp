@@ -127,6 +127,26 @@ struct MinecartState {
   bool operator==(const MinecartState &) const = default;
 };
 
+struct CarrierState {
+  std::uint8_t state = 0; // ds:0x0924 (0=inactive, 1=ready, 2=mounted)
+  std::uint8_t phase = 2; // ds:0x0925 (1=down, 2=flat, 3=up)
+  std::int16_t vel_x = 0; // ds:0x0926 (0 or 8)
+  std::int16_t x = 0;     // ds:0x0928
+  std::int16_t y = 0;     // ds:0x092a
+
+  bool operator==(const CarrierState &) const = default;
+};
+
+struct TransientTileEffect {
+  std::uint8_t type = 0; // 0=free, 1=wand tile swap, 2=pickaxe sparkle
+  std::uint8_t replacement_tile = 0;
+  std::uint8_t frame = 0; // increments 0->1->2->3; commits & frees at 3
+  std::int16_t x = 0;
+  std::int16_t y = 0;
+
+  bool operator==(const TransientTileEffect &) const = default;
+};
+
 struct PlayerState {
   std::int16_t x = 0;     // ds:0x06c6
   std::int16_t y = 0;     // ds:0x06c8
@@ -199,7 +219,16 @@ struct PlayerState {
   bool wand_equipped = false;    // ds:0x021d Teleportation / action wand unlock
   bool jetpack_equipped = false; // ds:0x021e Jetpack unlock
   bool pickaxe_equipped = false; // ds:0x021f Pickaxe unlock
-  std::uint8_t key_count = 0;    // Door keys collected count
+  bool ice_cleats_equipped =
+      false; // cs:0x12d0 == -1: disables Stage 9 ice slide
+  bool jetpack_infinite_fuel =
+      false; // cs:0x14d4 == -1: disables Jetpack fuel drain
+  std::uint8_t death_freeze_ticks = 0; // ds:0x08ec (e.g. minecart crash = 0x0A)
+  std::uint8_t pickaxe_crystal_count =
+      0; // ds:0x0226 special 0xAFEE crystal counter
+  bool pedestal_suppress =
+      false; // ds:0x0291 Stage 5 Room 3 respawn pedestal suppress
+  std::uint8_t key_count = 0; // Door keys collected count
   std::uint8_t wand_charges =
       0; // Teleportation wand charges (0 = unlimited; >0 decrements per use)
 
@@ -353,6 +382,10 @@ struct RuntimeState {
   std::int16_t tile_water_threshold = -1;
   bool has_loaded_tile_thresholds = false;
   MinecartState minecart{}; // ds:0x092c..0x0933
+  CarrierState carrier{};   // ds:0x0924..0x092b
+  std::array<TransientTileEffect, 6>
+      transient_tile_effects{};                  // ds:0x08b2..0x08e7
+  std::vector<std::uint16_t> unlocked_door_ptrs; // unlocked door lock records
   std::vector<Ega4PlaneImage> level_tileset;
   std::vector<MaskedSpriteRecord> level_sprites;
   std::vector<std::uint8_t> level_script_bytes;

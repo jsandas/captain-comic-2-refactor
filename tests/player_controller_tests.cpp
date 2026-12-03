@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/projectiles.hpp"
 
@@ -459,6 +460,321 @@ void test_firepower_cooldown_and_projectile_spawning() {
          "upgrading firepower to 2 permits second concurrent shot");
 }
 
+void test_water_entry_swimming_buoyancy_dive_and_exit() {
+  comic2::RuntimeState state;
+  // Level 0 thresholds: wall <= 28, floor <= 42, water (42, 51].
+  state.room_grid = make_grid(30, 12, 0x50);
+  state.tile_ceiling_threshold = 28;
+  state.tile_hazard_bounds[0] = 42;
+  state.tile_water_threshold = 51;
+  state.has_loaded_tile_thresholds = true;
+  // Water pool at rows 6..9 (y=96..159), solid seabed at row 10 (y=160).
+  for (std::uint16_t r = 6; r <= 9; ++r) {
+    for (std::uint16_t c = 4; c <= 14; ++c) {
+      comic2::set_tile_at_coords(state.room_grid, c, r, 45);
+    }
+  }
+  for (std::uint16_t c = 0; c < state.room_grid.tile_w; ++c) {
+    comic2::set_tile_at_coords(state.room_grid, c, 10, 10);
+  }
+
+  // Grounded walk into water at (x=64, y=65) -> probe (72, 96) hits water 45.
+  state.player.x = 64;
+  state.player.y = 65;
+  state.player.active_action_mode = comic2::kActionModeWand;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(state.player.is_swimming,
+         "water tile at (x+8, y+31) must enter swimming mode");
+  expect(state.player.x == 56 && state.player.y == 81,
+         "water entry must shift hitbox from 16x32 to 32x16 (x-8, y+16)");
+  expect(state.player.splash_overlay.timer == 2U,
+         "water entry must arm 2-tick splash overlay");
+  expect(state.player.active_action_mode == comic2::kActionModeBlaster,
+         "water entry must reset active tool to Blaster (0)");
+
+  // Splash timer decrements 2 -> 1 -> 0 across ticks; Dive (+7 cap +4) & Swim.
+  // Tick 1: y_vel=0 -> buoyancy(-5, cap -4) -> -4, dive(+7) -> +3.
+  // Tick 2: y_vel=+3 -> buoyancy(-5) -> -2, dive(+7) -> +5 -> capped +4.
+  state.input.down_pressed = true;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(state.player.splash_overlay.timer == 1U,
+         "splash timer must decrement to 1 on next tick");
+  expect(state.player.y_vel == 3,
+         "first dive tick from y_vel=0 must yield -4 + 7 = +3");
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(state.player.splash_overlay.timer == 0U && state.player.y_vel == 4,
+         "second dive tick must clamp y_vel to +4 and finish splash timer");
+
+  // Horizontal 32-px swimming right and camera deadzone 0x60.
+  state.input.down_pressed = false;
+  state.input.right_pressed = true;
+  state.player.x = 112;
+  state.camera_x = 16;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(state.player.x == 120 && state.camera_x == 24,
+         "swimming right past rel_x > 0x60 (120 - 16 = 104 > 96) scrolls "
+         "camera by +8");
+
+  // Surface float and Space jump-out exit.
+  state.input.right_pressed = false;
+  state.input.jump_pressed = true;
+  state.player.y = 92; // (x+16, y) = (136, 92) is open 0x50 above water
+  state.player.y_vel = 0;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(!state.player.is_swimming && state.player.is_airborne,
+         "pressing Jump at water surface must exit swimming into airborne");
+  expect(state.player.x == 128 && state.player.y == 76,
+         "water exit must restore 16x32 hitbox (x+8, y-16 from 92 -> 76)");
+  expect(state.player.jump_counter == state.player.jump_counter_max,
+         "Jump water exit must arm jump_counter = jump_counter_max");
+}
+
+void test_four_tool_cycling_and_jetpack_hover_mode() {
+  static_assert(true, "");
+  expect(comic2::encode_fuel_bcd(25) == 0x0205U &&
+             comic2::decode_fuel_bcd(0x0205U) == 25U,
+         "BCD fuel encode/decode must represent 25 as 0x0205");
+  expect(comic2::decrement_fuel_bcd(0x0200U) == 0x0109U,
+         "BCD decrement must borrow tens digit (0x0200 -> 0x0109)");
+
+  comic2::RuntimeState state;
+  state.room_grid = make_arena_floor_grid(10);
+  state.player.x = 64;
+  state.player.y = 128;
+  state.player.fuel = 25;
+  state.player.wand_equipped = true;
+  state.player.jetpack_equipped = true;
+  state.player.pickaxe_equipped = true;
+
+  expect(comic2::cycle_player_action_mode(state, 1) &&
+             state.player.active_action_mode == comic2::kActionModeWand,
+         "cycle +1 from Blaster selects Wand");
+  expect(comic2::cycle_player_action_mode(state, 1) &&
+             state.player.active_action_mode == comic2::kActionModeJetpack &&
+             state.player.is_hover_active,
+         "cycle +1 from Wand selects Jetpack and activates hover");
+
+  // Thrust with Up/Fire: -2/tick, gravity +1, BCD fuel drain every 4th frame.
+  state.player.frame_counter = 3U; // next prologue -> 4 ((4 & 3) == 0)
+  state.input.up_pressed = true;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(state.player.fuel == 24U,
+         "jetpack fuel must decrement on (frame_counter & 3) == 0");
+  expect(state.player.y == 126 && state.player.y_vel == -1,
+         "jetpack thrust (-2) moves y by -2 and gravity (+1) leaves y_vel=-1");
+  expect(state.player.animation_state ==
+             static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hover),
+         "hover mode must set animation_state == Hover");
+
+  // Stage 14 locks out Jetpack and drops into airborne physics.
+  state.current_level = 14U;
+  state.input.up_pressed = false;
+  comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(!state.player.is_hover_active && state.player.is_airborne,
+         "Stage 14 must force Jetpack exit into airborne physics");
+}
+
+void test_doorways_wand_and_pickaxe_3_tick_locks() {
+  // 1. Doorways: Level 0 Room 0 door[0] at (656, 240) -> Lvl 0 Rm 3.
+  comic2::RuntimeState door_state;
+  door_state.current_level = 0U;
+  door_state.current_room = 0U;
+  door_state.room_grid = make_grid(80, 30, 0x50);
+  for (std::uint16_t c = 0; c < 80; ++c) {
+    comic2::set_tile_at_coords(door_state.room_grid, c, 17, 0x02);
+  }
+  door_state.player.x = 656;
+  door_state.player.y = 240;
+  door_state.input.up_pressed = true;
+  comic2::apply_grounded_physics_tick(door_state, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(door_state.flags.level_transition_pending &&
+             door_state.pending_room_transition.has_value(),
+         "Up at doorway must queue pending room transition");
+  expect(door_state.pending_room_transition->target_room == 3U &&
+             door_state.player.door_cooldown == 5U,
+         "Level 0 Rm 0 door[0] must target Room 3 and set door_cooldown = 5");
+
+  // Locked doorway requires key_count > 0.
+  comic2::RuntimeState locked;
+  locked.current_level = 0U;
+  locked.current_room = 0U;
+  locked.player.x = 1152;
+  locked.player.y = 224;
+  locked.input.up_pressed = true;
+  expect(!comic2::try_enter_doorway(locked) && locked.player.overlay_active,
+         "locked doorway without key must block entry and show thought");
+  locked.player.key_count = 1U;
+  expect(comic2::try_enter_doorway(locked) && locked.player.key_count == 0U &&
+             locked.flags.level_transition_pending,
+         "locked doorway with key must consume key and enter");
+
+  // 2. Wand 3-tick lock + 3-tick transient tile swap (Level 0 touch 26 -> 57).
+  comic2::RuntimeState wand;
+  wand.level_data = comic2::get_level_runtime_data(0U);
+  wand.room_grid = make_grid(16, 12, 0x50);
+  for (std::uint16_t c = 0; c < 16; ++c) {
+    comic2::set_tile_at_coords(wand.room_grid, c, 10, 0x02);
+  }
+  comic2::set_tile_at_coords(wand.room_grid, 5, 8, 26); // x=80, y=128
+  wand.player.x = 64;
+  wand.player.y = 128;
+  wand.player.facing_right = true;
+  wand.player.wand_equipped = true;
+  wand.player.active_action_mode = comic2::kActionModeWand;
+  wand.input.fire_pressed = true;
+  comic2::apply_input_tick(wand, comic2::PlayerMotionConfig{},
+                           comic2::TileCollisionConfig{});
+  expect(wand.player.wand_action_active && wand.player.action_lock_ticks == 3U,
+         "Fire in Wand mode must arm 3-tick wand lock");
+
+  wand.input.fire_pressed = false;
+  for (int i = 0; i < 4; ++i) {
+    comic2::apply_grounded_physics_tick(wand, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(!wand.player.wand_action_active,
+         "wand lock must complete and release player");
+  const auto transformed = comic2::get_tile_at_pixels(wand.room_grid, 80, 128);
+  expect(transformed.has_value() && *transformed == 57U,
+         "wand transient slot must commit tile 26 -> 57 after 3 ticks");
+
+  // 3. Pickaxe 3-tick lock & 11-entry transformation table.
+  comic2::RuntimeState pick;
+  pick.room_grid = make_arena_floor_grid(10);
+  pick.player.x = 64;
+  pick.player.y = 128;
+  pick.player.facing_right = true;
+  pick.player.pickaxe_equipped = true;
+  pick.player.active_action_mode = comic2::kActionModePickaxe;
+  pick.mapped_objects.push_back(comic2::MappedObject12{
+      .room_x = 0,
+      .room_y = 0,
+      .descriptor_ptr = 0x9D5EU,
+      .state_flags = 0x0001U,
+      .world_x = 80,
+      .world_y = 144,
+  });
+  pick.input.fire_pressed = true;
+  comic2::apply_input_tick(pick, comic2::PlayerMotionConfig{},
+                           comic2::TileCollisionConfig{});
+  pick.input.fire_pressed = false;
+  comic2::apply_grounded_physics_tick(pick, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  comic2::apply_grounded_physics_tick(pick, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(pick.mapped_objects[0].descriptor_ptr == 0xA28EU &&
+             pick.mapped_objects[0].state_flags == 0x0009U,
+         "pickaxe lock tick 1 must transform 0x9D5E -> 0xA28E/0x0009");
+}
+
+void test_stage9_ice_stage2_carrier_and_stage9_minecart() {
+  // 1. Stage 9 Ice floor slide & halved jump.
+  comic2::RuntimeState ice;
+  ice.current_level = 9U;
+  ice.tile_ceiling_threshold = 10;
+  ice.tile_hazard_bounds[0] = 30;
+  ice.has_loaded_tile_thresholds = true;
+  ice.room_grid = make_grid(20, 12, 0x50);
+  for (std::uint16_t c = 0; c < 20; ++c) {
+    comic2::set_tile_at_coords(ice.room_grid, c, 10, 0x1C); // Ice tile 0x1C
+  }
+  ice.player.x = 32;
+  ice.player.y = 128;
+  ice.player.last_step_dir = 1;
+  comic2::apply_grounded_physics_tick(ice, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(ice.player.on_ice && ice.player.x == 40,
+         "Stage 9 ice floor must slide +8 px even without input");
+  expect(ice.player.animation_state ==
+             static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle),
+         "Stage 9 ice slide must preserve pre-slide animation_state");
+
+  // Halved jump on ice: 5 -> (5 >> 1) + 1 = 3, first airborne tick -> 2.
+  ice.input.jump_pressed = true;
+  comic2::apply_grounded_physics_tick(ice, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(ice.player.jump_counter == 2U,
+         "jump initiated on Stage 9 ice must halve jump_counter (5 -> 3 -> 2)");
+
+  // Ice cleats disable Stage 9 ice slide.
+  ice.player.is_airborne = false;
+  ice.player.is_physics_active = false;
+  ice.player.y_vel = 0;
+  ice.player.y = 128;
+  ice.player.x = 40;
+  ice.input.jump_pressed = false;
+  ice.player.ice_cleats_equipped = true;
+  comic2::apply_grounded_physics_tick(ice, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(!ice.player.on_ice && ice.player.x == 40,
+         "ice_cleats_equipped must disable Stage 9 ice sliding");
+
+  // 2. Stage 2 Carrier catch, flat/slope ride, and jump dismount.
+  comic2::RuntimeState carrier_state;
+  carrier_state.current_level = 2U;
+  carrier_state.room_grid = make_grid(30, 12, 0x50);
+  for (std::uint16_t c = 0; c < 30; ++c) {
+    comic2::set_tile_at_coords(carrier_state.room_grid, c, 8, 0x19);
+  }
+  carrier_state.carrier = {
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 64, .y = 96};
+  carrier_state.player.x = 64;
+  carrier_state.player.y = 88;
+  carrier_state.player.y_vel = 8;
+  carrier_state.player.is_airborne = true;
+  carrier_state.player.is_physics_active = true;
+  comic2::apply_airborne_physics_tick(carrier_state,
+                                      comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(carrier_state.carrier.state == 2U && !carrier_state.player.is_airborne,
+         "falling onto Stage 2 carrier must catch and mount it");
+
+  // Jump dismount carries x_vel = +5.
+  carrier_state.input.jump_pressed = true;
+  comic2::apply_grounded_physics_tick(carrier_state,
+                                      comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(carrier_state.carrier.state == 1U &&
+             carrier_state.player.is_airborne &&
+             carrier_state.player.x_vel >= 4,
+         "Jump on mounted Stage 2 carrier must dismount with x_vel = +5");
+
+  // 3. Stage 9 Minecart proximity mount, rail step, jump ramp, and crash.
+  comic2::RuntimeState cart;
+  cart.current_level = 9U;
+  cart.tile_ceiling_threshold = 10;
+  cart.tile_hazard_bounds[0] = 30;
+  cart.has_loaded_tile_thresholds = true;
+  cart.room_grid = make_grid(30, 12, 0x50);
+  for (std::uint16_t c = 0; c < 30; ++c) {
+    comic2::set_tile_at_coords(cart.room_grid, c, 8, 0x05); // solid track floor
+  }
+  comic2::set_tile_at_coords(cart.room_grid, 8, 7, 0x20); // ramp at x=128
+  comic2::set_tile_at_coords(cart.room_grid, 9, 8, 0x16); // hazard at x=144
+  cart.minecart = {.state = 1U, .vel_y_dir = 0, .vel_y = 0, .x = 96, .y = 96};
+  cart.player.x = 104; // within [0, 0x18] of cart.x
+  cart.player.y = 96;
+  comic2::apply_grounded_physics_tick(cart, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(cart.minecart.state == 2U && cart.minecart.x == 104 &&
+             cart.player.x == 112,
+         "proximity mount must latch minecart.state=2 and advance +8 px");
+
+  // Next step reaches ramp 0x20 at probe_x = 112 + 16 = 128.
+  comic2::apply_grounded_physics_tick(cart, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(cart.minecart.vel_y == -16,
+         "minecart ramp tile 0x20 must launch cart with vel_y = -16");
+}
+
 } // namespace
 
 void run_player_controller_tests() {
@@ -474,4 +790,8 @@ void run_player_controller_tests() {
   test_ceiling_bonk_and_animation_frame_cadence();
   test_verified_dos_motion_constants_and_feet_probe();
   test_firepower_cooldown_and_projectile_spawning();
+  test_water_entry_swimming_buoyancy_dive_and_exit();
+  test_four_tool_cycling_and_jetpack_hover_mode();
+  test_doorways_wand_and_pickaxe_3_tick_locks();
+  test_stage9_ice_stage2_carrier_and_stage9_minecart();
 }

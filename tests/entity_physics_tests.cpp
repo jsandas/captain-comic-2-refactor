@@ -366,6 +366,90 @@ void test_authentic_physics_probe_helpers() {
   expect(slot.dir_toggle == 1, "comic to right must set dir_toggle = 1");
 }
 
+void test_monster_bouncer_subtypes_7b_to_7f() {
+  auto make_bouncer = [](std::uint8_t subtype, std::int16_t x, std::int16_t y,
+                         std::int16_t param_a, std::int16_t param_b,
+                         std::uint16_t dir) {
+    comic2::RuntimeEntitySlot32 slot{};
+    slot.hitbox_w = 16;
+    slot.hitbox_h = 16;
+    slot.type_flags = static_cast<std::uint16_t>(subtype) << 8U;
+    slot.behavior_state = comic2::kBehaviorBounce;
+    slot.x = x;
+    slot.y = y;
+    slot.param_a = param_a;
+    slot.param_b = param_b;
+    slot.dir_toggle = dir;
+    slot.mapped_object_ptr = 1;
+    return slot;
+  };
+
+  // 0x7F grounded -> airborne with x_vel=param_a, y_vel=-8, zero HP damage.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7FU, 100, 110, 4, 0, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.hp == 12 && state.player.is_airborne &&
+               state.player.x_vel == 4 && state.player.y_vel == -8,
+           "0x7F bouncer grounded must launch y_vel=-8, x_vel=param_a, no dmg");
+  }
+
+  // 0x7E dir_toggle 2 -> x_vel=-8, y_vel=-12.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7EU, 100, 110, 0, 0, 2));
+    comic2::apply_entity_combat(state);
+    expect(state.player.hp == 12 && state.player.x_vel == -8 &&
+               state.player.y_vel == -12,
+           "0x7E bouncer dir=2 must set x_vel=-8, y_vel=-12");
+  }
+
+  // 0x7D requires slot.y - player.y > 6; aligns player.x = slot.x.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 96;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7DU, 104, 110, 0, -14, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.hp == 12 && state.player.x == 104 &&
+               state.player.y_vel == -14 && state.player.x_vel == 0,
+           "0x7D bouncer with dy > 6 must snap x=slot.x and set y_vel=param_b");
+  }
+
+  // 0x7C no-op bounce, no damage.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7CU, 100, 110, 0, 0, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.hp == 12 && !state.player.is_airborne,
+           "0x7C subtype must deal no damage and leave velocity untouched");
+  }
+
+  // 0x7B toggles dir_toggle 1 <-> 2 and launches y_vel=-3.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7BU, 100, 110, 0, 0, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.hp == 12 && state.player.x_vel == 8 &&
+               state.player.y_vel == -3 &&
+               state.runtime_slots[0].dir_toggle == 2U,
+           "0x7B bouncer must toggle dir 1->2 and set x_vel=8, y_vel=-3");
+  }
+}
+
 } // namespace
 
 void run_entity_physics_tests() {
@@ -378,4 +462,5 @@ void run_entity_physics_tests() {
   test_move_y_bounce_reflects_velocity();
   test_move_y_threshold_range_fallback();
   test_authentic_physics_probe_helpers();
+  test_monster_bouncer_subtypes_7b_to_7f();
 }

@@ -74,6 +74,16 @@ for lvl_data in levels:
         ]
         cpp_lines.append(f'            /* room {rm_idx} */ {{{", ".join(s_strs)}}},')
     cpp_lines.append('        },')
+
+    # Doorways (18-byte records from List A)
+    cpp_lines.append('        .doorways = {')
+    for rm_idx, doors in enumerate(lvl_data.get('doorways', [])):
+        d_strs = [
+            f'RoomDoorwayDef{{{d["x"]}, {d["y"]}, {d["width"]}, {d["anim_type"]}, {d["anim_param"]}, {d["anim_tiles"]}, {d["target_level"]}, {d["target_room"]}, {d["target_door_idx"]}, {d["required_item_ptr"]}}}'
+            for d in doors
+        ]
+        cpp_lines.append(f'            /* room {rm_idx} */ {{{", ".join(d_strs)}}},')
+    cpp_lines.append('        },')
     cpp_lines.append('    },')
 
 cpp_lines.append('};')
@@ -104,6 +114,47 @@ check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
     return *it;
   }
   return std::nullopt;
+}
+
+std::optional<RoomDoorwayDef>
+find_matching_doorway(std::uint16_t level_id, std::uint16_t room_id,
+                      std::int16_t player_x, std::int16_t player_y) {
+  const auto *lvl = get_level_runtime_data(level_id);
+  if (!lvl || room_id >= lvl->doorways.size()) {
+    return std::nullopt;
+  }
+  const auto &doors = lvl->doorways[room_id];
+  const auto it = std::find_if(
+      doors.begin(), doors.end(), [&](const RoomDoorwayDef &door) {
+        return player_x >= door.x &&
+               player_x <= static_cast<std::int16_t>(door.x + door.width) &&
+               player_y == door.y;
+      });
+  if (it != doors.end()) {
+    return *it;
+  }
+  return std::nullopt;
+}
+
+std::optional<RoomDoorwayDef>
+get_room_doorway_by_index(std::uint16_t level_id, std::uint16_t room_id,
+                          std::uint16_t door_index) {
+  const auto *lvl = get_level_runtime_data(level_id);
+  if (!lvl || room_id >= lvl->doorways.size()) {
+    return std::nullopt;
+  }
+  const auto &doors = lvl->doorways[room_id];
+  if (door_index >= doors.size()) {
+    return std::nullopt;
+  }
+  return doors[door_index];
+}
+
+bool is_cavern_room_dark(std::uint16_t level_id, std::uint16_t room_id) {
+  (void)room_id;
+  // Level 1 corresponds to the underground mines and cavern system.
+  // Cavern chambers require the Cavern Lantern [DS:0x08b0] to illuminate.
+  return level_id == 1;
 }
 
 } // namespace comic2

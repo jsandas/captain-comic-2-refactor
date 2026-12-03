@@ -147,6 +147,29 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{0, 3, 0, 176, 112, 16}},
             /* room 7 */ {RoomEntitySpawnDef{736, 224, 16, 29040, 29040, 4}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{656, 240, 16, 0, 0, 0, 0, 3, 0, 0},
+                RoomDoorwayDef{512, 368, 32, 0, 0, 0, 0, 5, 0, 0},
+                RoomDoorwayDef{1152, 224, 16, 112, 113, 29040, 1, 0, 0, 595},
+                RoomDoorwayDef{1136, 432, 0, 0, 0, 0, 0, 6, 0, 0},
+                RoomDoorwayDef{1216, 128, 16, 112, 113, 29040, 1, 8, 0, 599}},
+            /* room 1 */
+            {RoomDoorwayDef{496, 128, 16, 0, 0, 0, 0, 4, 0, 0},
+             RoomDoorwayDef{432, 64, 16, 0, 0, 0, 0, 4, 1, 0},
+             RoomDoorwayDef{80, 64, 16, 128, 129, 33666, 5, 0, 2, 603}},
+            /* room 2 */ {RoomDoorwayDef{48, 112, 0, 255, 0, 0, 2, 0, 0, 0}},
+            /* room 3 */ {RoomDoorwayDef{32, 48, 16, 0, 0, 0, 0, 0, 0, 0}},
+            /* room 4 */
+            {RoomDoorwayDef{48, 96, 16, 0, 0, 0, 0, 1, 0, 0},
+             RoomDoorwayDef{112, 32, 16, 0, 0, 0, 0, 1, 1, 0}},
+            /* room 5 */ {RoomDoorwayDef{32, 112, 32, 0, 0, 0, 0, 0, 1, 0}},
+            /* room 6 */
+            {RoomDoorwayDef{48, 32, 0, 0, 0, 0, 0, 0, 3, 0},
+             RoomDoorwayDef{176, 112, 16, 128, 129, 33666, 3, 0, 1, 607}},
+            /* room 7 */
+            {RoomDoorwayDef{736, 224, 16, 112, 113, 29040, 4, 2, 0, 0}},
+        },
     },
     // Level 1
     LevelRuntimeData{
@@ -306,6 +329,21 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomEntitySpawnDef{32, 112, 16, 26984, 26984, 0},
              RoomEntitySpawnDef{0, 4, 599, 448, 48, 16}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 595}},
+            /* room 1 */ {},
+            /* room 2 */ {},
+            /* room 3 */
+            {RoomDoorwayDef{224, 48, 16, 104, 105, 26984, 1, 8, 1, 0}},
+            /* room 4 */ {},
+            /* room 5 */ {},
+            /* room 6 */ {},
+            /* room 7 */ {},
+            /* room 8 */
+            {RoomDoorwayDef{32, 112, 16, 104, 105, 26984, 0, 0, 4, 599},
+             RoomDoorwayDef{448, 48, 16, 104, 105, 26984, 1, 3, 0, 0}},
+        },
     },
     // Level 2
     LevelRuntimeData{
@@ -389,6 +427,18 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{9252, 9509, 2, 3, 0, 615}},
             /* room 3 */ {RoomEntitySpawnDef{64, 240, 16, 9252, 9509, 2}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{1472, 128, 0, 255, 0, 0, 0, 2, 0, 0},
+                RoomDoorwayDef{752, 80, 16, 36, 36, 9509, 2, 2, 0, 611}},
+            /* room 1 */ {},
+            /* room 2 */
+            {RoomDoorwayDef{48, 80, 16, 36, 36, 9509, 2, 0, 1, 611},
+             RoomDoorwayDef{224, 32, 16, 36, 36, 9509, 2, 3, 0, 615},
+             RoomDoorwayDef{416, 128, 16, 81, 82, 21587, 3, 0, 0, 619}},
+            /* room 3 */
+            {RoomDoorwayDef{64, 240, 16, 36, 36, 9509, 2, 2, 1, 615}},
+        },
     },
     // Level 3
     LevelRuntimeData{
@@ -430,6 +480,12 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
                           RoomEntitySpawnDef{2, 2, 619, 528, 272, 16}},
             /* room 1 */ {},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{80, 80, 16, 38, 39, 10022, 2, 2, 2, 619},
+                RoomDoorwayDef{528, 272, 16, 38, 39, 10022, 0, 6, 1, 607}},
+            /* room 1 */ {},
+        },
     },
     // Level 4
     LevelRuntimeData{
@@ -457,6 +513,15 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 2 */
             {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0},
              RoomEntitySpawnDef{7, 0, 0, 576, 128, 16}},
+        },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{32, 112, 16, 104, 105, 26984, 0, 0, 4, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 7, 0, 0},
+             RoomDoorwayDef{576, 128, 16, 164, 165, 42918, 65534, 0, 0, 0}},
         },
     },
     // Level 5
@@ -557,6 +622,29 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1808, 64, 16, 4111, 4625, 5}},
             /* room 3 */ {RoomEntitySpawnDef{1712, 64, 16, 4111, 4625, 5}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{80, 128, 16, 15, 16, 4625, 5, 1, 0, 0},
+                RoomDoorwayDef{256, 112, 16, 15, 16, 4625, 5, 0, 2, 0},
+                RoomDoorwayDef{1936, 64, 16, 15, 16, 4625, 0, 1, 2, 603},
+                RoomDoorwayDef{1984, 64, 16, 72, 73, 18505, 5, 3, 0, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{928, 64, 16, 15, 16, 4625, 5, 0, 0, 0},
+             RoomDoorwayDef{128, 128, 16, 15, 16, 4625, 5, 1, 0, 0},
+             RoomDoorwayDef{1552, 48, 16, 15, 16, 4625, 5, 1, 0, 0},
+             RoomDoorwayDef{1936, 48, 16, 15, 16, 4625, 5, 1, 0, 0},
+             RoomDoorwayDef{1712, 48, 16, 15, 16, 4625, 5, 2, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{1424, 64, 16, 15, 16, 4625, 5, 1, 4, 0},
+             RoomDoorwayDef{80, 128, 16, 15, 16, 4625, 5, 2, 0, 0},
+             RoomDoorwayDef{256, 112, 16, 15, 16, 4625, 5, 2, 0, 0},
+             RoomDoorwayDef{1616, 64, 16, 15, 16, 4625, 5, 2, 0, 0},
+             RoomDoorwayDef{1808, 64, 16, 15, 16, 4625, 5, 2, 0, 0},
+             RoomDoorwayDef{1936, 64, 16, 15, 16, 4625, 5, 2, 0, 0},
+             RoomDoorwayDef{96, 48, 16, 15, 16, 4625, 5, 3, 0, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{1712, 64, 16, 15, 16, 4625, 5, 0, 3, 0}},
+        },
     },
     // Level 6
     LevelRuntimeData{
@@ -632,6 +720,17 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomEntitySpawnDef{304, 512, 16, 13106, 13620, 6},
              RoomEntitySpawnDef{0, 1, 0, 208, 112, 16}},
             /* room 3 */ {RoomEntitySpawnDef{320, 32, 16, 13106, 13620, 65535}},
+        },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{32, 384, 16, 88, 88, 22616, 65535, 0, 0, 0},
+                RoomDoorwayDef{848, 432, 16, 50, 51, 13620, 6, 2, 0, 0}},
+            /* room 1 */ {},
+            /* room 2 */
+            {RoomDoorwayDef{304, 512, 16, 50, 51, 13620, 6, 0, 1, 0},
+             RoomDoorwayDef{208, 112, 16, 59, 59, 15420, 7, 0, 3, 623}},
+            /* room 3 */
+            {RoomDoorwayDef{320, 32, 16, 50, 51, 13620, 65535, 0, 0, 0}},
         },
     },
     // Level 7
@@ -738,6 +837,22 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
                           RoomEntitySpawnDef{16962, 17219, 7, 0, 4, 0}},
             /* room 1 */ {RoomEntitySpawnDef{1008, 176, 16, 16962, 17219, 7}},
             /* room 2 */ {RoomEntitySpawnDef{544, 160, 16, 16962, 17219, 7}},
+        },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{176, 80, 16, 66, 66, 17219, 7, 0, 6, 0},
+                RoomDoorwayDef{288, 208, 16, 66, 66, 17219, 7, 0, 2, 0},
+                RoomDoorwayDef{176, 336, 16, 66, 66, 17219, 7, 0, 1, 0},
+                RoomDoorwayDef{384, 336, 16, 66, 66, 17219, 6, 2, 1, 623},
+                RoomDoorwayDef{416, 80, 16, 66, 66, 17219, 7, 0, 5, 0},
+                RoomDoorwayDef{544, 208, 16, 66, 66, 17219, 7, 0, 4, 0},
+                RoomDoorwayDef{752, 208, 16, 66, 66, 17219, 7, 0, 0, 0},
+                RoomDoorwayDef{592, 336, 16, 66, 66, 17219, 7, 0, 8, 0},
+                RoomDoorwayDef{960, 208, 16, 66, 66, 17219, 7, 0, 7, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{1008, 176, 16, 66, 66, 17219, 7, 2, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{544, 160, 16, 66, 66, 17219, 7, 1, 0, 0}},
         },
     },
     // Level 8
@@ -883,6 +998,31 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{2, 3, 0, 1232, 64, 16},
              RoomEntitySpawnDef{17732, 18246, 8, 3, 2, 0}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{48, 112, 16, 68, 69, 18246, 65535, 0, 0, 0},
+                RoomDoorwayDef{960, 112, 16, 91, 92, 24157, 8, 1, 0, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{48, 272, 16, 30, 31, 8480, 8, 0, 1, 0},
+             RoomDoorwayDef{32, 128, 16, 30, 31, 8480, 8, 1, 2, 0},
+             RoomDoorwayDef{784, 272, 16, 30, 31, 8480, 8, 1, 1, 0},
+             RoomDoorwayDef{784, 128, 16, 30, 31, 8480, 8, 1, 6, 0},
+             RoomDoorwayDef{912, 128, 16, 30, 31, 8480, 8, 1, 5, 0},
+             RoomDoorwayDef{1232, 32, 16, 30, 31, 8480, 8, 1, 4, 0},
+             RoomDoorwayDef{1552, 272, 16, 30, 31, 8480, 8, 1, 3, 0},
+             RoomDoorwayDef{1456, 80, 16, 30, 31, 8480, 8, 1, 8, 0},
+             RoomDoorwayDef{1536, 176, 16, 30, 31, 8480, 8, 1, 7, 0},
+             RoomDoorwayDef{1968, 80, 16, 30, 31, 8480, 8, 2, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{96, 352, 16, 68, 69, 18246, 8, 1, 9, 0},
+             RoomDoorwayDef{496, 240, 16, 25, 25, 6425, 8, 2, 2, 627},
+             RoomDoorwayDef{880, 96, 16, 25, 25, 6425, 8, 2, 1, 627},
+             RoomDoorwayDef{864, 432, 16, 68, 69, 18246, 8, 3, 0, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{32, 64, 16, 68, 69, 18246, 8, 2, 3, 0},
+             RoomDoorwayDef{1232, 64, 16, 68, 69, 18246, 8, 3, 2, 0},
+             RoomDoorwayDef{1408, 64, 16, 68, 69, 18246, 8, 3, 1, 0}},
+        },
     },
     // Level 9
     LevelRuntimeData{
@@ -998,6 +1138,17 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 1 */ {},
             /* room 2 */ {RoomEntitySpawnDef{208, 320, 16, 11307, 11821, 9}},
             /* room 3 */ {RoomEntitySpawnDef{192, 336, 16, 11307, 11821, 9}},
+        },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{224, 272, 16, 43, 44, 11821, 65535, 0, 0, 0},
+                RoomDoorwayDef{752, 272, 16, 43, 44, 11821, 9, 2, 0, 631},
+                RoomDoorwayDef{1328, 208, 16, 43, 44, 11821, 9, 3, 0, 0}},
+            /* room 1 */ {},
+            /* room 2 */
+            {RoomDoorwayDef{208, 320, 16, 43, 44, 11821, 9, 0, 1, 631}},
+            /* room 3 */
+            {RoomDoorwayDef{192, 336, 16, 43, 44, 11821, 9, 0, 2, 0}},
         },
     },
     // Level 10
@@ -1190,6 +1341,25 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{6, 1, 0, 624, 704, 0}},
             /* room 8 */ {RoomEntitySpawnDef{192, 288, 0, 255, 0, 10}},
         },
+        .doorways = {
+            /* room 0 */ {RoomDoorwayDef{80, 144, 0, 255, 0, 0, 65535, 0, 0, 0},
+                          RoomDoorwayDef{960, 96, 0, 255, 0, 0, 10, 2, 0, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{1408, 128, 0, 255, 0, 0, 10, 3, 0, 0},
+             RoomDoorwayDef{2128, 80, 0, 255, 0, 0, 10, 6, 0, 0}},
+            /* room 2 */ {RoomDoorwayDef{144, 80, 0, 255, 0, 0, 10, 0, 1, 0}},
+            /* room 3 */ {RoomDoorwayDef{256, 112, 0, 255, 0, 0, 10, 1, 0, 0}},
+            /* room 4 */ {RoomDoorwayDef{96, 16, 0, 255, 0, 0, 10, 7, 1, 0}},
+            /* room 5 */ {},
+            /* room 6 */
+            {RoomDoorwayDef{48, 16, 0, 255, 0, 0, 10, 1, 1, 0},
+             RoomDoorwayDef{240, 16, 0, 255, 0, 0, 10, 7, 0, 0},
+             RoomDoorwayDef{448, 16, 0, 255, 0, 0, 10, 8, 0, 0}},
+            /* room 7 */
+            {RoomDoorwayDef{96, 672, 0, 255, 0, 0, 10, 6, 1, 0},
+             RoomDoorwayDef{624, 704, 0, 255, 0, 0, 10, 4, 0, 0}},
+            /* room 8 */ {RoomDoorwayDef{192, 288, 0, 255, 0, 0, 10, 6, 2, 0}},
+        },
     },
     // Level 11
     LevelRuntimeData{
@@ -1325,6 +1495,28 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 7 */
             {RoomEntitySpawnDef{48, 112, 16, 255, 0, 11},
              RoomEntitySpawnDef{2, 1, 0, 656, 96, 16}},
+        },
+        .doorways = {
+            /* room 0 */ {RoomDoorwayDef{0, 272, 0, 255, 0, 0, 65535, 0, 0, 0},
+                          RoomDoorwayDef{1024, 272, 16, 255, 0, 0, 11, 3, 0, 0},
+                          RoomDoorwayDef{1232, 48, 0, 255, 0, 0, 11, 4, 2, 0},
+                          RoomDoorwayDef{1536, 144, 0, 255, 0, 0, 11, 4, 1, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{1520, 80, 16, 255, 0, 0, 11, 5, 0, 0},
+             RoomDoorwayDef{1968, 176, 0, 255, 0, 0, 11, 6, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{64, 176, 16, 255, 0, 0, 11, 4, 0, 0},
+             RoomDoorwayDef{912, 240, 16, 255, 0, 0, 11, 7, 0, 0}},
+            /* room 3 */ {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 0, 1, 0}},
+            /* room 4 */
+            {RoomDoorwayDef{32, 96, 16, 255, 0, 0, 11, 2, 0, 0},
+             RoomDoorwayDef{1696, 160, 0, 255, 0, 0, 11, 0, 3, 0},
+             RoomDoorwayDef{1968, 64, 0, 255, 0, 0, 11, 0, 2, 0}},
+            /* room 5 */ {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 1, 0, 0}},
+            /* room 6 */ {RoomDoorwayDef{192, 272, 0, 255, 0, 0, 11, 1, 1, 0}},
+            /* room 7 */
+            {RoomDoorwayDef{48, 112, 16, 255, 0, 0, 11, 2, 1, 0},
+             RoomDoorwayDef{656, 96, 16, 128, 129, 33666, 12, 0, 0, 635}},
         },
     },
     // Level 12
@@ -1500,6 +1692,26 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{2, 0, 0, 96, 272, 16}},
             /* room 6 */ {RoomEntitySpawnDef{48, 128, 16, 255, 0, 12}},
         },
+        .doorways = {
+            /* room 0 */ {
+                RoomDoorwayDef{656, 96, 16, 80, 81, 21330, 11, 7, 1, 635},
+                RoomDoorwayDef{48, 112, 16, 255, 0, 0, 12, 1, 0, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{1936, 240, 16, 255, 0, 0, 12, 0, 1, 0},
+             RoomDoorwayDef{1088, 176, 16, 255, 0, 0, 12, 3, 0, 0},
+             RoomDoorwayDef{528, 144, 16, 255, 0, 0, 12, 4, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{80, 96, 16, 255, 0, 0, 12, 5, 0, 0},
+             RoomDoorwayDef{80, 240, 16, 255, 0, 0, 12, 5, 1, 0},
+             RoomDoorwayDef{1696, 272, 16, 135, 136, 35465, 12, 6, 0, 639}},
+            /* room 3 */ {RoomDoorwayDef{928, 64, 16, 255, 0, 0, 12, 1, 1, 0}},
+            /* room 4 */ {RoomDoorwayDef{208, 112, 16, 255, 0, 0, 12, 1, 2, 0}},
+            /* room 5 */
+            {RoomDoorwayDef{96, 96, 16, 255, 0, 0, 12, 2, 0, 0},
+             RoomDoorwayDef{96, 272, 16, 255, 0, 0, 12, 2, 1, 0}},
+            /* room 6 */
+            {RoomDoorwayDef{48, 128, 16, 255, 0, 0, 12, 2, 2, 639}},
+        },
     },
     // Level 13
     LevelRuntimeData{
@@ -1591,6 +1803,13 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 1 */
             {RoomEntitySpawnDef{96, 80, 16, 255, 0, 13},
              RoomEntitySpawnDef{0, 1, 643, 2752, 112, 16}},
+        },
+        .doorways = {
+            /* room 0 */ {RoomDoorwayDef{0, 2816, 0, 255, 0, 0, 65535, 0, 0, 0},
+                          RoomDoorwayDef{96, 80, 16, 255, 0, 0, 13, 1, 0, 643}},
+            /* room 1 */
+            {RoomDoorwayDef{96, 80, 16, 255, 0, 0, 13, 0, 1, 643},
+             RoomDoorwayDef{2752, 112, 16, 255, 0, 0, 14, 0, 0, 0}},
         },
     },
     // Level 14
@@ -1809,6 +2028,48 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 10 */ {},
             /* room 11 */ {},
         },
+        .doorways = {
+            /* room 0 */ {RoomDoorwayDef{144, 112, 16, 255, 0, 0, 13, 1, 1, 0}},
+            /* room 1 */
+            {RoomDoorwayDef{64, 336, 16, 94, 95, 24414, 14, 2, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{944, 80, 16, 94, 95, 24414, 14, 1, 0, 0},
+             RoomDoorwayDef{688, 48, 16, 59, 59, 15420, 14, 3, 0, 0},
+             RoomDoorwayDef{688, 128, 16, 59, 59, 15420, 14, 3, 1, 0},
+             RoomDoorwayDef{496, 48, 16, 59, 59, 15420, 14, 3, 2, 0},
+             RoomDoorwayDef{496, 128, 16, 59, 59, 15420, 14, 3, 3, 0},
+             RoomDoorwayDef{304, 48, 16, 59, 59, 15420, 14, 3, 4, 0},
+             RoomDoorwayDef{304, 128, 16, 59, 59, 15420, 14, 3, 5, 0},
+             RoomDoorwayDef{48, 80, 16, 94, 95, 24414, 14, 5, 0, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{96, 48, 16, 59, 59, 15420, 14, 2, 1, 0},
+             RoomDoorwayDef{96, 128, 16, 59, 59, 15420, 14, 2, 2, 0},
+             RoomDoorwayDef{288, 48, 16, 59, 59, 15420, 14, 2, 3, 0},
+             RoomDoorwayDef{288, 128, 16, 59, 59, 15420, 14, 2, 4, 0},
+             RoomDoorwayDef{480, 48, 16, 59, 59, 15420, 14, 2, 5, 0},
+             RoomDoorwayDef{480, 128, 16, 59, 59, 15420, 14, 2, 6, 0},
+             RoomDoorwayDef{576, 48, 16, 65, 66, 17475, 14, 4, 0, 0}},
+            /* room 4 */
+            {RoomDoorwayDef{32, 128, 16, 65, 66, 17475, 14, 3, 6, 0}},
+            /* room 5 */
+            {RoomDoorwayDef{64, 80, 16, 94, 95, 24414, 14, 2, 7, 0},
+             RoomDoorwayDef{1952, 80, 16, 98, 98, 25443, 14, 6, 0, 0}},
+            /* room 6 */
+            {RoomDoorwayDef{48, 48, 16, 98, 98, 25443, 14, 5, 1, 0},
+             RoomDoorwayDef{864, 464, 16, 98, 98, 25443, 65535, 0, 0, 647},
+             RoomDoorwayDef{944, 48, 16, 100, 100, 25957, 14, 7, 0, 0}},
+            /* room 7 */
+            {RoomDoorwayDef{48, 192, 16, 100, 100, 25957, 14, 6, 2, 0},
+             RoomDoorwayDef{896, 192, 16, 100, 100, 25957, 65535, 0, 0, 647},
+             RoomDoorwayDef{48, 48, 16, 96, 96, 24929, 14, 8, 0, 0}},
+            /* room 8 */
+            {RoomDoorwayDef{944, 48, 16, 96, 96, 24929, 14, 7, 2, 0},
+             RoomDoorwayDef{592, 112, 16, 96, 96, 24929, 14, 9, 0, 651}},
+            /* room 9 */
+            {RoomDoorwayDef{48, 112, 16, 96, 96, 24929, 14, 8, 1, 651}},
+            /* room 10 */ {},
+            /* room 11 */ {},
+        },
     },
 };
 
@@ -1838,6 +2099,41 @@ check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
     return *it;
   }
   return std::nullopt;
+}
+
+std::optional<RoomDoorwayDef> find_matching_doorway(std::uint16_t level_id,
+                                                    std::uint16_t room_id,
+                                                    std::int16_t player_x,
+                                                    std::int16_t player_y) {
+  const auto *lvl = get_level_runtime_data(level_id);
+  if (!lvl || room_id >= lvl->doorways.size()) {
+    return std::nullopt;
+  }
+  const auto &doors = lvl->doorways[room_id];
+  const auto it =
+      std::find_if(doors.begin(), doors.end(), [&](const RoomDoorwayDef &door) {
+        return player_x >= door.x &&
+               player_x <= static_cast<std::int16_t>(door.x + door.width) &&
+               player_y == door.y;
+      });
+  if (it != doors.end()) {
+    return *it;
+  }
+  return std::nullopt;
+}
+
+std::optional<RoomDoorwayDef>
+get_room_doorway_by_index(std::uint16_t level_id, std::uint16_t room_id,
+                          std::uint16_t door_index) {
+  const auto *lvl = get_level_runtime_data(level_id);
+  if (!lvl || room_id >= lvl->doorways.size()) {
+    return std::nullopt;
+  }
+  const auto &doors = lvl->doorways[room_id];
+  if (door_index >= doors.size()) {
+    return std::nullopt;
+  }
+  return doors[door_index];
 }
 
 bool is_cavern_room_dark(std::uint16_t level_id, std::uint16_t room_id) {

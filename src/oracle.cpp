@@ -65,10 +65,24 @@ std::vector<ReplaySnapshot> parse_replay_log(const std::string &log_text) {
         snapshot.player_x_vel = parse_int_token(value);
       } else if (key == "y_vel") {
         snapshot.player_y_vel = parse_int_token(value);
+      } else if (key == "scroll_x") {
+        snapshot.scroll_x = parse_int_token(value);
+      } else if (key == "scroll_y") {
+        snapshot.scroll_y = parse_int_token(value);
       } else if (key == "grounded") {
         snapshot.grounded = parse_int_token(value) != 0;
       } else if (key == "facing") {
         snapshot.facing_right = parse_int_token(value) != 0;
+      } else if (key == "swim") {
+        snapshot.swimming = parse_int_token(value) != 0;
+      } else if (key == "hover") {
+        snapshot.hovering = parse_int_token(value) != 0;
+      } else if (key == "state") {
+        snapshot.comic_state =
+            static_cast<std::uint8_t>(parse_int_token(value));
+      } else if (key == "jc") {
+        snapshot.jump_counter =
+            static_cast<std::uint8_t>(parse_int_token(value));
       } else if (key == "hp") {
         snapshot.hp = static_cast<std::uint32_t>(parse_int_token(value));
       } else if (key == "score") {
@@ -101,8 +115,14 @@ capture_runtime_snapshots(RuntimeState &state, const GameDispatcher &dispatcher,
     snapshot.player_y = state.player.y;
     snapshot.player_x_vel = state.player.x_vel;
     snapshot.player_y_vel = state.player.y_vel;
+    snapshot.scroll_x = state.camera_x;
+    snapshot.scroll_y = state.camera_y;
     snapshot.grounded = !state.player.is_airborne;
     snapshot.facing_right = state.player.facing_right;
+    snapshot.swimming = state.player.is_swimming;
+    snapshot.hovering = state.player.is_hover_active;
+    snapshot.comic_state = state.player.animation_state;
+    snapshot.jump_counter = state.player.jump_counter;
     snapshot.hp = state.player.hp;
     snapshot.score = state.player.score;
     snapshot.gems = state.player.gems;
@@ -135,11 +155,19 @@ compare_snapshot_sequences(const std::vector<ReplaySnapshot> &actual,
                              a.facing_right == e.facing_right && a.hp == e.hp &&
                              a.score == e.score && a.gems == e.gems &&
                              a.lives == e.lives;
+    const bool camera_matches =
+        !options.check_camera ||
+        (std::abs(a.scroll_x - e.scroll_x) <= options.position_tolerance_px &&
+         std::abs(a.scroll_y - e.scroll_y) <= options.position_tolerance_px);
+    const bool modes_match =
+        !options.check_modes ||
+        (a.swimming == e.swimming && a.hovering == e.hovering);
     const bool timing_matches = std::abs(static_cast<std::int32_t>(a.tick) -
                                          static_cast<std::int32_t>(e.tick)) <=
                                 options.timing_tolerance_ticks;
 
-    if (position_matches && velocity_matches && flags_match && timing_matches) {
+    if (position_matches && velocity_matches && flags_match && camera_matches &&
+        modes_match && timing_matches) {
       return;
     }
 
@@ -147,9 +175,12 @@ compare_snapshot_sequences(const std::vector<ReplaySnapshot> &actual,
     oss << "tick=" << index << " pos(" << a.player_x << "," << a.player_y
         << ") vs (" << e.player_x << "," << e.player_y << ") vel("
         << a.player_x_vel << "," << a.player_y_vel << ") vs (" << e.player_x_vel
-        << "," << e.player_y_vel << ") flags(" << a.grounded << ","
-        << a.facing_right << "," << a.hp << ") vs (" << e.grounded << ","
-        << e.facing_right << "," << e.hp << ")";
+        << "," << e.player_y_vel << ") cam(" << a.scroll_x << "," << a.scroll_y
+        << ") vs (" << e.scroll_x << "," << e.scroll_y << ") flags("
+        << a.grounded << "," << a.facing_right << "," << a.swimming << ","
+        << a.hovering << "," << a.hp << ") vs (" << e.grounded << ","
+        << e.facing_right << "," << e.swimming << "," << e.hovering << ","
+        << e.hp << ")";
     result.differences.push_back(oss.str());
   };
 

@@ -114,7 +114,8 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
     //   0x17 (23).
     // - When Fire is held in mode 0 ([0x896] == 0) and [0x8ea] > 0, calls
     //   hud_draw_char (1000:3b12), decrementing [0x8ea].
-    const bool mode0_active = (state.ui.active_mode_mask == 0U ||
+    const bool mode0_active = (state.player.active_action_mode == 0U) &&
+                              (state.ui.active_mode_mask == 0U ||
                                (state.ui.active_mode_mask & 0x01U) != 0U) &&
                               state.player.active_mode_effect <= 1U;
     if (!state.input.fire_pressed || !mode0_active) {
