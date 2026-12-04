@@ -211,8 +211,8 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
 
     state.pending_room_transition = PendingRoomTransition{
         .target_room = static_cast<std::uint16_t>(state.current_room - 1),
-        .target_player_x = static_cast<std::int16_t>(
-            std::max<std::int32_t>(0, static_cast<std::int32_t>(room_width) - 16)),
+        .target_player_x = static_cast<std::int16_t>(std::max<std::int32_t>(
+            0, static_cast<std::int32_t>(room_width) - 16)),
         .target_level = std::nullopt,
         .target_player_y = std::nullopt,
     };
@@ -245,7 +245,7 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.is_dark_room =
       is_cavern_room_dark(state.current_level, state.current_room);
   update_room_lighting_palette(state);
-  state.player.x = transition.target_player_x;
+  state.player.x = align_player_x_to_grid(transition.target_player_x);
   const std::int16_t max_y =
       state.room_grid.tile_h > 0
           ? static_cast<std::int16_t>(std::max<std::int32_t>(
@@ -652,7 +652,7 @@ void handle_level_transition(RuntimeState &state) {
     candidate_state.current_level = *pending->target_level;
   }
   candidate_state.current_room = pending->target_room;
-  candidate_state.player.x = pending->target_player_x;
+  candidate_state.player.x = align_player_x_to_grid(pending->target_player_x);
   if (pending->target_player_y.has_value()) {
     candidate_state.player.y = *pending->target_player_y;
   }
@@ -665,7 +665,7 @@ void handle_level_transition(RuntimeState &state) {
   candidate_state.transition_state.player_frozen = true;
   candidate_state.transition_state.completed = false;
   candidate_state.transition_state.target_room = pending->target_room;
-  candidate_state.transition_state.target_player_x = pending->target_player_x;
+  candidate_state.transition_state.target_player_x = candidate_state.player.x;
   candidate_state.transition_state.effect_type = static_cast<std::uint16_t>(
       (candidate_state.current_room + candidate_state.current_level) % 2U);
   candidate_state.transition_state.frame_index = 0;

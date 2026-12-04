@@ -461,10 +461,10 @@ bool try_use_teleport_wand(RuntimeState &state,
     --state.player.wand_charges;
   }
   if (state.warp_beacon.has_value()) {
-    state.player.x = state.warp_beacon->first;
+    state.player.x = align_player_x_to_grid(state.warp_beacon->first);
     state.player.y = state.warp_beacon->second;
   } else {
-    state.player.x = state.room_entrance_x;
+    state.player.x = align_player_x_to_grid(state.room_entrance_x);
     state.player.y = state.room_entrance_y;
   }
   state.player.x_vel = 0;

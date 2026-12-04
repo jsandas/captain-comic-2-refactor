@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -463,5 +465,32 @@ struct RuntimeState {
 };
 
 RuntimeState make_default_runtime_state();
+
+// Enforce the DOS 8-pixel horizontal grid invariant assumed by player width
+// straddle tests (1000:25ec `test word [0x6c6], 0x8`, 1000:3004 `test CX,
+// 0x0c`), mirroring the ROM's floor-mask idiom (`and AX, 0xfff0` at
+// 1000:2f12/2f21 for 16-px vertical tile alignment). Floor-snaps (never rounds
+// up) and clamps to non-negative (and to [0, room_w - 16] when a valid
+// room_grid is supplied) so copying an external coordinate onto player.x never
+// breaks 8-px alignment or pushes the 16-px hitbox into right-hand geometry.
+inline std::int16_t
+align_player_x_to_grid(std::int32_t raw_x,
+                       const RoomTileGrid *room_grid = nullptr) {
+  std::int32_t clamped = raw_x;
+  if (room_grid != nullptr && room_grid->tile_w > 0U) {
+    const std::int32_t max_x = std::max<std::int32_t>(
+        0, static_cast<std::int32_t>(room_grid->tile_w) * 16 - 16);
+    if (clamped > max_x) {
+      clamped = max_x;
+    }
+  }
+  if (clamped <= 0) {
+    return 0;
+  }
+  clamped = std::min<std::int32_t>(
+      clamped,
+      static_cast<std::int32_t>(std::numeric_limits<std::int16_t>::max()));
+  return static_cast<std::int16_t>(clamped & ~static_cast<std::int32_t>(7));
+}
 
 } // namespace comic2

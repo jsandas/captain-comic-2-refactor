@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -862,6 +863,88 @@ void test_walking_over_one_tile_solid_block_gap_falls_after_enemy_hits() {
   }
 }
 
+void test_align_player_x_to_grid_and_bouncer_gap_walk() {
+  // Direct tests for align_player_x_to_grid.
+  expect(comic2::align_player_x_to_grid(-1) == 0,
+         "align_player_x_to_grid must clamp negative x to 0");
+  expect(comic2::align_player_x_to_grid(0) == 0,
+         "align_player_x_to_grid must preserve 0");
+  expect(comic2::align_player_x_to_grid(107) == 104,
+         "align_player_x_to_grid must floor-snap unaligned x to 8-px grid");
+  expect(comic2::align_player_x_to_grid(104) == 104,
+         "align_player_x_to_grid must preserve aligned x");
+  expect(comic2::align_player_x_to_grid(
+             std::numeric_limits<std::int16_t>::max()) == 32760,
+         "align_player_x_to_grid must cap INT16_MAX to 32760");
+
+  const comic2::RoomTileGrid bounded_grid = make_grid(64, 16, 57);
+  expect(comic2::align_player_x_to_grid(1015, &bounded_grid) == 1008,
+         "align_player_x_to_grid with room_grid must clamp to room_w - 16 and "
+         "floor-snap");
+
+  // Hitting a 0x7D bouncer at an unaligned 1-px slot.x (539 -> 536), landing,
+  // and walking right across a 1-tile gap at x=560 must still fall.
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.tile_ceiling_threshold = 28;
+  state.tile_hazard_bounds[0] = 42;
+  state.tile_water_threshold = 51;
+  state.has_loaded_tile_thresholds = true;
+  state.room_grid = make_grid(48, 20, 57);
+  for (std::uint16_t c :
+       {std::uint16_t{32}, std::uint16_t{33}, std::uint16_t{34},
+        std::uint16_t{36}, std::uint16_t{37}, std::uint16_t{38}}) {
+    comic2::set_tile_at_coords(state.room_grid, c, 14, 15);
+  }
+  for (std::uint16_t c = 0; c < state.room_grid.tile_w; ++c) {
+    comic2::set_tile_at_coords(state.room_grid, c, 17, 40);
+  }
+  state.player.x = 528;
+  state.player.y = 192;
+  state.player.hp = 12;
+  state.player.facing_right = true;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+
+  comic2::RuntimeEntitySlot32 bouncer{};
+  bouncer.mapped_object_ptr = 1;
+  bouncer.behavior_state = comic2::kBehaviorBounce;
+  bouncer.type_flags = static_cast<std::uint16_t>(0x7DU) << 8U;
+  bouncer.x = 539;
+  bouncer.y = 200;
+  bouncer.hitbox_w = 16;
+  bouncer.hitbox_h = 16;
+  bouncer.param_b = -1;
+  state.runtime_slots.push_back(bouncer);
+
+  comic2::apply_entity_combat(state);
+  expect(state.player.x == 536 && state.player.is_airborne,
+         "0x7D bouncer contact must floor-snap unaligned slot.x (539 -> 536)");
+
+  state.runtime_slots.clear();
+  for (int t = 0; t < 10 && state.player.is_airborne; ++t) {
+    comic2::apply_airborne_physics_tick(state, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(!state.player.is_airborne && state.player.y == 192 &&
+             state.player.x == 536,
+         "player must land back on solid floor at aligned x=536");
+
+  state.input.right_pressed = true;
+  for (int t = 0; t < 10 && !state.player.is_airborne; ++t) {
+    comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(state.player.is_airborne && state.player.x == 560,
+         "walking right after 0x7D bouncer must become airborne over 1-tile "
+         "gap x=560");
+  for (int t = 0; t < 5; ++t) {
+    comic2::apply_airborne_physics_tick(state, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(state.player.y > 192,
+         "walking right after 0x7D bouncer must fall through the 1-tile gap");
+}
+
 } // namespace
 
 void run_player_controller_tests() {
@@ -882,4 +965,5 @@ void run_player_controller_tests() {
   test_doorways_wand_and_pickaxe_3_tick_locks();
   test_stage9_ice_stage2_carrier_and_stage9_minecart();
   test_walking_over_one_tile_solid_block_gap_falls_after_enemy_hits();
+  test_align_player_x_to_grid_and_bouncer_gap_walk();
 }

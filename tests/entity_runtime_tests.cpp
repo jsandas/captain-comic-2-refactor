@@ -74,7 +74,7 @@ void test_entity_damage_and_invulnerability_flow() {
   expect(state.player.damage_recoil_ticks == 4,
          "damage should start hurt recoil timer");
   expect(state.player.x == 50 && state.player.y == 50,
-         "enemy contact damage must preserve 8-px grid alignment (1000:4dd2)");
+         "enemy contact damage must preserve 8-px grid alignment (1000:3004)");
 }
 
 void test_damage_sets_hurt_animation_state() {

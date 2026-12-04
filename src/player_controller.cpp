@@ -1115,7 +1115,8 @@ void update_stage2_carrier(RuntimeState &state,
 
   if (carrier.state >= 2U) {
     state.player.facing_right = true;
-    state.player.x = static_cast<std::int16_t>(carrier.x + 8);
+    state.player.x =
+        align_player_x_to_grid(static_cast<std::int32_t>(carrier.x) + 8);
     state.player.y = carrier.y;
     if (has_valid_room_grid(state.room_grid)) {
       const std::int16_t wall_tile = get_tile_or_open_at_pixels(
@@ -1221,7 +1222,7 @@ void handle_stage9_minecart_mounted(RuntimeState &state,
   cart.y = cand_y;
   cart.vel_y_dir = static_cast<std::int8_t>(cart.vel_y);
   player.jump_counter = state.input.jump_pressed ? 0U : player.jump_counter_max;
-  player.x = static_cast<std::int16_t>(cart.x + 8);
+  player.x = align_player_x_to_grid(static_cast<std::int32_t>(cart.x) + 8);
   player.y = cart.y;
   if (player.death_freeze_ticks == 10U) {
     player.y = static_cast<std::int16_t>(player.y + 16);
