@@ -470,6 +470,7 @@ bool try_use_teleport_wand(RuntimeState &state,
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
+  state.player.last_step_dir = 0;
   queue_audio_event(state, AudioEvent::Teleport);
   return true;
 }

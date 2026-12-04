@@ -62,6 +62,80 @@ void check_player_pit_death(RuntimeState &state) {
   }
 }
 
+enum class TransitionZoneSide : std::uint8_t {
+  LeftEdge,
+  RightEdge,
+  Interior,
+};
+
+TransitionZoneSide classify_transition_zone_side(const RuntimeState &state,
+                                                 const RoomTransitionZone &zone,
+                                                 std::int16_t room_width) {
+  if (zone.x <= 0) {
+    return TransitionZoneSide::LeftEdge;
+  }
+
+  const std::int16_t player_width = state.player.is_swimming ? 32 : 16;
+  if (state.room_grid.tile_w > 0) {
+    return zone.x < static_cast<std::int16_t>(room_width - player_width)
+               ? TransitionZoneSide::Interior
+               : TransitionZoneSide::RightEdge;
+  }
+
+  if (!state.player.is_swimming && state.level_data != nullptr &&
+      state.current_room < state.level_data->transition_zones.size()) {
+    const auto &room_zones =
+        state.level_data->transition_zones[state.current_room];
+    const bool has_zone_further_right = std::any_of(
+        room_zones.begin(), room_zones.end(),
+        [&](const RoomTransitionZone &other) { return other.x > zone.x; });
+    if (has_zone_further_right) {
+      return TransitionZoneSide::Interior;
+    }
+  }
+
+  return TransitionZoneSide::RightEdge;
+}
+
+std::int8_t horizontal_approach_dir(const RuntimeState &state) {
+  if (state.player.x_vel != 0) {
+    return state.player.x_vel < 0 ? -1 : 1;
+  }
+  if (state.player.last_step_dir != 0) {
+    return state.player.last_step_dir < 0 ? -1 : 1;
+  }
+  if (state.input.left_pressed != state.input.right_pressed) {
+    return state.input.left_pressed ? -1 : 1;
+  }
+  return 0;
+}
+
+bool is_moving_into_transition_zone(const RuntimeState &state,
+                                    const RoomTransitionZone &zone,
+                                    std::int16_t room_width) {
+  if (state.carrier.state == 2U || state.minecart.state == 2U) {
+    return true;
+  }
+
+  const std::int8_t horiz_dir = horizontal_approach_dir(state);
+  switch (classify_transition_zone_side(state, zone, room_width)) {
+  case TransitionZoneSide::LeftEdge:
+    return horiz_dir < 0;
+  case TransitionZoneSide::RightEdge:
+    return horiz_dir > 0;
+  case TransitionZoneSide::Interior: {
+    const bool moving_vertically = state.player.is_airborne ||
+                                   state.player.y_vel != 0 ||
+                                   state.player.prev_y_vel != 0;
+    const bool warped_into_zone = state.input.teleport_pressed &&
+                                  (state.player.x != state.room_entrance_x ||
+                                   state.player.y != state.room_entrance_y);
+    return horiz_dir != 0 || moving_vertically || warped_into_zone;
+  }
+  }
+  return false;
+}
+
 void update_room_transition_from_player_bounds(RuntimeState &state) {
   const std::int16_t room_width =
       state.room_grid.tile_w > 0
@@ -77,10 +151,18 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
       matched_zone = check_room_transition_zone(
           state.current_level, state.current_room, 0, state.player.y);
     }
-    if (!matched_zone.has_value() && state.player.x >= room_width - 16) {
-      matched_zone = check_room_transition_zone(
-          state.current_level, state.current_room,
-          static_cast<std::int16_t>(room_width - 16), state.player.y);
+    const std::int16_t right_edge_x = static_cast<std::int16_t>(
+        room_width - (state.player.is_swimming ? 32 : 16));
+    if (!matched_zone.has_value() && state.player.x >= right_edge_x) {
+      matched_zone =
+          check_room_transition_zone(state.current_level, state.current_room,
+                                     right_edge_x, state.player.y);
+      if (!matched_zone.has_value() &&
+          right_edge_x != static_cast<std::int16_t>(room_width - 16)) {
+        matched_zone = check_room_transition_zone(
+            state.current_level, state.current_room,
+            static_cast<std::int16_t>(room_width - 16), state.player.y);
+      }
       if (!matched_zone.has_value()) {
         matched_zone =
             check_room_transition_zone(state.current_level, state.current_room,
@@ -89,12 +171,7 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
     }
 
     if (matched_zone.has_value() && matched_zone->target_level != 0xFFFF) {
-      const bool moving_into_zone =
-          (matched_zone->x == 0)
-              ? (state.input.left_pressed || state.player.x_vel < 0)
-              : (state.input.right_pressed || state.player.x_vel > 0 ||
-                 state.carrier.state == 2U || state.minecart.state == 2U);
-      if (!moving_into_zone) {
+      if (!is_moving_into_transition_zone(state, *matched_zone, room_width)) {
         return;
       }
 
@@ -187,6 +264,7 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.last_step_dir = 0;
   state.player.wand_action_active = false;
   state.player.pickaxe_action_active = false;
   state.player.action_lock_ticks = 0;
@@ -431,6 +509,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.last_step_dir = 0;
   state.player.wand_action_active = false;
   state.player.pickaxe_action_active = false;
   state.player.action_lock_ticks = 0;
@@ -520,6 +599,7 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.teleport_on_land = false;
   state.player.prev_y_vel = 0;
   state.player.on_ice = false;
+  state.player.last_step_dir = 0;
   state.player.wand_action_active = false;
   state.player.pickaxe_action_active = false;
   state.player.action_lock_ticks = 0;

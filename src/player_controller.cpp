@@ -553,6 +553,7 @@ void handle_water_exit(RuntimeState &state, bool with_jump) {
 bool move_left_step_swimming(RuntimeState &state,
                              const PlayerMotionConfig &motion,
                              const TileCollisionConfig &collision) {
+  state.player.last_step_dir = -1;
   if (has_valid_room_grid(state.room_grid) && state.player.x <= 0) {
     state.player.x_vel = 0;
     return false;
@@ -573,6 +574,7 @@ bool move_left_step_swimming(RuntimeState &state,
 bool move_right_step_swimming(RuntimeState &state,
                               const PlayerMotionConfig &motion,
                               const TileCollisionConfig &collision) {
+  state.player.last_step_dir = 1;
   if (has_valid_room_grid(state.room_grid)) {
     const std::int16_t room_w_px =
         static_cast<std::int16_t>(state.room_grid.tile_w * 16);
