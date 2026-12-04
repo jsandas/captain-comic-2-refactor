@@ -2315,7 +2315,7 @@ void test_gate_15a_savegame_roundtrip() {
          "byte-for-byte");
 
   // 2. Validate mutated in-game state serialization roundtrip
-  state.player.x = 420;
+  state.player.x = 416;
   state.player.y = 112;
   state.player.firepower = 4;
   state.player.boots_equipped = true;
@@ -2334,7 +2334,7 @@ void test_gate_15a_savegame_roundtrip() {
 
   comic2::RuntimeState loaded_mutated = comic2::make_default_runtime_state();
   comic2::savegame_read_snapshot(loaded_mutated, mutated_bytes);
-  expect(loaded_mutated.player.x == 420 && loaded_mutated.player.y == 112,
+  expect(loaded_mutated.player.x == 416 && loaded_mutated.player.y == 112,
          "Gate 15-A: restored coordinates must match mutated values");
   expect(loaded_mutated.player.firepower == 4,
          "Gate 15-A: restored firepower must match mutated level");

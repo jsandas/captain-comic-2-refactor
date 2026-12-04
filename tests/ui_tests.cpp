@@ -1536,9 +1536,27 @@ void test_player_slot_load_snaps_unaligned_x_to_8px_grid() {
          "selecting legacy player slot must enter gameplay");
   expect(state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
          "lifecycle state must become Gameplay");
-  expect(state.player.x == 728,
-         "loading an unaligned savegame player.x (727) must snap to 8-px "
-         "grid (728)");
+  expect(state.player.x == 720,
+         "loading an unaligned savegame player.x (727) must floor-snap to "
+         "8-px grid (720)");
+
+  // Also verify ui_select_world_or_save_slot floor-snaps near right edge
+  // (1015 -> 1008 so a 16-px hitbox stays within a 1024-wide room).
+  comic2::RuntimeState edge_saved = comic2::make_default_runtime_state();
+  edge_saved.current_level = 0U;
+  edge_saved.current_room = 0U;
+  edge_saved.player.x = 1015;
+  edge_saved.player.y = 240;
+  expect(comic2::savegame_write_slot_file(edge_saved, temp_dir, 2U),
+         "writing slot 2 unaligned save must succeed");
+
+  comic2::RuntimeState world_state = comic2::make_default_runtime_state();
+  world_state.ui.persistence_dir = temp_dir;
+  expect(comic2::ui_select_world_or_save_slot(world_state, 2U),
+         "ui_select_world_or_save_slot must load slot 2 snapshot");
+  expect(world_state.player.x == 1008,
+         "ui_select_world_or_save_slot must floor-snap player.x (1015) to "
+         "8-px grid (1008)");
 
   std::filesystem::remove_all(temp_dir);
 }
