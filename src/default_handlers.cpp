@@ -211,7 +211,8 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
 
     state.pending_room_transition = PendingRoomTransition{
         .target_room = static_cast<std::uint16_t>(state.current_room - 1),
-        .target_player_x = static_cast<std::int16_t>(kViewportWidthPixels - 16),
+        .target_player_x = static_cast<std::int16_t>(
+            std::max<std::int32_t>(0, static_cast<std::int32_t>(room_width) - 16)),
         .target_level = std::nullopt,
         .target_player_y = std::nullopt,
     };

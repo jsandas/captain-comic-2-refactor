@@ -2425,6 +2425,53 @@ void test_left_edge_fallback_transition_preserves_8px_alignment() {
   expect(state.pending_room_transition->target_room == 0U &&
              state.pending_room_transition->target_player_x == 304,
          "left-edge fallback spawn must be 8-px aligned (x=304)");
+
+  // Wide room (> 320 px): uses room_width - 16.
+  {
+    comic2::RuntimeState wide_state;
+    wide_state.level_data = nullptr;
+    wide_state.current_room = 1;
+    wide_state.room_grid.tile_w = 40;
+    wide_state.player.x = -1;
+    wide_state.player.is_airborne = false;
+    wide_state.player.is_physics_active = true;
+
+    const auto wide_tick = dispatcher.run_tick(wide_state);
+    expect(wide_tick.stage == comic2::DispatchStage::GroundedPhysics,
+           "wide-room left-edge fallback transition should run in grounded "
+           "physics");
+    expect(wide_state.flags.level_transition_pending &&
+               wide_state.pending_room_transition.has_value(),
+           "wide-room left-edge fallback from room > 0 must schedule "
+           "transition");
+    expect(wide_state.pending_room_transition->target_room == 0U &&
+               wide_state.pending_room_transition->target_player_x == 624,
+           "wide-room left-edge fallback spawn must use room_width - 16 "
+           "(x=624)");
+  }
+
+  // Minimal room (16 px): clamped >= 0.
+  {
+    comic2::RuntimeState narrow_state;
+    narrow_state.level_data = nullptr;
+    narrow_state.current_room = 1;
+    narrow_state.room_grid.tile_w = 1;
+    narrow_state.player.x = -1;
+    narrow_state.player.is_airborne = false;
+    narrow_state.player.is_physics_active = true;
+
+    const auto narrow_tick = dispatcher.run_tick(narrow_state);
+    expect(narrow_tick.stage == comic2::DispatchStage::GroundedPhysics,
+           "minimal-room left-edge fallback transition should run in grounded "
+           "physics");
+    expect(narrow_state.flags.level_transition_pending &&
+               narrow_state.pending_room_transition.has_value(),
+           "minimal-room left-edge fallback from room > 0 must schedule "
+           "transition");
+    expect(narrow_state.pending_room_transition->target_room == 0U &&
+               narrow_state.pending_room_transition->target_player_x == 0,
+           "minimal-room left-edge fallback spawn must clamp at x=0");
+  }
 }
 
 } // namespace
