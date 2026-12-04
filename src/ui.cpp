@@ -2694,6 +2694,14 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
             state.player.y = 80;  // 0x0050
             state.player.facing_right = true;
           }
+          // Preserve DOS 8-pixel horizontal alignment invariant (1000:2cd1
+          // test CX, 0x0c) even when loading legacy saves with unaligned X.
+          if ((state.player.x % 8) != 0) {
+            const std::int32_t clamped_x =
+                std::max<std::int32_t>(0, state.player.x);
+            state.player.x =
+                static_cast<std::int16_t>(((clamped_x + 4) / 8) * 8);
+          }
           // Authentic post-load player setup (1000:182C & 1000:227B..22F6):
           // hud_draw_digits (1000:3aa0) sets [0x8ea]=0, hud_draw_keys
           // (1000:3a92) sets [0x8eb]=0, and 1000:2281 sets [0x8ed]=12.

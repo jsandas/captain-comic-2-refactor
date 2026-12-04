@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/entity_runtime.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/projectiles.hpp"
@@ -775,6 +776,92 @@ void test_stage9_ice_stage2_carrier_and_stage9_minecart() {
          "minecart ramp tile 0x20 must launch cart with vel_y = -16");
 }
 
+void test_walking_over_one_tile_solid_block_gap_falls_after_enemy_hits() {
+  // Mirror Level 0 Room 0 row 14 (y=224): cols 32..34 solid (#), col 35 open
+  // air (.), cols 36..38 solid (#), with catch floor below at row 17.
+  auto make_gap_state = []() {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.tile_ceiling_threshold = 28;
+    state.tile_hazard_bounds[0] = 42;
+    state.tile_water_threshold = 51;
+    state.has_loaded_tile_thresholds = true;
+    state.room_grid = make_grid(48, 20, 57);
+    for (std::uint16_t c :
+         {std::uint16_t{32}, std::uint16_t{33}, std::uint16_t{34},
+          std::uint16_t{36}, std::uint16_t{37}, std::uint16_t{38}}) {
+      comic2::set_tile_at_coords(state.room_grid, c, 14, 15);
+    }
+    for (std::uint16_t c = 0; c < state.room_grid.tile_w; ++c) {
+      comic2::set_tile_at_coords(state.room_grid, c, 17, 40);
+    }
+    state.player.y = 192;
+    state.player.hp = 12;
+    state.player.is_airborne = false;
+    state.player.is_physics_active = true;
+    return state;
+  };
+
+  // Walking right after multiple enemy contact hits must keep x 8-px aligned
+  // and fall cleanly through the 1-tile gap at x = 560 (col 35).
+  {
+    comic2::RuntimeState right = make_gap_state();
+    right.player.x = 528;
+    right.player.facing_right = true;
+    right.runtime_slots.resize(1);
+    right.runtime_slots[0].mapped_object_ptr = 1;
+    right.runtime_slots[0].behavior_state = 0x0000;
+    right.runtime_slots[0].hitbox_w = 16;
+    right.runtime_slots[0].hitbox_h = 16;
+    for (int hit = 0; hit < 2; ++hit) {
+      right.runtime_slots[0].x = right.player.x;
+      right.runtime_slots[0].y = right.player.y;
+      right.player.invuln_ticks = 0;
+      comic2::apply_entity_combat(right);
+      expect(
+          (right.player.x % 8) == 0 && right.player.y == 192,
+          "enemy contact hits must preserve 8-px horizontal alignment and y");
+    }
+
+    right.runtime_slots.clear();
+    right.input.right_pressed = true;
+    for (int t = 0; t < 10 && !right.player.is_airborne; ++t) {
+      comic2::apply_grounded_physics_tick(right, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+    }
+    expect(right.player.is_airborne && right.player.x == 560,
+           "walking right across ###.### must become airborne over 1-tile gap "
+           "x=560");
+    for (int t = 0; t < 5; ++t) {
+      comic2::apply_airborne_physics_tick(right, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+    }
+    expect(right.player.y > 192,
+           "walking right across ###.### must fall through the 1-tile gap");
+  }
+
+  // Walking left across ###.### must likewise become airborne and fall at
+  // x=560.
+  {
+    comic2::RuntimeState left = make_gap_state();
+    left.player.x = 608;
+    left.player.facing_right = false;
+    left.input.left_pressed = true;
+    for (int t = 0; t < 10 && !left.player.is_airborne; ++t) {
+      comic2::apply_grounded_physics_tick(left, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+    }
+    expect(left.player.is_airborne && left.player.x == 560,
+           "walking left across ###.### must become airborne over 1-tile gap "
+           "x=560");
+    for (int t = 0; t < 5; ++t) {
+      comic2::apply_airborne_physics_tick(left, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+    }
+    expect(left.player.y > 192,
+           "walking left across ###.### must fall through the 1-tile gap");
+  }
+}
+
 } // namespace
 
 void run_player_controller_tests() {
@@ -794,4 +881,5 @@ void run_player_controller_tests() {
   test_four_tool_cycling_and_jetpack_hover_mode();
   test_doorways_wand_and_pickaxe_3_tick_locks();
   test_stage9_ice_stage2_carrier_and_stage9_minecart();
+  test_walking_over_one_tile_solid_block_gap_falls_after_enemy_hits();
 }

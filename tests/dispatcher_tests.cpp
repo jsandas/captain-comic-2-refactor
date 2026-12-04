@@ -2168,6 +2168,28 @@ void test_descriptor_animation_cycling() {
   }
 }
 
+void test_left_edge_fallback_transition_preserves_8px_alignment() {
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  comic2::RuntimeState state;
+  state.level_data = nullptr;
+  state.current_room = 1;
+  state.player.x = -1;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+
+  const auto tick = dispatcher.run_tick(state);
+  expect(tick.stage == comic2::DispatchStage::GroundedPhysics,
+         "left-edge fallback transition should run in grounded physics");
+  expect(state.flags.level_transition_pending &&
+             state.pending_room_transition.has_value(),
+         "left-edge fallback from room > 0 must schedule transition");
+  expect(state.pending_room_transition->target_room == 0U &&
+             state.pending_room_transition->target_player_x == 304,
+         "left-edge fallback spawn must be 8-px aligned (x=304)");
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2229,4 +2251,5 @@ void run_dispatcher_tests() {
   test_boss_encounter_phases_and_combat();
   test_hostile_enemy_projectiles_and_player_damage();
   test_descriptor_animation_cycling();
+  test_left_edge_fallback_transition_preserves_8px_alignment();
 }
