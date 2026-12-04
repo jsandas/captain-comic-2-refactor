@@ -186,6 +186,10 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
         const auto &target_zones =
             target_lvl_data->transition_zones[matched_zone->target_room];
         if (matched_zone->spawn_index < target_zones.size()) {
+          // List B ([0x6f4], 12-byte records; 1000:2210-2241) spawns at
+          // spawn_zone.x ([cs:SI]) and spawn_zone.y_max ([cs:SI+0x04])
+          // verbatim, unlike List A 18-byte doorways (1000:2164-2185 in
+          // player_controller.cpp) which add width >> 1.
           const auto &spawn_zone = target_zones[matched_zone->spawn_index];
           target_x = spawn_zone.x;
           target_y = spawn_zone.y_max;
@@ -652,41 +656,14 @@ void handle_level_transition(RuntimeState &state) {
     candidate_state.current_level = *pending->target_level;
   }
   candidate_state.current_room = pending->target_room;
-  candidate_state.player.x = align_player_x_to_grid(pending->target_player_x);
+  const std::int16_t aligned_target_x =
+      align_player_x_to_grid(pending->target_player_x);
+  candidate_state.player.x = aligned_target_x;
   if (pending->target_player_y.has_value()) {
     candidate_state.player.y = *pending->target_player_y;
   }
   candidate_state.level_data =
       get_level_runtime_data(candidate_state.current_level);
-  candidate_state.is_dark_room = is_cavern_room_dark(
-      candidate_state.current_level, candidate_state.current_room);
-  update_room_lighting_palette(candidate_state);
-  candidate_state.transition_state.active = true;
-  candidate_state.transition_state.player_frozen = true;
-  candidate_state.transition_state.completed = false;
-  candidate_state.transition_state.target_room = pending->target_room;
-  candidate_state.transition_state.target_player_x = candidate_state.player.x;
-  candidate_state.transition_state.effect_type = static_cast<std::uint16_t>(
-      (candidate_state.current_room + candidate_state.current_level) % 2U);
-  candidate_state.transition_state.frame_index = 0;
-  candidate_state.transition_state.tick_count = 0;
-  room_transition_player_entry_sequence(candidate_state);
-  const std::int32_t vp_w = candidate_state.bezel_frame.has_value()
-                                ? kPlayfieldWidth
-                                : kViewportWidthPixels;
-  const std::int32_t vp_h = candidate_state.bezel_frame.has_value()
-                                ? kPlayfieldHeight
-                                : kViewportHeightPixels;
-  camera_update_x_follow_comic_clamped(
-      candidate_state, vp_w,
-      std::max<std::int32_t>(0, candidate_state.room_grid.tile_w * 16),
-      kCameraCenterOffsetX);
-  camera_update_y_follow_comic_clamped(
-      candidate_state, vp_h,
-      std::max<std::int32_t>(0, candidate_state.room_grid.tile_h * 16),
-      kCameraCenterOffsetY);
-
-  state.transition_state = candidate_state.transition_state;
 
   bool loaded = false;
   if (!candidate_state.assets_root.empty()) {
@@ -700,9 +677,26 @@ void handle_level_transition(RuntimeState &state) {
         candidate_state.current_level, candidate_state.current_room);
   }
 
+  const std::uint16_t effect_type = static_cast<std::uint16_t>(
+      (candidate_state.current_room + candidate_state.current_level) % 2U);
+
   if (loaded) {
+    // Asset-backed room loads complete immediately without a multi-tick
+    // transition pause (matching original DOS room switch behavior).
+    candidate_state.transition_state.completed = false;
+    candidate_state.transition_state.target_room = pending->target_room;
+    candidate_state.transition_state.target_player_x = aligned_target_x;
+    candidate_state.transition_state.effect_type = effect_type;
+    candidate_state.transition_state.frame_index = 0;
+    candidate_state.transition_state.tick_count = 0;
     complete_pending_room_transition(candidate_state);
     init_room_entry_mounted_vehicles(candidate_state);
+    const std::int32_t vp_w = candidate_state.bezel_frame.has_value()
+                                  ? kPlayfieldWidth
+                                  : kViewportWidthPixels;
+    const std::int32_t vp_h = candidate_state.bezel_frame.has_value()
+                                  ? kPlayfieldHeight
+                                  : kViewportHeightPixels;
     camera_update_x_follow_comic_clamped(
         candidate_state, vp_w,
         std::max<std::int32_t>(0, candidate_state.room_grid.tile_w * 16),
@@ -714,18 +708,16 @@ void handle_level_transition(RuntimeState &state) {
     state = std::move(candidate_state);
     queue_audio_event(state, AudioEvent::LevelStart);
   } else {
+    // Without backing room assets (e.g. synthetic/headless tests), start a
+    // timed transition that advances and completes across ticks.
     state.transition_state.active = true;
     state.transition_state.player_frozen = true;
-    state.transition_state.effect_type =
-        candidate_state.transition_state.effect_type;
-    state.transition_state.frame_index =
-        candidate_state.transition_state.frame_index;
-    state.transition_state.tick_count =
-        candidate_state.transition_state.tick_count;
-    state.transition_state.player_entry_offset =
-        candidate_state.transition_state.player_entry_offset;
-    state.transition_state.player_exit_offset =
-        candidate_state.transition_state.player_exit_offset;
+    state.transition_state.completed = false;
+    state.transition_state.target_room = pending->target_room;
+    state.transition_state.target_player_x = aligned_target_x;
+    state.transition_state.effect_type = effect_type;
+    state.transition_state.frame_index = 0;
+    state.transition_state.tick_count = 0;
   }
 }
 
@@ -1350,8 +1342,6 @@ void handle_input_fallback(RuntimeState &state) {
     advance_transition_state(state);
     if (!state.transition_state.active) {
       complete_pending_room_transition(state);
-    } else {
-      room_transition_player_exit_sequence(state);
     }
     return;
   }

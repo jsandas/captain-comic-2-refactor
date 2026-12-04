@@ -1313,8 +1313,6 @@ void test_render_bootstrap_frame_preserves_colors_during_active_transition() {
     trans_state.transition_state.active = true;
     trans_state.transition_state.effect_type = effect_type;
     trans_state.transition_state.frame_index = frame_index;
-    trans_state.transition_state.palette_tint = 3U;
-    trans_state.transition_state.palette_shift = 1U;
 
     comic2::EgaPlanarSurface trans_frame(320, 200);
     comic2::render_bootstrap_surface(trans_frame, trans_state);

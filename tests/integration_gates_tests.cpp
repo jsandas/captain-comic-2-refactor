@@ -1973,8 +1973,6 @@ void test_gate_14b_cavern_lantern_and_palette_darkness() {
     // Verify playfield remains black during active room transition effects
     auto transition_dark_state = dark_state;
     transition_dark_state.transition_state.active = true;
-    transition_dark_state.transition_state.palette_tint = 3;
-    transition_dark_state.transition_state.palette_shift = 1;
     transition_dark_state.transition_state.frame_index = 4;
     transition_dark_state.transition_state.effect_type = 0;
     comic2::render_bootstrap_frame(presenter, transition_dark_state);

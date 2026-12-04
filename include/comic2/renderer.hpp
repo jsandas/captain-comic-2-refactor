@@ -211,8 +211,6 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
                                      std::int32_t x_offset = 0,
                                      std::int32_t y_offset = 0);
 
-void apply_transition_palette_tint(EgaPlanarSurface &surface,
-                                   const RoomTransitionState &transition);
 void load_ega_palette_table(
     RuntimeState &state,
     const std::array<std::array<std::uint8_t, 4>, 16> &palette_table);
@@ -268,18 +266,6 @@ void apply_radial_darkness_mask(EgaPlanarSurface &surface,
                                 std::int32_t vp_w = kPlayfieldWidth,
                                 std::int32_t vp_h = kPlayfieldHeight);
 
-void room_transition_palette_wave(EgaPlanarSurface &surface,
-                                  const RoomTransitionState &transition);
-void room_transition_reveal_sequence_a(EgaPlanarSurface &surface,
-                                       const RoomTransitionState &transition);
-void room_transition_reveal_sequence_b(EgaPlanarSurface &surface,
-                                       const RoomTransitionState &transition);
-void room_transition_draw_reveal_quad(EgaPlanarSurface &surface,
-                                      std::int32_t x0, std::int32_t y0,
-                                      std::int32_t width, std::int32_t height,
-                                      std::uint8_t color);
-void room_transition_player_entry_sequence(RuntimeState &state);
-void room_transition_player_exit_sequence(RuntimeState &state);
 // Original ASM centering offsets (sub AX,0x60 / sub AX,0x40 at 0x18F2/0x1910):
 // camera = clamp(player - offset, 0, room - viewport).
 inline constexpr std::int32_t kCameraCenterOffsetX = 0x60;
