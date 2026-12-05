@@ -298,7 +298,12 @@ void savegame_read_snapshot(RuntimeState &state,
                                          kDosSavegameTailBytes);
 
     const std::size_t tail = kDosMappedObjectsBytes;
-    state.player.x = read_i16_at(bytes, tail + 0);
+    // Preserve DOS 8-pixel horizontal alignment invariant (1000:25ec test word
+    // [0x6c6], 0x8; 1000:3004 test CX, 0x0c) for every save-load path.
+    // Floor-snap (rather than round-to-nearest) so snapping never pushes the
+    // 16-px hitbox into right-hand geometry or past room_w - 16 (e.g. x=1015
+    // -> 1008 in a 1024-wide room).
+    state.player.x = align_player_x_to_grid(read_i16_at(bytes, tail + 0));
     state.player.y = read_i16_at(bytes, tail + 2);
     state.player.x_vel = read_i16_at(bytes, tail + 4);
     state.player.y_vel = read_i16_at(bytes, tail + 6);

@@ -16,7 +16,6 @@ namespace {
 constexpr std::int16_t kPlayerHitboxWidth = 16;
 constexpr std::int16_t kPlayerHitboxHeight = 32;
 constexpr std::uint8_t kInvulnerabilityTicks = 12;
-constexpr std::int16_t kDamageKnockback = 6;
 [[maybe_unused]] constexpr std::uint16_t kBehaviorChaseValue = kBehaviorChase;
 [[maybe_unused]] constexpr std::uint16_t kBehaviorBounceValue = kBehaviorBounce;
 [[maybe_unused]] constexpr std::uint16_t kBehaviorJumpValue = kBehaviorJump;
@@ -1329,8 +1328,6 @@ void apply_entity_combat(RuntimeState &state) {
   }
 
   bool damage_applied = false;
-  std::int16_t recoil_x = 0;
-  std::int16_t recoil_y = 0;
   for (auto &slot : state.runtime_slots) {
     if (!is_runtime_slot_active(slot)) {
       continue;
@@ -1389,13 +1386,8 @@ void apply_entity_combat(RuntimeState &state) {
         static_cast<std::uint8_t>(PlayerAnimationState::Hurt);
     state.player.animation_frame = 0;
     state.player.animation_ticks = 0;
-    recoil_x -= kDamageKnockback;
-    recoil_y -= 2;
     damage_applied = true;
   }
-
-  state.player.x += recoil_x;
-  state.player.y += recoil_y;
 }
 
 } // namespace comic2

@@ -1505,6 +1505,62 @@ void test_startup_demo_backstory_and_config_options_screens() {
   std::filesystem::remove_all(temp_dir);
 }
 
+void test_player_slot_load_snaps_unaligned_x_to_8px_grid() {
+  const auto temp_dir =
+      std::filesystem::temp_directory_path() / "test_comic2_snap_unaligned_x";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir);
+
+  comic2::RuntimeState saved = comic2::make_default_runtime_state();
+  saved.current_level = 0U;
+  saved.current_room = 0U;
+  saved.player.x = 727;
+  saved.player.y = 240;
+  expect(comic2::savegame_write_slot_file(saved, temp_dir, 1U),
+         "writing legacy unaligned save slot must succeed");
+
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.ui.lifecycle_enabled = true;
+  state.ui.lifecycle_state = comic2::GameLifecycleState::Menu;
+  state.ui.player_slot_menu_active = true;
+  state.ui.persistence_dir = temp_dir;
+  state.dos_config.player_count = 1U;
+  state.dos_config.player_names[0] = "LEGACY";
+  state.ui.selected_option_index = 0U;
+
+  comic2::InputState press_enter{};
+  press_enter.sdl_keyboard_active = true;
+  press_enter.any_key_pressed = true;
+  press_enter.last_dos_scancode = 0x1CU;
+  expect(comic2::update_game_lifecycle(state, press_enter),
+         "selecting legacy player slot must enter gameplay");
+  expect(state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
+         "lifecycle state must become Gameplay");
+  expect(state.player.x == 720,
+         "loading an unaligned savegame player.x (727) must floor-snap to "
+         "8-px grid (720)");
+
+  // Also verify ui_select_world_or_save_slot floor-snaps near right edge
+  // (1015 -> 1008 so a 16-px hitbox stays within a 1024-wide room).
+  comic2::RuntimeState edge_saved = comic2::make_default_runtime_state();
+  edge_saved.current_level = 0U;
+  edge_saved.current_room = 0U;
+  edge_saved.player.x = 1015;
+  edge_saved.player.y = 240;
+  expect(comic2::savegame_write_slot_file(edge_saved, temp_dir, 2U),
+         "writing slot 2 unaligned save must succeed");
+
+  comic2::RuntimeState world_state = comic2::make_default_runtime_state();
+  world_state.ui.persistence_dir = temp_dir;
+  expect(comic2::ui_select_world_or_save_slot(world_state, 2U),
+         "ui_select_world_or_save_slot must load slot 2 snapshot");
+  expect(world_state.player.x == 1008,
+         "ui_select_world_or_save_slot must floor-snap player.x (1015) to "
+         "8-px grid (1008)");
+
+  std::filesystem::remove_all(temp_dir);
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -1535,4 +1591,5 @@ void run_ui_tests() {
   test_phase16_interactive_player_slot_management_and_world_save_loading();
   test_phase16_interactive_key_rebinding_ui_and_input_handler();
   test_startup_demo_backstory_and_config_options_screens();
+  test_player_slot_load_snaps_unaligned_x_to_8px_grid();
 }

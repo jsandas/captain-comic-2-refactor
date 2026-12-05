@@ -5,7 +5,6 @@
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/renderer.hpp"
-#include "comic2/renderer_validation.hpp"
 
 namespace {
 
@@ -116,47 +115,6 @@ void test_presenter_copies_frame() {
   expect(presenter.has_frame(), "presenter should report frame availability");
   expect(presenter.last_frame().get_plane_byte(1, 0, 0) == 0x7E,
          "presenter did not retain frame copy");
-}
-
-void test_transition_palette_tint_applies_to_surface_pixels() {
-  comic2::EgaPlanarSurface surface(320, 200);
-  surface.clear(0x00);
-  surface.set_plane_byte(1, 0, 0, 0x80);
-
-  comic2::RoomTransitionState transition{};
-  transition.active = true;
-  transition.frame_index = 2;
-  transition.palette_tint = 3;
-  transition.palette_shift = 1;
-
-  comic2::apply_transition_palette_tint(surface, transition);
-
-  expect(
-      read_surface_color(surface, 0, 0) == 0x08,
-      "transition palette tint should shift the pixel color deterministically");
-}
-
-void test_transition_effects_are_deterministic() {
-  comic2::EgaPlanarSurface surface(320, 200);
-  surface.clear(0x00);
-
-  comic2::RoomTransitionState transition{};
-  transition.active = true;
-  transition.effect_type = 0;
-  transition.frame_index = 3;
-  comic2::room_transition_palette_wave(surface, transition);
-  const auto palette_hash = comic2::validation::hash_surface_planes(surface);
-  expect(palette_hash != 0x0ULL,
-         "palette wave should alter the frame deterministically");
-
-  comic2::EgaPlanarSurface reveal(320, 200);
-  reveal.clear(0x00);
-  transition.effect_type = 1;
-  transition.frame_index = 2;
-  comic2::room_transition_reveal_sequence_a(reveal, transition);
-  const auto reveal_hash = comic2::validation::hash_surface_planes(reveal);
-  expect(reveal_hash != 0x0ULL,
-         "reveal sequence A should alter the frame deterministically");
 }
 
 void test_runtime_palette_loader_uses_ega_table() {
@@ -768,8 +726,6 @@ void run_renderer_tests() {
   test_surface_geometry();
   test_surface_plane_rw();
   test_presenter_copies_frame();
-  test_transition_palette_tint_applies_to_surface_pixels();
-  test_transition_effects_are_deterministic();
   test_runtime_palette_loader_uses_ega_table();
   test_player_sprite_frame_selection_uses_animation_state();
   test_player_sprite_frame_selection_uses_facing_direction();

@@ -350,7 +350,7 @@ bool apply_monster_bouncer_contact(RuntimeState &state,
       player.jump_counter = 0U;
       player.y_vel = slot.param_b;
       player.x_vel = 0;
-      player.x = slot.x;
+      player.x = align_player_x_to_grid(slot.x, &state.room_grid);
     }
     break;
   case 0x7CU: // 1000:4e3e -> loc_4e4f (no impulse, no damage)

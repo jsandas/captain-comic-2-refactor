@@ -278,7 +278,7 @@ void test_disk_file_io_helpers() {
 
   // 1. Savegame file I/O
   comic2::RuntimeState state = comic2::make_default_runtime_state();
-  state.player.x = 450;
+  state.player.x = 448;
   state.player.y = 120;
   state.player.score = 7777;
 
@@ -290,7 +290,7 @@ void test_disk_file_io_helpers() {
   comic2::RuntimeState loaded_state = comic2::make_default_runtime_state();
   expect(comic2::savegame_read_snapshot_file(loaded_state, save_path),
          "savegame_read_snapshot_file should succeed");
-  expect(loaded_state.player.x == 450, "file-loaded X should match");
+  expect(loaded_state.player.x == 448, "file-loaded X should match");
   expect(loaded_state.player.score == 7777, "file-loaded score should match");
 
   // 2. Config file I/O
@@ -389,7 +389,7 @@ void test_savegame_slots_000_to_005_and_high_score_awards_roundtrip() {
 
   for (std::size_t slot = 0; slot <= 5U; ++slot) {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
-    state.player.x = static_cast<std::int16_t>(100 + slot * 32);
+    state.player.x = static_cast<std::int16_t>(96 + slot * 32);
     state.player.y = static_cast<std::int16_t>(64 + slot * 8);
     state.player.score = static_cast<std::uint16_t>(1000 + slot * 250);
     state.player.corkscrew_equipped = (slot % 2 == 0);
@@ -443,6 +443,33 @@ void test_savegame_slots_000_to_005_and_high_score_awards_roundtrip() {
   std::filesystem::remove_all(temp_dir);
 }
 
+void test_savegame_read_snapshot_floor_snaps_unaligned_x() {
+  struct Case {
+    std::int16_t raw_x;
+    std::int16_t expected_x;
+  };
+  const std::vector<Case> cases = {
+      {727, 720},
+      {1015, 1008},
+      {-5, 0},
+      {568, 568},
+  };
+
+  for (const auto &c : cases) {
+    comic2::RuntimeState saved = comic2::make_default_runtime_state();
+    saved.player.x = c.raw_x;
+    saved.player.y = 80;
+
+    std::vector<std::uint8_t> bytes;
+    comic2::savegame_write_snapshot(saved, bytes);
+
+    comic2::RuntimeState loaded = comic2::make_default_runtime_state();
+    comic2::savegame_read_snapshot(loaded, bytes);
+    expect(loaded.player.x == c.expected_x,
+           "savegame_read_snapshot must floor-snap player.x to 8-px grid");
+  }
+}
+
 } // namespace
 
 void run_persistence_tests() {
@@ -458,4 +485,5 @@ void run_persistence_tests() {
   test_snapshot_roundtrip_preserves_state();
   test_config_loader_stops_at_truncated_payload();
   test_savegame_slots_000_to_005_and_high_score_awards_roundtrip();
+  test_savegame_read_snapshot_floor_snaps_unaligned_x();
 }

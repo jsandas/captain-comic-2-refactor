@@ -410,7 +410,7 @@ void test_monster_bouncer_subtypes_7b_to_7f() {
            "0x7E bouncer dir=2 must set x_vel=-8, y_vel=-12");
   }
 
-  // 0x7D requires slot.y - player.y > 6; aligns player.x = slot.x.
+  // 0x7D requires slot.y - player.y > 6; aligns player.x = slot.x (8-px grid).
   {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.player.x = 96;
@@ -421,6 +421,52 @@ void test_monster_bouncer_subtypes_7b_to_7f() {
     expect(state.player.hp == 12 && state.player.x == 104 &&
                state.player.y_vel == -14 && state.player.x_vel == 0,
            "0x7D bouncer with dy > 6 must snap x=slot.x and set y_vel=param_b");
+  }
+
+  // 0x7D with unaligned 1-px entity slot.x must floor-snap player.x to 8-px
+  // grid.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 96;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7DU, 107, 110, 0, -14, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.x == 104,
+           "0x7D bouncer with unaligned slot.x=107 must floor-snap player.x "
+           "to 104");
+  }
+
+  // 0x7D with room_grid loaded must clamp to room_w - 16 and floor-snap.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.room_grid.tile_w = 64U;
+    state.room_grid.tile_h = 16U;
+    state.room_grid.row_pointers.resize(16U);
+    state.room_grid.tile_data.assign(64U * 16U, 0x50U);
+    for (std::uint16_t r = 0; r < 16U; ++r) {
+      state.room_grid.row_pointers[r] = static_cast<std::uint16_t>(r * 64U);
+    }
+    state.player.x = 1008;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7DU, 1019, 110, 0, -14, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.x == 1008,
+           "0x7D bouncer near right room edge must clamp to room_w - 16 and "
+           "preserve 8-px grid");
+  }
+
+  // 0x7D with negative slot.x must clamp player.x to 0.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 0;
+    state.player.y = 100;
+    state.player.hp = 12;
+    state.runtime_slots.push_back(make_bouncer(0x7DU, -3, 110, 0, -14, 1));
+    comic2::apply_entity_combat(state);
+    expect(state.player.x == 0,
+           "0x7D bouncer with negative slot.x must clamp player.x to 0");
   }
 
   // 0x7C no-op bounce, no damage.

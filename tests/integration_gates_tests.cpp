@@ -1151,8 +1151,10 @@ void test_gate_11f_room_transition_reloads_geometry_and_entity_slots() {
          "Gate 11-F: room transition should reload the next room tile width");
   expect(state.room_grid.tile_h == 8U,
          "Gate 11-F: room transition should reload the next room tile height");
-  expect(state.transition_state.active,
-         "Gate 11-F: room transition should activate the transition state");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "Gate 11-F: room transition should complete immediately with player "
+         "control restored");
   expect(
       state.runtime_slots.size() <= 6U,
       "Gate 11-F: runtime entity slots should be refreshed during room reload");
@@ -1490,8 +1492,10 @@ void test_gate_13c_trigger_activation() {
          "Gate 13-C: player x should update to target spawn x (1008)");
   expect(state.player.y == 16,
          "Gate 13-C: player y should update to target spawn y (16)");
-  expect(state.transition_state.active,
-         "Gate 13-C: transition state must become active");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "Gate 13-C: level transition must complete immediately with player "
+         "control restored");
 
   // 2. Tile trigger range evaluation parity
   const auto *lvl0 = state.level_data;
@@ -1969,8 +1973,6 @@ void test_gate_14b_cavern_lantern_and_palette_darkness() {
     // Verify playfield remains black during active room transition effects
     auto transition_dark_state = dark_state;
     transition_dark_state.transition_state.active = true;
-    transition_dark_state.transition_state.palette_tint = 3;
-    transition_dark_state.transition_state.palette_shift = 1;
     transition_dark_state.transition_state.frame_index = 4;
     transition_dark_state.transition_state.effect_type = 0;
     comic2::render_bootstrap_frame(presenter, transition_dark_state);
@@ -2311,7 +2313,7 @@ void test_gate_15a_savegame_roundtrip() {
          "byte-for-byte");
 
   // 2. Validate mutated in-game state serialization roundtrip
-  state.player.x = 420;
+  state.player.x = 416;
   state.player.y = 112;
   state.player.firepower = 4;
   state.player.boots_equipped = true;
@@ -2330,7 +2332,7 @@ void test_gate_15a_savegame_roundtrip() {
 
   comic2::RuntimeState loaded_mutated = comic2::make_default_runtime_state();
   comic2::savegame_read_snapshot(loaded_mutated, mutated_bytes);
-  expect(loaded_mutated.player.x == 420 && loaded_mutated.player.y == 112,
+  expect(loaded_mutated.player.x == 416 && loaded_mutated.player.y == 112,
          "Gate 15-A: restored coordinates must match mutated values");
   expect(loaded_mutated.player.firepower == 4,
          "Gate 15-A: restored firepower must match mutated level");

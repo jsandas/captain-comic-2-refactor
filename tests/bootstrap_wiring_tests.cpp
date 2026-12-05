@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -1256,6 +1258,78 @@ void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
   }
 }
 
+void test_render_bootstrap_frame_preserves_colors_during_active_transition() {
+  auto make_transition_render_state = []() {
+    auto state = comic2::make_default_runtime_state();
+    state.bezel_frame = comic2::Ega4PlaneImage{};
+    auto &bezel = *state.bezel_frame;
+    bezel.width_bytes = 40U;
+    bezel.height_rows = 200U;
+    bezel.row_span_bytes = 0x1F40U;
+    for (auto &plane : bezel.planes) {
+      plane.assign(8000U, 0x00U);
+    }
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        set_bezel_pixel(bezel, x, y, 0x05U);
+      }
+    }
+
+    state.room_grid.tile_w = 16;
+    state.room_grid.tile_h = 12;
+    state.room_grid.row_pointers.resize(state.room_grid.tile_h);
+    state.room_grid.tile_data.assign(
+        static_cast<std::size_t>(state.room_grid.tile_w) *
+            state.room_grid.tile_h,
+        0U);
+    for (std::size_t row = 0; row < state.room_grid.tile_h; ++row) {
+      state.room_grid.row_pointers[row] =
+          static_cast<std::uint16_t>(row * state.room_grid.tile_w);
+    }
+
+    // Solid green (0x02: plane 1 set, others clear) 16x16 tile.
+    comic2::Ega4PlaneImage green_tile{};
+    green_tile.width_bytes = 2U;
+    green_tile.height_rows = 16U;
+    green_tile.row_span_bytes = 32U;
+    for (std::size_t plane = 0; plane < 4U; ++plane) {
+      green_tile.planes[plane].assign(32U, plane == 1U ? 0xFFU : 0x00U);
+    }
+    state.level_tileset = {green_tile};
+    state.player.x = 32;
+    state.player.y = 32;
+    return state;
+  };
+
+  auto baseline_state = make_transition_render_state();
+  baseline_state.transition_state.active = false;
+  comic2::EgaPlanarSurface baseline_frame(320, 200);
+  comic2::render_bootstrap_surface(baseline_frame, baseline_state);
+
+  const std::array<std::pair<std::uint16_t, std::uint16_t>, 2> variants = {
+      {{0U, 3U}, {1U, 5U}}};
+  for (const auto &[effect_type, frame_index] : variants) {
+    auto trans_state = make_transition_render_state();
+    trans_state.transition_state.active = true;
+    trans_state.transition_state.effect_type = effect_type;
+    trans_state.transition_state.frame_index = frame_index;
+
+    comic2::EgaPlanarSurface trans_frame(320, 200);
+    comic2::render_bootstrap_surface(trans_frame, trans_state);
+
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        check(read_color_index(trans_frame, x, y) ==
+                  read_color_index(baseline_frame, x, y),
+              "active room/level transition must preserve exact playfield "
+              "and bezel colors without palette tint or wave overlays");
+      }
+    }
+    check(trans_state.palette.entries == baseline_state.palette.entries,
+          "active room/level transition must preserve authentic EGA palette");
+  }
+}
+
 } // namespace
 
 void run_bootstrap_wiring_tests() {
@@ -1289,5 +1363,6 @@ void run_bootstrap_wiring_tests() {
   test_render_bootstrap_frame_ignores_level_sprites_for_player();
   test_render_bootstrap_frame_forwards_dynamic_palette_to_presenter();
   test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles();
+  test_render_bootstrap_frame_preserves_colors_during_active_transition();
   test_render_loop_drives_live_frontend_lifecycle();
 }

@@ -9,6 +9,7 @@
 #include "comic2/entity_physics.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
+#include "comic2/level_data.hpp"
 
 namespace {
 
@@ -1300,6 +1301,372 @@ void test_level_transition_loads_room_tilemap() {
          "level transition should build the row pointer table");
 }
 
+void test_level_transition_clamps_camera_to_new_room_and_bezel_height() {
+  comic2::RuntimeState state;
+  state.current_level = 1;
+  state.current_room = 0;
+  // Previous room is smaller than the viewport (10x8 tiles = 160x128 px).
+  state.room_grid.tile_w = 10;
+  state.room_grid.tile_h = 8;
+  state.bezel_frame = comic2::Ega4PlaneImage{};
+  state.player.is_physics_active = true;
+  state.player.fireball_meter_counter = 23U;
+  state.player.shield_meter_subbars = 12U;
+  state.player.shield_fill_countdown = 0U;
+  state.player.fuel = 10U;
+  state.flags.level_transition_pending = true;
+  state.pending_room_transition = comic2::PendingRoomTransition{
+      .target_room = 0,
+      .target_player_x = 400,
+      .target_level = std::nullopt,
+      .target_player_y = 200,
+  };
+
+  // Target room is 32x16 tiles (512x256 px). 32*16 = 512 <= 0x2A0.
+  std::vector<std::uint8_t> decoded_room_bytes(0x2C4, 0x00);
+  std::fill_n(decoded_room_bytes.begin(), 32U * 16U, std::uint8_t{0x50U});
+  for (std::uint16_t row = 0; row < 16U; ++row) {
+    const std::uint16_t ptr = static_cast<std::uint16_t>(row * 32U);
+    const std::size_t off = 0x2A0U + static_cast<std::size_t>(row) * 2U;
+    decoded_room_bytes[off] = static_cast<std::uint8_t>(ptr & 0xFFU);
+    decoded_room_bytes[off + 1U] =
+        static_cast<std::uint8_t>((ptr >> 8) & 0xFFU);
+  }
+  state.room_resource_bytes =
+      make_room_resource_bytes(1, 0, 32, 16, 0x20, decoded_room_bytes);
+
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  const auto first = dispatcher.run_tick(state);
+  expect(first.stage == comic2::DispatchStage::LevelTransition,
+         "pending transition should execute LevelTransition stage");
+  expect(state.transition_state.completed && !state.transition_state.active &&
+             !state.transition_state.player_frozen,
+         "loaded room transition should complete immediately without freezing "
+         "player control");
+  expect(state.player.fireball_meter_counter == 23U &&
+             state.player.shield_meter_subbars == 12U &&
+             state.player.shield_fill_countdown == 0U &&
+             state.player.fuel == 10U,
+         "room transition must preserve shield/fireball meters and fuel");
+  // Bezel playfield is 208x160; max_camera_x = 512 - 208 = 304,
+  // max_camera_y = 256 - 160 = 96.
+  expect(state.camera_x == 304,
+         "camera_x should clamp against the newly loaded room dimensions");
+  expect(state.camera_y == 96,
+         "camera_y should clamp against the newly loaded room dimensions");
+
+  state.input.right_pressed = true;
+  const auto followup = dispatcher.run_tick(state);
+  expect(followup.stage == comic2::DispatchStage::GroundedPhysics,
+         "post-transition follow-up tick should immediately allow gameplay");
+  expect(state.player.x > 400,
+         "player should be controllable immediately after room transition");
+
+  // Separately verify advance_transition_state respects bezel playfield height
+  // when an active synthetic transition runs.
+  comic2::RuntimeState active_state;
+  active_state.room_grid.tile_w = 32;
+  active_state.room_grid.tile_h = 16;
+  active_state.bezel_frame = comic2::Ega4PlaneImage{};
+  active_state.player.y = 200;
+  active_state.transition_state.active = true;
+  active_state.transition_state.tick_count = 0;
+  const auto active_tick = dispatcher.run_tick(active_state);
+  expect(active_tick.stage == comic2::DispatchStage::InputHandling,
+         "active transition follow-up tick should run InputHandling");
+  expect(active_state.camera_y == 96,
+         "active transition follow-up should respect bezel playfield height");
+}
+
+void test_room_edge_transition_does_not_ping_pong_when_idle_or_moving_away() {
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  auto make_room1_edge_state = []() {
+    comic2::RuntimeState state;
+    state.current_level = 0;
+    state.current_room = 1;
+    state.level_data = comic2::get_level_runtime_data(0);
+    state.room_grid.tile_w = 64;
+    state.room_grid.tile_h = 20;
+    state.room_grid.row_pointers.resize(state.room_grid.tile_h);
+    for (std::uint16_t row = 0; row < state.room_grid.tile_h; ++row) {
+      state.room_grid.row_pointers[row] = static_cast<std::uint16_t>(row * 64U);
+    }
+    state.room_grid.tile_data.assign(64U * 20U, 0x50U);
+    state.player.x = 1008;
+    state.player.y = 192;
+    state.player.is_airborne = false;
+    state.player.is_physics_active = true;
+    return state;
+  };
+
+  {
+    auto idle_state = make_room1_edge_state();
+    dispatcher.run_tick(idle_state);
+    expect(!idle_state.flags.level_transition_pending,
+           "idle player at destination edge zone must not ping-pong back");
+  }
+
+  {
+    auto away_state = make_room1_edge_state();
+    away_state.input.left_pressed = true;
+    dispatcher.run_tick(away_state);
+    expect(!away_state.flags.level_transition_pending,
+           "player moving away from destination edge zone must not ping-pong");
+  }
+
+  {
+    auto into_state = make_room1_edge_state();
+    into_state.input.right_pressed = true;
+    dispatcher.run_tick(into_state);
+    expect(
+        into_state.flags.level_transition_pending &&
+            into_state.pending_room_transition.has_value() &&
+            into_state.pending_room_transition->target_room == 0U,
+        "player moving into edge zone must trigger transition back to room 0");
+  }
+}
+
+void test_transition_zone_vertical_warp_vehicle_coast_and_swim() {
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  auto make_open_grid = [](std::uint16_t tile_w, std::uint16_t tile_h,
+                           std::uint8_t fill_tile = 0x50U) {
+    comic2::RoomTileGrid grid;
+    grid.tile_w = tile_w;
+    grid.tile_h = tile_h;
+    grid.row_pointers.resize(tile_h);
+    for (std::uint16_t row = 0; row < tile_h; ++row) {
+      grid.row_pointers[row] = static_cast<std::uint16_t>(row * tile_w);
+    }
+    grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, fill_tile);
+    return grid;
+  };
+
+  // 1. Interior zone vertical fall (x_vel == 0, no horizontal input) and
+  // idle-spawn guard in Level 0 Room 1 ({992, 528, 560} -> Level 1 Room 0).
+  {
+    comic2::RuntimeState fall_state;
+    fall_state.current_level = 0;
+    fall_state.current_room = 1;
+    fall_state.level_data = comic2::get_level_runtime_data(0);
+    fall_state.room_grid = make_open_grid(64, 40);
+    fall_state.player.x = 992;
+    fall_state.player.y = 528;
+    fall_state.player.y_vel = 4;
+    fall_state.player.is_airborne = true;
+    fall_state.player.is_physics_active = true;
+    dispatcher.run_tick(fall_state);
+    expect(
+        fall_state.flags.level_transition_pending &&
+            fall_state.pending_room_transition.has_value() &&
+            fall_state.pending_room_transition->target_level ==
+                std::optional<std::uint16_t>(1U) &&
+            fall_state.pending_room_transition->target_room == 0U,
+        "falling into interior zone with x_vel == 0 must trigger transition");
+
+    comic2::RuntimeState idle_interior;
+    idle_interior.current_level = 0;
+    idle_interior.current_room = 1;
+    idle_interior.level_data = comic2::get_level_runtime_data(0);
+    idle_interior.room_grid = make_open_grid(64, 40);
+    // Place solid floor under (992, 560) at row (560 + 32) / 16 = 37.
+    for (std::uint16_t col = 60; col < 64; ++col) {
+      idle_interior.room_grid
+          .tile_data[static_cast<std::size_t>(37) * 64U + col] = 0x20U;
+    }
+    idle_interior.player.x = 992;
+    idle_interior.player.y = 560;
+    idle_interior.room_entrance_x = 992;
+    idle_interior.room_entrance_y = 560;
+    idle_interior.player.is_airborne = false;
+    idle_interior.player.is_physics_active = true;
+    dispatcher.run_tick(idle_interior);
+    expect(!idle_interior.flags.level_transition_pending,
+           "stationary idle player at interior zone must not ping-pong");
+  }
+
+  // 2. Interior zone warp (x_vel == 0, no horizontal input).
+  {
+    comic2::RuntimeState warp_state;
+    warp_state.current_level = 0;
+    warp_state.current_room = 1;
+    warp_state.level_data = comic2::get_level_runtime_data(0);
+    warp_state.room_grid = make_open_grid(64, 40);
+    warp_state.player.x = 64;
+    warp_state.player.y = 96;
+    warp_state.room_entrance_x = 64;
+    warp_state.room_entrance_y = 96;
+    warp_state.player.is_airborne = false;
+    warp_state.player.is_physics_active = false;
+    warp_state.player.wand_equipped = true;
+    warp_state.warp_beacon = std::pair<std::int16_t, std::int16_t>{992, 544};
+    warp_state.input.teleport_pressed = true;
+    const auto tick = dispatcher.run_tick(warp_state);
+    expect(tick.stage == comic2::DispatchStage::InputHandling,
+           "grounded warp tick should execute InputHandling stage");
+    expect(
+        warp_state.flags.level_transition_pending &&
+            warp_state.pending_room_transition.has_value() &&
+            warp_state.pending_room_transition->target_level ==
+                std::optional<std::uint16_t>(1U) &&
+            warp_state.pending_room_transition->target_room == 0U,
+        "warping into interior zone with x_vel == 0 must trigger transition");
+  }
+
+  // 3. Symmetric vehicle exemption on both left and right edges.
+  {
+    comic2::RuntimeState left_carrier;
+    left_carrier.current_level = 2;
+    left_carrier.current_room = 1;
+    left_carrier.level_data = comic2::get_level_runtime_data(2);
+    left_carrier.room_grid = make_open_grid(195, 16);
+    left_carrier.carrier = {
+        .state = 2U, .phase = 2U, .vel_x = -8, .x = 0, .y = 32};
+    left_carrier.player.x = 8;
+    left_carrier.player.y = 32;
+    left_carrier.player.is_physics_active = true;
+    dispatcher.run_tick(left_carrier);
+    expect(left_carrier.player.x == 0,
+           "left-going Stage 2 carrier must advance player to x = 0");
+    expect(left_carrier.flags.level_transition_pending &&
+               left_carrier.pending_room_transition.has_value() &&
+               left_carrier.pending_room_transition->target_level ==
+                   std::optional<std::uint16_t>(2U) &&
+               left_carrier.pending_room_transition->target_room == 0U,
+           "left-going Stage 2 carrier must transition across left edge");
+
+    comic2::RuntimeState right_carrier;
+    right_carrier.current_level = 2;
+    right_carrier.current_room = 0;
+    right_carrier.level_data = comic2::get_level_runtime_data(2);
+    right_carrier.room_grid = make_open_grid(96, 26);
+    right_carrier.carrier = {
+        .state = 2U, .phase = 2U, .vel_x = 8, .x = 1504, .y = 336};
+    right_carrier.player.x = 1512;
+    right_carrier.player.y = 336;
+    right_carrier.player.is_physics_active = true;
+    dispatcher.run_tick(right_carrier);
+    expect(right_carrier.flags.level_transition_pending &&
+               right_carrier.pending_room_transition.has_value() &&
+               right_carrier.pending_room_transition->target_level ==
+                   std::optional<std::uint16_t>(2U) &&
+               right_carrier.pending_room_transition->target_room == 1U,
+           "right-going Stage 2 carrier must transition across right edge");
+
+    comic2::RuntimeState left_cart;
+    left_cart.current_level = 9;
+    left_cart.current_room = 1;
+    left_cart.level_data = comic2::get_level_runtime_data(9);
+    left_cart.room_grid = make_open_grid(128, 16);
+    left_cart.minecart = {
+        .state = 2U, .vel_y_dir = 0, .vel_y = 0, .x = -16, .y = 16};
+    left_cart.player.x = -8;
+    left_cart.player.y = 16;
+    left_cart.player.is_physics_active = true;
+    dispatcher.run_tick(left_cart);
+    expect(left_cart.player.x == 0,
+           "mounted minecart tick must place player at x = 0");
+    expect(left_cart.flags.level_transition_pending &&
+               left_cart.pending_room_transition.has_value() &&
+               left_cart.pending_room_transition->target_level ==
+                   std::optional<std::uint16_t>(9U) &&
+               left_cart.pending_room_transition->target_room == 0U,
+           "mounted minecart at left edge must satisfy vehicle exemption");
+  }
+
+  // 4. Coasting into left and right edges with decaying x_vel -> 0 and no
+  // input.
+  {
+    comic2::RuntimeState coast_left;
+    coast_left.current_level = 0;
+    coast_left.current_room = 0;
+    coast_left.level_data = comic2::get_level_runtime_data(0);
+    coast_left.room_grid = make_open_grid(64, 20);
+    coast_left.player.x = 8;
+    coast_left.player.y = 8;
+    coast_left.player.x_vel = -1;
+    coast_left.player.is_airborne = true;
+    coast_left.player.is_physics_active = true;
+    dispatcher.run_tick(coast_left);
+    expect(coast_left.player.x == 0 && coast_left.player.x_vel == 0 &&
+               coast_left.player.last_step_dir == -1,
+           "airborne left coast must step to x = 0 with last_step_dir == -1");
+    expect(coast_left.flags.level_transition_pending &&
+               coast_left.pending_room_transition.has_value() &&
+               coast_left.pending_room_transition->target_room == 1U,
+           "coasting into left edge without input must trigger transition");
+
+    comic2::RuntimeState coast_right;
+    coast_right.current_level = 0;
+    coast_right.current_room = 1;
+    coast_right.level_data = comic2::get_level_runtime_data(0);
+    coast_right.room_grid = make_open_grid(64, 20);
+    coast_right.player.x = 1000;
+    coast_right.player.y = 100;
+    coast_right.player.x_vel = 1;
+    coast_right.player.is_airborne = true;
+    coast_right.player.is_physics_active = true;
+    dispatcher.run_tick(coast_right);
+    expect(
+        coast_right.player.x == 1008 && coast_right.player.x_vel == 0 &&
+            coast_right.player.last_step_dir == 1,
+        "airborne right coast must step to x = 1008 with last_step_dir == 1");
+    expect(coast_right.flags.level_transition_pending &&
+               coast_right.pending_room_transition.has_value() &&
+               coast_right.pending_room_transition->target_room == 0U,
+           "coasting into right edge without input must trigger transition");
+  }
+
+  // 5. Swimming right edge at {992, 528, 560} in Level 0 Room 1.
+  {
+    auto make_swim_state = [&]() {
+      comic2::RuntimeState swim;
+      swim.current_level = 0;
+      swim.current_room = 1;
+      swim.level_data = comic2::get_level_runtime_data(0);
+      swim.room_grid = make_open_grid(64, 40, 0x30U);
+      swim.has_loaded_tile_thresholds = true;
+      swim.tile_ceiling_threshold = 0x10;
+      swim.tile_hazard_bounds[0] = 0x20;
+      swim.tile_water_threshold = 0x40;
+      swim.player.is_swimming = true;
+      swim.player.is_physics_active = true;
+      return swim;
+    };
+
+    auto swim_away = make_swim_state();
+    swim_away.player.x = 1000;
+    swim_away.player.y = 544;
+    swim_away.input.left_pressed = true;
+    dispatcher.run_tick(swim_away);
+    expect(swim_away.player.x == 992 && swim_away.player.last_step_dir == -1,
+           "swimming left must step to x = 992 and record last_step_dir == -1");
+    expect(!swim_away.flags.level_transition_pending,
+           "swimming left onto 32px right edge must not trigger transition");
+
+    auto swim_into = make_swim_state();
+    swim_into.player.x = 984;
+    swim_into.player.y = 544;
+    swim_into.player.x_vel = 1;
+    dispatcher.run_tick(swim_into);
+    expect(swim_into.player.x == 992 && swim_into.player.x_vel == 0 &&
+               swim_into.player.last_step_dir == 1,
+           "swimming right coast must step to x = 992 with last_step_dir == 1");
+    expect(swim_into.flags.level_transition_pending &&
+               swim_into.pending_room_transition.has_value() &&
+               swim_into.pending_room_transition->target_level ==
+                   std::optional<std::uint16_t>(1U) &&
+               swim_into.pending_room_transition->target_room == 0U,
+           "swimming right into 32px right edge without input must trigger "
+           "transition");
+  }
+}
+
 void test_level_transition_right_edge_reloads_target_room_from_assets() {
   const auto root = std::filesystem::temp_directory_path() /
                     "comic2_transition_right_edge_assets";
@@ -2038,6 +2405,75 @@ void test_descriptor_animation_cycling() {
   }
 }
 
+void test_left_edge_fallback_transition_preserves_8px_alignment() {
+  comic2::GameDispatcher dispatcher;
+  comic2::install_default_stage_hooks(dispatcher);
+
+  comic2::RuntimeState state;
+  state.level_data = nullptr;
+  state.current_room = 1;
+  state.player.x = -1;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+
+  const auto tick = dispatcher.run_tick(state);
+  expect(tick.stage == comic2::DispatchStage::GroundedPhysics,
+         "left-edge fallback transition should run in grounded physics");
+  expect(state.flags.level_transition_pending &&
+             state.pending_room_transition.has_value(),
+         "left-edge fallback from room > 0 must schedule transition");
+  expect(state.pending_room_transition->target_room == 0U &&
+             state.pending_room_transition->target_player_x == 304,
+         "left-edge fallback spawn must be 8-px aligned (x=304)");
+
+  // Wide room (> 320 px): uses room_width - 16.
+  {
+    comic2::RuntimeState wide_state;
+    wide_state.level_data = nullptr;
+    wide_state.current_room = 1;
+    wide_state.room_grid.tile_w = 40;
+    wide_state.player.x = -1;
+    wide_state.player.is_airborne = false;
+    wide_state.player.is_physics_active = true;
+
+    const auto wide_tick = dispatcher.run_tick(wide_state);
+    expect(wide_tick.stage == comic2::DispatchStage::GroundedPhysics,
+           "wide-room left-edge fallback transition should run in grounded "
+           "physics");
+    expect(wide_state.flags.level_transition_pending &&
+               wide_state.pending_room_transition.has_value(),
+           "wide-room left-edge fallback from room > 0 must schedule "
+           "transition");
+    expect(wide_state.pending_room_transition->target_room == 0U &&
+               wide_state.pending_room_transition->target_player_x == 624,
+           "wide-room left-edge fallback spawn must use room_width - 16 "
+           "(x=624)");
+  }
+
+  // Minimal room (16 px): clamped >= 0.
+  {
+    comic2::RuntimeState narrow_state;
+    narrow_state.level_data = nullptr;
+    narrow_state.current_room = 1;
+    narrow_state.room_grid.tile_w = 1;
+    narrow_state.player.x = -1;
+    narrow_state.player.is_airborne = false;
+    narrow_state.player.is_physics_active = true;
+
+    const auto narrow_tick = dispatcher.run_tick(narrow_state);
+    expect(narrow_tick.stage == comic2::DispatchStage::GroundedPhysics,
+           "minimal-room left-edge fallback transition should run in grounded "
+           "physics");
+    expect(narrow_state.flags.level_transition_pending &&
+               narrow_state.pending_room_transition.has_value(),
+           "minimal-room left-edge fallback from room > 0 must schedule "
+           "transition");
+    expect(narrow_state.pending_room_transition->target_room == 0U &&
+               narrow_state.pending_room_transition->target_player_x == 0,
+           "minimal-room left-edge fallback spawn must clamp at x=0");
+  }
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2086,6 +2522,9 @@ void run_dispatcher_tests() {
   test_input_fallback_arms_grounded_physics_for_next_tick();
   test_transition_completion_finalizes_room_and_player_position();
   test_level_transition_loads_room_tilemap();
+  test_level_transition_clamps_camera_to_new_room_and_bezel_height();
+  test_room_edge_transition_does_not_ping_pong_when_idle_or_moving_away();
+  test_transition_zone_vertical_warp_vehicle_coast_and_swim();
   test_level_transition_right_edge_reloads_target_room_from_assets();
   test_level_transition_left_edge_room0_clamps_without_transition();
   test_level_transition_failure_preserves_prior_runtime_state();
@@ -2097,4 +2536,5 @@ void run_dispatcher_tests() {
   test_boss_encounter_phases_and_combat();
   test_hostile_enemy_projectiles_and_player_damage();
   test_descriptor_animation_cycling();
+  test_left_edge_fallback_transition_preserves_8px_alignment();
 }

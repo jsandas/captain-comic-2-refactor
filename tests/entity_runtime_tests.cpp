@@ -71,7 +71,10 @@ void test_entity_damage_and_invulnerability_flow() {
   expect(state.player.hp == 7, "damage should reduce player hp");
   expect(state.player.invuln_ticks == 12,
          "damage should start invulnerability timer");
-  expect(state.player.x < 50, "damage should apply knockback recoil");
+  expect(state.player.damage_recoil_ticks == 4,
+         "damage should start hurt recoil timer");
+  expect(state.player.x == 50 && state.player.y == 50,
+         "enemy contact damage must preserve 8-px grid alignment (1000:3004)");
 }
 
 void test_damage_sets_hurt_animation_state() {
