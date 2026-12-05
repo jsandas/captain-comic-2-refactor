@@ -278,29 +278,54 @@ void test_spawn_player_projectile_with_facing() {
          "projectile y should be player y + 8 when grounded");
   expect(projectiles[0].x_vel == 0x0010,
          "projectile x_vel should be positive when facing right");
-  expect(projectiles[0].y_vel == -0x000C,
-         "projectile y_vel should be negative (upward arc)");
+  expect(projectiles[0].y_vel == 0,
+         "projectile y_vel should be 0 for straight horizontal flight");
   expect(projectiles[0].active, "projectile should be active");
 }
 
 void test_spawn_player_projectile_airborne_adjustment() {
   std::vector<comic2::ProjectileState> projectiles;
 
-  comic2::ProjectileSpawnParams params;
-  params.x = 100;
-  params.y = 50;
-  params.facing_right = false;
-  params.is_airborne = true;
-  params.firepower = 1;
+  comic2::ProjectileSpawnParams upright_params;
+  upright_params.x = 100;
+  upright_params.y = 50;
+  upright_params.facing_right = false;
+  upright_params.is_airborne = true;
+  upright_params.is_swimming = false;
+  upright_params.firepower = 1;
 
-  comic2::spawn_player_projectile(projectiles, params);
+  comic2::spawn_player_projectile(projectiles, upright_params);
 
-  expect_eq(projectiles.size(), 1, "should spawn one projectile");
+  expect_eq(projectiles.size(), 1, "should spawn one upright projectile");
+  expect(projectiles[0].x == 104,
+         "upright projectile x should be player.x + 4");
   expect(
       projectiles[0].x_vel == -0x0010,
       "projectile x_vel should remain -0x0010 when facing left and airborne");
-  expect(projectiles[0].y == 54,
-         "projectile y should be player y + 4 when airborne");
+  expect(projectiles[0].y == 58,
+         "upright projectile y should be player y + 8 (even when airborne)");
+
+  comic2::ProjectileSpawnParams swim_right_params;
+  swim_right_params.x = 100;
+  swim_right_params.y = 50;
+  swim_right_params.facing_right = true;
+  swim_right_params.is_swimming = true;
+  swim_right_params.firepower = 1;
+  comic2::spawn_player_projectile(projectiles, swim_right_params);
+  expect_eq(projectiles.size(), 2, "should spawn swimming right projectile");
+  expect(projectiles[1].x == 120,
+         "swimming right projectile x should add +16 for 32x16 swim body");
+  expect(projectiles[1].y == 54,
+         "swimming projectile y should be player.y + 4");
+
+  comic2::ProjectileSpawnParams swim_left_params = swim_right_params;
+  swim_left_params.facing_right = false;
+  comic2::spawn_player_projectile(projectiles, swim_left_params);
+  expect_eq(projectiles.size(), 3, "should spawn swimming left projectile");
+  expect(projectiles[2].x == 104,
+         "swimming left projectile x should be player.x + 4");
+  expect(projectiles[2].y == 54,
+         "swimming left projectile y should be player.y + 4");
 }
 
 void test_projectile_tile_collision_detection() {
@@ -308,16 +333,25 @@ void test_projectile_tile_collision_detection() {
   room_grid.tile_w = 40;
   room_grid.tile_h = 24;
   room_grid.row_pointers.resize(24, 0);
-  room_grid.tile_data.resize(40 * 24 * 2, 0x01);
+  room_grid.tile_data.assign(40 * 24, 0x50); // passable open air
 
   comic2::ProjectileState projectile;
   projectile.x = 50;
   projectile.y = 50;
   projectile.active = true;
 
-  const bool collision =
-      comic2::check_projectile_tile_collision(projectile, room_grid);
-  expect(collision, "projectile should collide with non-zero tile");
+  // Open-air tile (0x50 > 0x1C) and water tile (0x2D > 0x1C) must not block.
+  expect(!comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile must pass through non-zero open-air tile (> wall "
+         "threshold)");
+  comic2::set_tile_at_pixels(room_grid, 53, 53, 0x2D);
+  expect(!comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile must pass through water tile (> wall threshold)");
+
+  // Solid wall tile (0x01 <= 0x1C) must collide.
+  comic2::set_tile_at_pixels(room_grid, 53, 53, 0x01);
+  expect(comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile should collide with solid wall tile (<= wall threshold)");
 }
 
 void test_projectile_viewport_culling() {
@@ -335,7 +369,7 @@ void test_projectile_viewport_culling() {
       empty_grid, 100, 0, 200, 152);
 
   expect(!projectiles[0].active, "projectile should deactivate when outside "
-                                 "viewport bounds (x < viewport_min_x - 8)");
+                                 "viewport bounds (x < viewport_min_x)");
 }
 
 void test_projectile_anim_frame_cycles() {

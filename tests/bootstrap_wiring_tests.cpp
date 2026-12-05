@@ -703,9 +703,12 @@ void test_render_bootstrap_frame_renders_active_projectiles() {
   const auto &frame_with_active = with_active_projectile.last_frame();
   const auto &frame_with_inactive = with_inactive_projectile.last_frame();
 
-  const auto color_without = read_color_index(frame_without, 8, 8);
-  const auto color_with_active = read_color_index(frame_with_active, 8, 8);
-  const auto color_with_inactive = read_color_index(frame_with_inactive, 8, 8);
+  // Probe the opaque core of the 8x8 fireball sprite at offset (3, 3) ->
+  // (11, 11) (the sprite's (0, 0) corner is transparent padding).
+  const auto color_without = read_color_index(frame_without, 11, 11);
+  const auto color_with_active = read_color_index(frame_with_active, 11, 11);
+  const auto color_with_inactive =
+      read_color_index(frame_with_inactive, 11, 11);
 
   check(color_with_active != color_without,
         "active projectiles should change the rendered frame at their sprite "
@@ -1129,6 +1132,103 @@ void test_render_loop_drives_live_frontend_lifecycle() {
   set_test_env("COMIC2_INPUT_JUMP", "0", 1);
 }
 
+void test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room() {
+  auto state = comic2::make_default_runtime_state();
+  state.bezel_frame = comic2::Ega4PlaneImage{};
+  state.bezel_frame->width_bytes = 40U;
+  state.bezel_frame->height_rows = 200U;
+  state.bezel_frame->row_span_bytes = 0x1F40U;
+  for (auto &plane : state.bezel_frame->planes) {
+    plane.assign(8000U, 0x00U);
+  }
+
+  // Wide 64x16 room filled with non-zero open air (0x50), solid floor at
+  // row 7 (y=112), and a solid wall column at col 40 (x=640..655).
+  state.room_grid.tile_w = 64U;
+  state.room_grid.tile_h = 16U;
+  state.room_grid.tile_data.assign(64U * 16U, 0x50U);
+  state.room_grid.row_pointers.resize(16U);
+  for (std::size_t row = 0; row < 16U; ++row) {
+    state.room_grid.row_pointers[row] = static_cast<std::uint16_t>(row * 64U);
+    state.room_grid.tile_data[row * 64U + 40U] = 0x01U;
+  }
+  for (std::size_t col = 0; col < 64U; ++col) {
+    state.room_grid.tile_data[7U * 64U + col] = 0x01U;
+  }
+  state.tile_ceiling_threshold = 28U;
+  state.tile_hazard_bounds[0] = 42U;
+  state.tile_water_threshold = -1;
+  state.has_loaded_tile_thresholds = true;
+
+  comic2::Ega4PlaneImage empty_tile{};
+  empty_tile.width_bytes = 2U;
+  empty_tile.height_rows = 16U;
+  empty_tile.row_span_bytes = 32U;
+  for (auto &plane : empty_tile.planes) {
+    plane.assign(32U, 0x00U);
+  }
+  state.level_tileset.assign(0x51U, empty_tile);
+
+  state.player.x = 568;
+  state.player.y = 80;
+  state.player.facing_right = true;
+  state.player.firepower = 1U;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+  state.camera_x = 464;
+  state.camera_y = 0;
+  state.input.fire_pressed = true;
+
+  auto dispatcher = comic2::make_default_game_dispatcher();
+  dispatcher.run_tick(state);
+
+  check(state.projectiles.size() == 1U && state.projectiles[0].active,
+        "fireball must stay active in open-air scrolled room (x > 319)");
+  check(state.projectiles[0].x == 588 && state.projectiles[0].y == 88 &&
+            state.projectiles[0].y_vel == 0,
+        "fireball must spawn at (568+4+16, 80+8) and fly horizontally");
+
+  comic2::MemoryFramePresenter presenter;
+  comic2::render_bootstrap_frame(presenter, state);
+  const auto &frame = presenter.last_frame();
+  const auto &fireball_sprites = comic2::get_embedded_fireball_sprites();
+  check(!fireball_sprites.empty(), "embedded fireball sprites must be decoded");
+  const auto &fb = fireball_sprites[0];
+
+  const std::int32_t sx0 =
+      state.projectiles[0].x - state.camera_x + comic2::kPlayfieldX;
+  const std::int32_t sy0 =
+      state.projectiles[0].y - state.camera_y + comic2::kPlayfieldY;
+  for (std::size_t py = 0; py < fb.height_rows; ++py) {
+    for (std::size_t px = 0; px < fb.width_pixels; ++px) {
+      const std::size_t byte_idx = py * ((fb.width_pixels + 7U) / 8U) + px / 8U;
+      const std::uint8_t bit = static_cast<std::uint8_t>(7U - (px % 8U));
+      const bool keep_bg = ((fb.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+      if (!keep_bg) {
+        std::uint8_t expected = 0U;
+        for (std::size_t plane = 0; plane < 4U; ++plane) {
+          if (((fb.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+            expected |= static_cast<std::uint8_t>(1U << plane);
+          }
+        }
+        const std::uint8_t actual =
+            read_color_index(frame, static_cast<std::size_t>(sx0 + px),
+                             static_cast<std::size_t>(sy0 + py));
+        check(actual == expected,
+              "fireball opaque pixel must match embedded 8x8 fireball sprite");
+      }
+    }
+  }
+
+  // Advance until the fireball hits the solid wall at x=640 (tile <= 28).
+  state.input.fire_pressed = false;
+  for (int tick = 0; tick < 5 && state.projectiles[0].active; ++tick) {
+    dispatcher.run_tick(state);
+  }
+  check(!state.projectiles[0].active,
+        "fireball must deactivate upon hitting solid wall tile (<= 28)");
+}
+
 void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
   auto make_state_with_white_tiles_and_bezel = []() {
     auto state = comic2::make_default_runtime_state();
@@ -1430,4 +1530,5 @@ void run_bootstrap_wiring_tests() {
   test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles();
   test_render_bootstrap_frame_preserves_colors_during_active_transition();
   test_render_loop_drives_live_frontend_lifecycle();
+  test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room();
 }

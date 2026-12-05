@@ -5,6 +5,7 @@
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/renderer.hpp"
+#include "comic2/resource_loader.hpp"
 
 namespace {
 
@@ -216,11 +217,17 @@ void test_runtime_projectile_render_prefers_level_sprite_record() {
   state.projectiles.push_back(comic2::ProjectileState{0, 0, 0, 0, 1, true});
 
   comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0x00U);
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(
-      read_surface_color(frame, 0, 0) == 0x01,
-      "projectile sprite path should prefer the decoded level sprite record");
+  const auto &fireball_sprites = comic2::get_embedded_fireball_sprites();
+  expect(!fireball_sprites.empty(),
+         "embedded fireball sprite sheet must be available");
+  expect(read_surface_color(frame, 0, 0) == 0x00,
+         "transparent corner of embedded fireball must preserve background");
+  expect(read_surface_color(frame, 3, 3) == 0x0F,
+         "projectile render must draw embedded 8x8 fireball sprite regardless "
+         "of level_sprites contents");
 }
 
 void test_runtime_entity_render_selects_16x16_records_for_behavior_types() {
@@ -250,10 +257,13 @@ void test_runtime_projectile_render_selects_16x8_records() {
   state.projectiles.push_back(comic2::ProjectileState{0, 0, 0, 0, 0, true});
 
   comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0x00U);
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(read_surface_color(frame, 0, 0) == 0x01,
-         "projectile mapping should select a decoded 16x8 record");
+  expect(read_surface_color(frame, 3, 3) == 0x0F &&
+             read_surface_color(frame, 2, 1) == 0x0E,
+         "projectile render must blit the authentic embedded 8x8 fireball "
+         "sprite");
 }
 
 void test_runtime_sprite_render_falls_back_when_records_are_unavailable() {
@@ -277,9 +287,9 @@ void test_runtime_sprite_render_falls_back_when_records_are_unavailable() {
   frame.clear();
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(read_surface_color(frame, 0, 0) != 0x00,
-         "projectile render should still use the placeholder sprite when no "
-         "level records exist");
+  expect(read_surface_color(frame, 3, 3) == 0x0F,
+         "projectile render should draw embedded fireball even when no level "
+         "records exist");
 }
 
 void test_invulnerability_blink_visibility_uses_tick_parity() {

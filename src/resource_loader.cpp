@@ -767,6 +767,14 @@ const std::vector<MaskedSpriteRecord> &get_embedded_comic_walk_sprites() {
   return kSprites;
 }
 
+const std::vector<MaskedSpriteRecord> &get_embedded_fireball_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    auto decoded = decode_masked_sprite_sheet(detail::kSegStackFireballSprites);
+    return decoded.value_or(std::vector<MaskedSpriteRecord>{});
+  }();
+  return kSprites;
+}
+
 const std::vector<MaskedSpriteRecord> &get_embedded_menu_sprites() {
   static const std::vector<MaskedSpriteRecord> kSprites = []() {
     auto decoded = decode_masked_sprite_sheet(detail::kSegStackMenuSprites);

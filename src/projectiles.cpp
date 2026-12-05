@@ -9,7 +9,8 @@
 namespace comic2 {
 
 bool try_player_fire_projectile(RuntimeState &state) {
-  if (state.player.weapon_cooldown > 0 || state.player.firepower == 0) {
+  if (state.player.weapon_cooldown > 0 || state.player.firepower == 0 ||
+      state.player.fireball_meter_counter == 0) {
     return false;
   }
 
@@ -30,6 +31,7 @@ bool try_player_fire_projectile(RuntimeState &state) {
       .firepower = state.player.firepower,
       .facing_right = state.player.facing_right,
       .is_airborne = state.player.is_airborne,
+      .is_swimming = state.player.is_swimming,
   };
 
   spawn_player_projectile(state.projectiles, params, &state);
@@ -50,14 +52,19 @@ void spawn_player_projectile(std::vector<ProjectileState> &projectiles,
                              RuntimeState *state) {
   const std::int16_t x_vel = params.facing_right ? 0x0010 : -0x0010;
 
-  std::int16_t y = params.y + 4;
-  if (!params.is_airborne) {
-    y += 4;
+  // Authentic spawn coordinates (1000:5cfa..5d2b):
+  // x = player.x + 4 (+ 16 when swimming right for the 32x16 swim body)
+  // y = player.y + (is_swimming ? 4 : 8)
+  std::int16_t x = static_cast<std::int16_t>(params.x + 4);
+  if (params.facing_right && params.is_swimming) {
+    x = static_cast<std::int16_t>(x + 16);
   }
-  std::int16_t y_vel = -0x000C;
+  const std::int16_t y =
+      static_cast<std::int16_t>(params.y + (params.is_swimming ? 4 : 8));
+  const std::int16_t y_vel = 0;
 
   ProjectileState projectile;
-  projectile.x = params.x + 4;
+  projectile.x = x;
   projectile.y = y;
   projectile.x_vel = x_vel;
   projectile.y_vel = y_vel;
@@ -71,7 +78,8 @@ void spawn_player_projectile(std::vector<ProjectileState> &projectiles,
 }
 
 bool check_projectile_tile_collision(const ProjectileState &projectile,
-                                     const RoomTileGrid &room_grid) {
+                                     const RoomTileGrid &room_grid,
+                                     std::int16_t solid_wall_threshold) {
   const std::int16_t probe_x = projectile.x + 3;
   const std::int16_t probe_y = projectile.y + 3;
 
@@ -80,16 +88,14 @@ bool check_projectile_tile_collision(const ProjectileState &projectile,
     return false;
   }
 
-  return tile_id.value() != 0;
+  return static_cast<std::int16_t>(*tile_id) <= solid_wall_threshold;
 }
 
-void update_projectiles(std::vector<ProjectileState> &projectiles,
-                        const ProjectileBounds &bounds,
-                        const RoomTileGrid &room_grid,
-                        std::int16_t viewport_min_x,
-                        std::int16_t viewport_min_y,
-                        std::int16_t viewport_width_pixels,
-                        std::int16_t viewport_height_pixels) {
+void update_projectiles(
+    std::vector<ProjectileState> &projectiles, const ProjectileBounds &bounds,
+    const RoomTileGrid &room_grid, std::int16_t viewport_min_x,
+    std::int16_t viewport_min_y, std::int16_t viewport_width_pixels,
+    std::int16_t viewport_height_pixels, std::int16_t solid_wall_threshold) {
   const std::int16_t viewport_max_x = viewport_min_x + viewport_width_pixels;
   const std::int16_t viewport_max_y = viewport_min_y + viewport_height_pixels;
 
@@ -104,17 +110,18 @@ void update_projectiles(std::vector<ProjectileState> &projectiles,
     projectile.anim_frame =
         static_cast<std::int16_t>((projectile.anim_frame + 1) % 8);
 
-    const bool outside_viewport = (projectile.x < viewport_min_x - 8) ||
-                                  (projectile.x > viewport_max_x + 8) ||
-                                  (projectile.y < viewport_min_y - 8) ||
-                                  (projectile.y > viewport_max_y + 8);
+    const bool outside_viewport = (projectile.x < viewport_min_x) ||
+                                  (projectile.x > viewport_max_x - 8) ||
+                                  (projectile.y < viewport_min_y) ||
+                                  (projectile.y > viewport_max_y - 8);
 
     if (outside_viewport) {
       projectile.active = false;
       continue;
     }
 
-    if (check_projectile_tile_collision(projectile, room_grid)) {
+    if (check_projectile_tile_collision(projectile, room_grid,
+                                        solid_wall_threshold)) {
       projectile.active = false;
       continue;
     }
@@ -135,7 +142,9 @@ void advance_runtime_projectiles(RuntimeState &state,
   if (state.player.weapon_cooldown > 0) {
     --state.player.weapon_cooldown;
   }
-  if (state.input.fire_pressed) {
+  if (state.input.fire_pressed && state.player.active_action_mode == 0U &&
+      !state.transition_state.active && !state.transition_state.player_frozen &&
+      state.player.death_freeze_ticks == 0U && !state.player.is_hover_active) {
     try_player_fire_projectile(state);
   }
   if (state.player.corkscrew_equipped) {
@@ -146,9 +155,10 @@ void advance_runtime_projectiles(RuntimeState &state,
       }
     }
   }
+  const std::int16_t wall_threshold = effective_wall_threshold(state);
   update_projectiles(state.projectiles, bounds, state.room_grid, viewport_min_x,
                      viewport_min_y, viewport_width_pixels,
-                     viewport_height_pixels);
+                     viewport_height_pixels, wall_threshold);
 }
 
 } // namespace comic2

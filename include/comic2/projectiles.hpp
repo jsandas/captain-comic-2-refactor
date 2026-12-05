@@ -35,10 +35,15 @@ struct ProjectileSpawnParams {
   std::uint8_t firepower = 1;
   bool facing_right = true;
   bool is_airborne = false;
+  bool is_swimming = false;
 };
 
-// Default weapon cooldown in ticks between shots (matching DOS 0x14 / 20 ticks)
-inline constexpr std::uint8_t kDefaultWeaponCooldownTicks = 20;
+// Authentic DOS firing rate (1000:26d8..26f4, 1000:5ceb): no per-shot
+// cooldown; Comic can fire a new fireball as soon as an active slot frees up
+// (by leaving the screen, hitting a solid wall, or contacting an enemy) while
+// firepower > 0 and fireball_meter_counter > 0. (ds:0x08a8 = 0x14 is the
+// item-placement flash timer, not a weapon cooldown.)
+inline constexpr std::uint8_t kDefaultWeaponCooldownTicks = 0;
 
 // Maximum firepower progression level (Levels 1-5, DS:0x08ac)
 inline constexpr std::uint8_t kMaxFirepowerLevel = 5;
@@ -61,7 +66,8 @@ void update_projectiles(std::vector<ProjectileState> &projectiles,
                         std::int16_t viewport_min_x,
                         std::int16_t viewport_min_y,
                         std::int16_t viewport_width_pixels,
-                        std::int16_t viewport_height_pixels);
+                        std::int16_t viewport_height_pixels,
+                        std::int16_t solid_wall_threshold = 0x1C);
 
 void advance_runtime_projectiles(RuntimeState &state,
                                  const ProjectileBounds &bounds,
@@ -71,6 +77,7 @@ void advance_runtime_projectiles(RuntimeState &state,
                                  std::int16_t viewport_height_pixels);
 
 bool check_projectile_tile_collision(const ProjectileState &projectile,
-                                     const RoomTileGrid &room_grid);
+                                     const RoomTileGrid &room_grid,
+                                     std::int16_t solid_wall_threshold = 0x1C);
 
 } // namespace comic2
