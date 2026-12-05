@@ -23,15 +23,13 @@
 namespace comic2 {
 
 namespace {
-// Comic's in-game frame set is the EXE-embedded walk sprite block
-// (kSegStackComicWalkSprites: three frames facing right + the mirrored three
-// facing left). The per-level sprite sheet records are monster/prop graphics
-// (level 1's records 0-2 are the walking-plant entity frames) and must not be
-// used for the player.
-constexpr std::size_t kComicFacingFrames = 3U;
-
+// Comic's in-game frame set is the EXE-embedded player sprite block
+// (kSegStackComicPlayerSprites: 17 poses facing right from SEG_STACK:0x4882
+// followed by 17 poses facing left from SEG_STACK:0x4860). The per-level
+// sprite sheet records are monster/prop graphics (level 1's records 0-2 are
+// the walking-plant entity frames) and must not be used for the player.
 std::size_t comic_facing_base(const RuntimeState &state) {
-  return state.player.facing_right ? 0U : kComicFacingFrames;
+  return state.player.facing_right ? 0U : kComicSpritesPerFacing;
 }
 
 std::size_t comic_pose_index(const RuntimeState &state) {
@@ -41,12 +39,16 @@ std::size_t comic_pose_index(const RuntimeState &state) {
   // Get base offset for this animation state
   const std::size_t state_offset = get_state_frame_offset(animation_state);
 
-  // For animated states, add the animation frame count
+  // For animated states (WalkCycle, Swim, Wand, Hover, Pickaxe), DOS cycles
+  // animation_frame as 1 -> 2 -> 3 -> 1; map 1-based frames to 0..2 (with
+  // 0 safely mapping to 0).
   if (is_animated_state(animation_state)) {
-    // All animated states use 3 frames (0, 1, 2), wrap animation_frame modulo 3
-    const std::uint8_t wrapped_frame =
-        static_cast<std::uint8_t>(state.player.animation_frame % 3U);
-    return state_offset + static_cast<std::size_t>(wrapped_frame);
+    const std::uint8_t zero_based_frame =
+        (state.player.animation_frame == 0U)
+            ? 0U
+            : static_cast<std::uint8_t>((state.player.animation_frame - 1U) %
+                                        3U);
+    return state_offset + static_cast<std::size_t>(zero_based_frame);
   }
 
   // For non-animated states, just return the state offset
@@ -59,7 +61,8 @@ std::size_t fallback_player_sprite_frame_index(const RuntimeState &state) {
 
 bool has_valid_player_sprite_sheet(const RuntimeState &state) {
   (void)state;
-  return get_embedded_comic_walk_sprites().size() >= kComicFacingFrames * 2U;
+  return get_embedded_comic_player_sprites().size() >=
+         kComicSpritesPerFacing * 2U;
 }
 
 std::size_t mapped_player_sprite_frame_index(const RuntimeState &state) {
@@ -71,7 +74,7 @@ bool draw_level_sprite_record(EgaPlanarSurface &frame,
                               std::size_t sprite_index,
                               std::int32_t x_offset = 0,
                               std::int32_t y_offset = 0) {
-  const auto &comic_frames = get_embedded_comic_walk_sprites();
+  const auto &comic_frames = get_embedded_comic_player_sprites();
   if (sprite_index >= comic_frames.size()) {
     return false;
   }
@@ -97,8 +100,18 @@ bool draw_level_sprite_record(EgaPlanarSurface &frame,
   }
 
   const auto vp = resolve_playfield_viewport(state, frame);
-  const std::int32_t px = state.player.x - state.camera_x + x_offset;
+  std::int32_t px = state.player.x - state.camera_x + x_offset;
   const std::int32_t py = state.player.y - state.camera_y + y_offset;
+  const auto animation_state =
+      static_cast<PlayerAnimationState>(state.player.animation_state);
+  const bool is_left_extended_tool =
+      (animation_state == PlayerAnimationState::Wand ||
+       animation_state == PlayerAnimationState::Pickaxe) &&
+      (state.player.action_dir == 2U ||
+       (state.player.action_dir == 0U && !state.player.facing_right));
+  if (is_left_extended_tool) {
+    px -= 8;
+  }
   if (!is_sprite_in_viewport(px, py,
                              static_cast<std::int32_t>(record.width_pixels),
                              static_cast<std::int32_t>(record.height_rows),

@@ -72,6 +72,7 @@ load_frpak_fullscreen(const std::filesystem::path &path);
 const Ega4PlaneImage &get_embedded_starfield_screen();
 const Ega4PlaneImage &get_embedded_credits_overlay();
 const Ega4PlaneImage &get_embedded_config_prompt_overlay();
+const std::vector<MaskedSpriteRecord> &get_embedded_comic_player_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_comic_walk_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_menu_sprites();
 

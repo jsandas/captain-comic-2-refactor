@@ -802,11 +802,22 @@ void handle_attack_animation(RuntimeState &state) {
         static_cast<std::uint8_t>(state.player.attack_overlay_ticks - 1U);
   }
 
-  state.player.animation_state =
-      static_cast<std::uint8_t>(PlayerAnimationState::Attack);
-  if (state.player.attack_overlay_ticks == 0) {
+  if (state.player.is_swimming) {
     state.player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+        static_cast<std::uint8_t>(PlayerAnimationState::Swim);
+  } else if (state.player.is_hover_active) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Hover);
+  } else if (state.player.is_airborne) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Jump);
+  } else {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Attack);
+    if (state.player.attack_overlay_ticks == 0) {
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    }
   }
 }
 

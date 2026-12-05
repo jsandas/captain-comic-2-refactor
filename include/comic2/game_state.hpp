@@ -75,10 +75,15 @@ enum class PlayerAnimationState : std::uint8_t {
   WallClimb = 11,
 };
 
+constexpr std::size_t kComicSpritesPerFacing = 17U;
 constexpr std::size_t kAnimationFrameOffsetIdle = 0U;
+constexpr std::size_t kAnimationFrameOffsetWalk = 1U;
+constexpr std::size_t kAnimationFrameOffsetJump = 4U;
+constexpr std::size_t kAnimationFrameOffsetSwim = 5U;
+constexpr std::size_t kAnimationFrameOffsetWand = 8U;
+constexpr std::size_t kAnimationFrameOffsetHover = 11U;
+constexpr std::size_t kAnimationFrameOffsetPickaxe = 14U;
 constexpr std::size_t kAnimationFrameOffsetWallClimb = 0U;
-constexpr std::size_t kAnimationFrameOffsetSwim = 0U;
-constexpr std::size_t kAnimationFrameOffsetJump = 1U;
 constexpr std::size_t kAnimationFrameOffsetAttack = 0U;
 constexpr std::size_t kAnimationFrameOffsetHurt = 0U;
 constexpr std::size_t kAnimationFrameOffsetDeath = 0U;
@@ -93,6 +98,8 @@ inline bool is_animated_state(PlayerAnimationState state) {
 
 inline std::size_t get_state_frame_offset(PlayerAnimationState state) {
   switch (state) {
+  case PlayerAnimationState::WalkCycle:
+    return kAnimationFrameOffsetWalk;
   case PlayerAnimationState::WallClimb:
     return kAnimationFrameOffsetWallClimb;
   case PlayerAnimationState::Swim:
@@ -100,6 +107,12 @@ inline std::size_t get_state_frame_offset(PlayerAnimationState state) {
   case PlayerAnimationState::Jump:
   case PlayerAnimationState::JumpFall:
     return kAnimationFrameOffsetJump;
+  case PlayerAnimationState::Wand:
+    return kAnimationFrameOffsetWand;
+  case PlayerAnimationState::Hover:
+    return kAnimationFrameOffsetHover;
+  case PlayerAnimationState::Pickaxe:
+    return kAnimationFrameOffsetPickaxe;
   case PlayerAnimationState::Attack:
     return kAnimationFrameOffsetAttack;
   case PlayerAnimationState::Hurt:

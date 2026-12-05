@@ -138,28 +138,57 @@ void test_runtime_palette_loader_uses_ega_table() {
 void test_player_sprite_frame_selection_uses_animation_state() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.animation_state =
-      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
-  state.player.animation_frame = 3;
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 0U,
+         "idle state should resolve to the idle pose frame");
 
-  const auto frame = comic2::select_player_sprite_frame(state);
-  expect(frame == 0, "walk cycle frame should wrap over the 3-frame cycle");
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 1U,
+         "walk cycle frame 1 should resolve to walk sprite 1");
+  state.player.animation_frame = 2;
+  expect(comic2::select_player_sprite_frame(state) == 2U,
+         "walk cycle frame 2 should resolve to walk sprite 2");
+  state.player.animation_frame = 3;
+  expect(comic2::select_player_sprite_frame(state) == 3U,
+         "walk cycle frame 3 should resolve to walk sprite 3");
+  state.player.animation_frame = 4;
+  expect(comic2::select_player_sprite_frame(state) == 1U,
+         "walk cycle frame 4 should wrap back to walk sprite 1");
 
   state.player.animation_state =
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpRise);
-  expect(comic2::select_player_sprite_frame(state) == 1,
+  expect(comic2::select_player_sprite_frame(state) == 4U,
          "jump-rise state should resolve to the jump pose frame");
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpFall);
+  expect(comic2::select_player_sprite_frame(state) == 4U,
+         "jump-fall state should resolve to the jump pose frame");
 }
 
 void test_player_sprite_frame_selection_uses_facing_direction() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.player.facing_right = false;
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 17U,
+         "left-facing idle should resolve to left idle sprite");
+
   state.player.animation_state =
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
   state.player.animation_frame = 2;
-  state.player.facing_right = false;
+  expect(comic2::select_player_sprite_frame(state) == 19U,
+         "left-facing walk cycle frame 2 should use the mirrored frame block");
 
-  const auto frame = comic2::select_player_sprite_frame(state);
-  expect(frame == 5,
-         "left-facing walk cycle should use the mirrored frame block");
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Jump);
+  expect(comic2::select_player_sprite_frame(state) == 21U,
+         "left-facing jump should resolve to left jump sprite");
 }
 
 void test_runtime_entity_render_prefers_level_sprite_record() {

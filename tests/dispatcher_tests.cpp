@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/bootstrap.hpp"
 #include "comic2/default_handlers.hpp"
 #include "comic2/dispatcher.hpp"
 #include "comic2/entity_physics.hpp"
@@ -2474,6 +2475,70 @@ void test_left_edge_fallback_transition_preserves_8px_alignment() {
   }
 }
 
+void test_shooting_fireball_underwater_keeps_swim_sprite() {
+  for (const bool facing_right : {true, false}) {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.room_grid.tile_w = 20;
+    state.room_grid.tile_h = 12;
+    state.room_grid.tile_data.assign(20U * 12U, 45U);
+    state.room_grid.row_pointers.resize(12U);
+    for (std::uint16_t row = 0; row < 12U; ++row) {
+      state.room_grid.row_pointers[row] = static_cast<std::uint16_t>(row * 20U);
+    }
+    state.tile_ceiling_threshold = 28U;
+    state.tile_hazard_bounds[0] = 42U;
+    state.tile_water_threshold = 51;
+    state.has_loaded_tile_thresholds = true;
+
+    state.player.x = 64;
+    state.player.y = 80;
+    state.player.facing_right = facing_right;
+    state.player.is_swimming = true;
+    state.player.is_airborne = false;
+    state.player.is_physics_active = false;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim);
+    state.player.animation_frame = 1U;
+    state.player.firepower = 2U;
+    state.player.weapon_cooldown = 0U;
+    state.input.fire_pressed = true;
+
+    comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
+    dispatcher.set_trace_enabled(true);
+
+    const std::size_t swim_min = facing_right ? 5U : 22U;
+    const std::size_t swim_max = facing_right ? 7U : 24U;
+
+    for (int tick = 0; tick < 4; ++tick) {
+      const auto res = dispatcher.run_tick(state);
+      expect(res.stage != comic2::DispatchStage::AttackAnimation,
+             "shooting underwater must not preempt swimming with "
+             "AttackAnimation");
+      expect(!state.player.is_attack_active,
+             "firing fireball underwater must not arm is_attack_active");
+      expect(state.player.animation_state ==
+                 static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim),
+             "shooting underwater must keep Swim animation_state on every "
+             "tick");
+      const std::size_t sprite_idx = comic2::select_player_sprite_frame(state);
+      expect(sprite_idx >= swim_min && sprite_idx <= swim_max,
+             "shooting underwater must keep rendering swim sprites (never "
+             "standing Idle)");
+    }
+
+    expect(!state.projectiles.empty(),
+           "shooting underwater must still spawn a fireball projectile");
+
+    state.player.is_attack_active = true;
+    state.player.attack_overlay_ticks = 2U;
+    comic2::handle_attack_animation(state);
+    expect(state.player.animation_state ==
+               static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim),
+           "handle_attack_animation must preserve Swim when is_swimming is "
+           "true");
+  }
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2537,4 +2602,5 @@ void run_dispatcher_tests() {
   test_hostile_enemy_projectiles_and_player_damage();
   test_descriptor_animation_cycling();
   test_left_edge_fallback_transition_preserves_8px_alignment();
+  test_shooting_fireball_underwater_keeps_swim_sprite();
 }

@@ -815,9 +815,10 @@ void test_render_bootstrap_frame_asset_backed_hash_regression() {
         "asset-backed bootstrap render should present a frame");
   const auto hash =
       comic2::validation::hash_surface_planes(presenter.last_frame());
-  // Golden hash updated after the player sprite fix: the player now renders
-  // the authentic EXE-embedded Comic frames instead of level-sheet record 0.
-  constexpr std::uint64_t kExpectedHash = 0xc4dfd1f0a61c0eaaULL;
+  // Golden hash updated after the player sprite fix: Idle now renders the
+  // authentic SEG_STACK:0x4a6c Idle sprite from kSegStackComicPlayerSprites
+  // instead of Walk frame 1.
+  constexpr std::uint64_t kExpectedHash = 0x44456b44f7fa922aULL;
   check(hash == kExpectedHash,
         "asset-backed bootstrap frame hash regression mismatch");
 }
@@ -1170,62 +1171,126 @@ void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
     return state;
   };
 
-  const auto &comic_sprites = comic2::get_embedded_comic_walk_sprites();
-  check(comic_sprites.size() >= 6U,
-        "embedded Comic walk sprites must be available");
+  const auto &comic_sprites = comic2::get_embedded_comic_player_sprites();
+  check(comic_sprites.size() >= 34U,
+        "embedded Comic player sprites must be available");
 
-  // Verify both byte-aligned (x=16) and shifted (x=20) positions, and both
-  // facing right and facing left, over bright 0x0F world tiles.
+  // Verify both byte-aligned (x=16) and shifted (x=20) positions, Idle /
+  // WalkCycle / Jump poses, and both facing right and facing left, over bright
+  // 0x0F world tiles.
   for (const std::int16_t player_x : {std::int16_t{16}, std::int16_t{20}}) {
     for (const bool facing_right : {true, false}) {
-      auto state = make_state_with_white_tiles_and_bezel();
-      state.player.x = player_x;
-      state.player.y = 24;
-      state.player.facing_right = facing_right;
-      state.player.animation_state =
-          static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
-      state.player.animation_frame = 1;
+      for (const comic2::PlayerAnimationState pose : {
+               comic2::PlayerAnimationState::Idle,
+               comic2::PlayerAnimationState::WalkCycle,
+               comic2::PlayerAnimationState::Jump,
+           }) {
+        auto state = make_state_with_white_tiles_and_bezel();
+        state.player.x = player_x;
+        state.player.y = 24;
+        state.player.facing_right = facing_right;
+        state.player.animation_state = static_cast<std::uint8_t>(pose);
+        state.player.animation_frame = 1;
 
-      comic2::MemoryFramePresenter presenter;
-      comic2::render_bootstrap_frame(presenter, state);
-      check(presenter.has_frame(), "player render must present a frame");
+        comic2::MemoryFramePresenter presenter;
+        comic2::render_bootstrap_frame(presenter, state);
+        check(presenter.has_frame(), "player render must present a frame");
 
-      const auto &frame = presenter.last_frame();
-      const std::size_t sprite_index =
-          comic2::select_player_sprite_frame(state);
-      const auto &rec = comic_sprites[sprite_index];
-      const std::size_t wb =
-          (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
+        const auto &frame = presenter.last_frame();
+        const std::size_t sprite_index =
+            comic2::select_player_sprite_frame(state);
+        const auto &rec = comic_sprites[sprite_index];
+        const std::size_t wb =
+            (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
 
-      for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
-        for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
-          const std::size_t byte_idx = sy * wb + sx / 8U;
-          const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
-          const bool keep_bg = ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+        for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
+          for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
+            const std::size_t byte_idx = sy * wb + sx / 8U;
+            const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+            const bool keep_bg =
+                ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
 
-          std::uint8_t expected_sprite_color = 0U;
-          for (std::size_t plane = 0; plane < 4U; ++plane) {
-            if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
-              expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
+            std::uint8_t expected_sprite_color = 0U;
+            for (std::size_t plane = 0; plane < 4U; ++plane) {
+              if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+                expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
+              }
+            }
+
+            const std::size_t fx =
+                static_cast<std::size_t>(state.player.x + comic2::kPlayfieldX +
+                                         static_cast<std::int32_t>(sx));
+            const std::size_t fy =
+                static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
+                                         static_cast<std::int32_t>(sy));
+            const std::uint8_t actual = read_color_index(frame, fx, fy);
+
+            if (!keep_bg) {
+              check(actual == expected_sprite_color,
+                    "opaque player sprite pixel must not be occluded by white "
+                    "world tiles");
+            } else {
+              check(actual == 0x0FU,
+                    "transparent player sprite pixel must preserve world tile");
             }
           }
+        }
+      }
+    }
+  }
 
-          const std::size_t fx =
-              static_cast<std::size_t>(state.player.x + comic2::kPlayfieldX +
-                                       static_cast<std::int32_t>(sx));
-          const std::size_t fy =
-              static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
-                                       static_cast<std::int32_t>(sy));
-          const std::uint8_t actual = read_color_index(frame, fx, fy);
+  // Verify left-facing 24x32 Wand pose renders shifted -8 px left
+  // (1000:28cf..28dc).
+  {
+    auto state = make_state_with_white_tiles_and_bezel();
+    state.player.x = 32;
+    state.player.y = 24;
+    state.player.facing_right = false;
+    state.player.action_dir = 2U;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(comic2::PlayerAnimationState::Wand);
+    state.player.animation_frame = 1;
 
-          if (!keep_bg) {
-            check(actual == expected_sprite_color,
-                  "opaque player sprite pixel must not be occluded by white "
-                  "world tiles");
-          } else {
-            check(actual == 0x0FU,
-                  "transparent player sprite pixel must preserve world tile");
+    comic2::MemoryFramePresenter presenter;
+    comic2::render_bootstrap_frame(presenter, state);
+    check(presenter.has_frame(), "left wand render must present a frame");
+
+    const auto &frame = presenter.last_frame();
+    const std::size_t sprite_index = comic2::select_player_sprite_frame(state);
+    const auto &rec = comic_sprites[sprite_index];
+    check(rec.width_pixels == 24U && rec.height_rows == 32U,
+          "left wand sprite must be 24x32");
+    const std::size_t wb =
+        (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
+
+    for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
+      for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
+        const std::size_t byte_idx = sy * wb + sx / 8U;
+        const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+        const bool keep_bg = ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+
+        std::uint8_t expected_sprite_color = 0U;
+        for (std::size_t plane = 0; plane < 4U; ++plane) {
+          if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+            expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
           }
+        }
+
+        const std::size_t fx =
+            static_cast<std::size_t>(state.player.x - 8 + comic2::kPlayfieldX +
+                                     static_cast<std::int32_t>(sx));
+        const std::size_t fy =
+            static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
+                                     static_cast<std::int32_t>(sy));
+        const std::uint8_t actual = read_color_index(frame, fx, fy);
+
+        if (!keep_bg) {
+          check(
+              actual == expected_sprite_color,
+              "left-facing wand sprite must render shifted -8px horizontally");
+        } else {
+          check(actual == 0x0FU,
+                "transparent left wand pixel must preserve world tile");
         }
       }
     }

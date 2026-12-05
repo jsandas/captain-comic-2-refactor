@@ -34,8 +34,8 @@ bool try_player_fire_projectile(RuntimeState &state) {
 
   spawn_player_projectile(state.projectiles, params, &state);
   state.player.weapon_cooldown = kDefaultWeaponCooldownTicks;
-  state.player.is_attack_active = true;
-  state.player.attack_overlay_ticks = 2;
+  // Authentic DOS behavior (1000:5ceb): firing a blaster fireball does not
+  // alter comic_state (ds:0x08ae) or preempt movement/swimming.
   return true;
 }
 
