@@ -7,7 +7,6 @@
 #include "comic2/audio.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
-#include "comic2/projectiles.hpp"
 #include "comic2/renderer.hpp"
 #include "comic2/resource_loader.hpp"
 #include "comic2/room_loader.hpp"
@@ -310,12 +309,6 @@ void advance_transition_state(RuntimeState &state) {
 
 void apply_default_airborne_physics(RuntimeState &state) {
   apply_airborne_physics_tick(state, kDefaultMotion, kDefaultCollision);
-  if (!state.transition_state.player_frozen &&
-      state.player.death_freeze_ticks == 0U && state.input.fire_pressed &&
-      !state.player.is_swimming && !state.player.is_hover_active &&
-      state.player.active_action_mode == kActionModeBlaster) {
-    try_player_fire_projectile(state);
-  }
   update_player_mode_cycle(state);
   update_room_transition_from_player_bounds(state);
   check_player_pit_death(state);
@@ -449,9 +442,7 @@ void apply_default_grounded_physics(RuntimeState &state) {
       state.player.death_freeze_ticks == 0U && state.input.fire_pressed &&
       !state.player.is_swimming && !state.player.is_hover_active &&
       state.carrier.state <= 1U && state.minecart.state <= 1U) {
-    if (state.player.active_action_mode == kActionModeBlaster) {
-      try_player_fire_projectile(state);
-    } else if (state.player.active_action_mode == kActionModeWand) {
+    if (state.player.active_action_mode == kActionModeWand) {
       try_start_wand_action(state);
     } else if (state.player.active_action_mode == kActionModePickaxe) {
       try_start_pickaxe_action(state);
@@ -802,11 +793,22 @@ void handle_attack_animation(RuntimeState &state) {
         static_cast<std::uint8_t>(state.player.attack_overlay_ticks - 1U);
   }
 
-  state.player.animation_state =
-      static_cast<std::uint8_t>(PlayerAnimationState::Attack);
-  if (state.player.attack_overlay_ticks == 0) {
+  if (state.player.is_swimming) {
     state.player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+        static_cast<std::uint8_t>(PlayerAnimationState::Swim);
+  } else if (state.player.is_hover_active) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Hover);
+  } else if (state.player.is_airborne) {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Jump);
+  } else {
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Attack);
+    if (state.player.attack_overlay_ticks == 0) {
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    }
   }
 }
 

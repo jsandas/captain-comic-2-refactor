@@ -745,10 +745,31 @@ const Ega4PlaneImage &get_embedded_config_prompt_overlay() {
   return kImage;
 }
 
-const std::vector<MaskedSpriteRecord> &get_embedded_comic_walk_sprites() {
+const std::vector<MaskedSpriteRecord> &get_embedded_comic_player_sprites() {
   static const std::vector<MaskedSpriteRecord> kSprites = []() {
     auto decoded =
-        decode_masked_sprite_sheet(detail::kSegStackComicWalkSprites);
+        decode_masked_sprite_sheet(detail::kSegStackComicPlayerSprites);
+    return decoded.value_or(std::vector<MaskedSpriteRecord>{});
+  }();
+  return kSprites;
+}
+
+const std::vector<MaskedSpriteRecord> &get_embedded_comic_walk_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    const auto &all = get_embedded_comic_player_sprites();
+    if (all.size() < 21U) {
+      return std::vector<MaskedSpriteRecord>{};
+    }
+    return std::vector<MaskedSpriteRecord>{
+        all[1], all[2], all[3], all[18], all[19], all[20],
+    };
+  }();
+  return kSprites;
+}
+
+const std::vector<MaskedSpriteRecord> &get_embedded_fireball_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    auto decoded = decode_masked_sprite_sheet(detail::kSegStackFireballSprites);
     return decoded.value_or(std::vector<MaskedSpriteRecord>{});
   }();
   return kSprites;

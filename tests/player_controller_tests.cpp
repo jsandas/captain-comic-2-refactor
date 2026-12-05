@@ -3,6 +3,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/default_handlers.hpp"
+#include "comic2/dispatcher.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
@@ -439,27 +441,69 @@ void test_firepower_cooldown_and_projectile_spawning() {
   state.player.firepower = 1;
   state.player.weapon_cooldown = 0;
 
+  static_assert(comic2::kDefaultWeaponCooldownTicks == 0,
+                "authentic DOS firing has no 20-tick cooldown");
   expect(comic2::try_player_fire_projectile(state),
-         "player should successfully fire with cooldown=0 and firepower=1");
+         "player should successfully fire with firepower=1 and meter>0");
   expect(state.projectiles.size() == 1 && state.projectiles[0].active,
          "projectile should be spawned and active");
-  expect(state.player.weapon_cooldown == comic2::kDefaultWeaponCooldownTicks,
-         "firing should set weapon cooldown to 20 ticks");
+  expect(state.player.weapon_cooldown == 0,
+         "firing should not impose a multi-tick weapon cooldown");
   expect(!comic2::try_player_fire_projectile(state),
-         "firing should be rejected while cooldown is active");
+         "second shot blocked while firepower=1 fireball is still active");
 
+  // 1. Leaving the viewport immediately frees the slot on the next tick.
   const comic2::ProjectileBounds bounds{
       .min_x = 0, .max_x = 1000, .min_y = -1000, .max_y = 1000};
-  for (int i = 0; i < comic2::kDefaultWeaponCooldownTicks; ++i) {
-    comic2::advance_runtime_projectiles(state, bounds, 0, -1000, 1000, 2000);
-  }
-  expect(state.player.weapon_cooldown == 0, "cooldown should reach 0");
-  expect(!comic2::try_player_fire_projectile(state),
-         "firing blocked when active projectile count equals firepower");
-
-  state.player.firepower = 2;
+  state.projectiles[0].x = 200; // viewport [0, 208): 200 + 16 = 216 > 208 - 8
+  comic2::advance_runtime_projectiles(state, bounds, 0, -1000, 208, 2000);
+  expect(!state.projectiles[0].active,
+         "projectile leaving viewport must deactivate immediately");
   expect(comic2::try_player_fire_projectile(state),
-         "upgrading firepower to 2 permits second concurrent shot");
+         "player can immediately fire again as soon as fireball leaves screen");
+
+  // 2. Contacting an enemy immediately frees the slot on the next tick.
+  state.runtime_slots.resize(1);
+  state.runtime_slots[0].x = state.projectiles.back().x;
+  state.runtime_slots[0].y = state.projectiles.back().y;
+  state.runtime_slots[0].hitbox_w = 16;
+  state.runtime_slots[0].hitbox_h = 16;
+  state.runtime_slots[0].mapped_object_ptr = 1;
+  state.runtime_slots[0].behavior_state = 0;
+  state.runtime_slots[0].unknown_0e = 2;
+  const auto combat_res = comic2::apply_projectile_entity_collisions(state);
+  expect(combat_res.projectiles_hit == 1U && !state.projectiles.back().active,
+         "projectile contacting enemy must deactivate");
+  expect(comic2::try_player_fire_projectile(state),
+         "player can immediately fire again after fireball hits an enemy");
+
+  // 3. Firepower=2 allows 2 concurrent shots, at most 1 per dispatcher tick.
+  comic2::RuntimeState multi = comic2::make_default_runtime_state();
+  multi.player.x = 64;
+  multi.player.y = 80;
+  multi.player.firepower = 2;
+  multi.player.fireball_meter_counter = 23;
+  multi.input.fire_pressed = true;
+  auto dispatcher = comic2::make_default_game_dispatcher();
+  dispatcher.run_tick(multi);
+  expect(multi.projectiles.size() == 1U && multi.projectiles[0].active,
+         "one dispatcher tick must fire only 1 projectile even at firepower=2");
+  dispatcher.run_tick(multi);
+  expect(multi.projectiles.size() == 2U && multi.projectiles[1].active,
+         "second consecutive tick fires second concurrent fireball");
+  dispatcher.run_tick(multi);
+  expect(multi.projectiles.size() == 2U,
+         "third tick blocked while both firepower=2 fireballs remain active");
+
+  // 4. Empty fireball_meter_counter blocks firing until recharged (> 0).
+  comic2::RuntimeState empty_meter = comic2::make_default_runtime_state();
+  empty_meter.player.firepower = 2;
+  empty_meter.player.fireball_meter_counter = 0;
+  expect(!comic2::try_player_fire_projectile(empty_meter),
+         "firing must be blocked when fireball_meter_counter is 0");
+  empty_meter.player.fireball_meter_counter = 1;
+  expect(comic2::try_player_fire_projectile(empty_meter),
+         "firing must succeed once fireball_meter_counter > 0");
 }
 
 void test_water_entry_swimming_buoyancy_dive_and_exit() {
