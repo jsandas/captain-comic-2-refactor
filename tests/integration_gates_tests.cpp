@@ -2381,15 +2381,16 @@ void test_gate_15b_config_persistence() {
          "byte-for-byte");
 
   // 2. Validate custom player profiles and audio options persistence
-  cfg_state.dos_config.player_count = 2;
-  cfg_state.dos_config.player_names[0] = "COMIC";
-  cfg_state.dos_config.player_names[1] = "FRACTURE";
-  cfg_state.ui.music_volume = 7;
-  cfg_state.ui.sfx_volume = 8;
-  cfg_state.ui.display_scale = 2;
+  comic2::RuntimeState custom_cfg_state = comic2::make_default_runtime_state();
+  custom_cfg_state.dos_config.player_count = 2;
+  custom_cfg_state.dos_config.player_names[0] = "COMIC";
+  custom_cfg_state.dos_config.player_names[1] = "FRACTURE";
+  custom_cfg_state.ui.music_volume = 7;
+  custom_cfg_state.ui.sfx_volume = 8;
+  custom_cfg_state.ui.display_scale = 2;
 
   std::vector<std::uint8_t> custom_cfg_bytes;
-  comic2::cfg_save_options(cfg_state, custom_cfg_bytes);
+  comic2::cfg_save_options(custom_cfg_state, custom_cfg_bytes);
   expect(custom_cfg_bytes.size() == comic2::kDosConfigSize,
          "Gate 15-B: custom config must serialize to 102 bytes");
 

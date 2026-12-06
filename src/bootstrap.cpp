@@ -1090,6 +1090,27 @@ run_integrated_bootstrap_loop(const std::filesystem::path &root,
   const auto bootstrap = initialize_runtime_scene(state, root);
   state.ui.lifecycle_enabled = !read_bootstrap_bool_env("COMIC2_SKIP_FRONTEND");
   state.ui.player_slot_menu_active = true;
+  if (!state.ui.lifecycle_enabled && bootstrap.room_grid_loaded &&
+      state.current_level == 0U && state.current_room == 0U &&
+      state.player.x == 64 && state.player.y == 96) {
+    state.player.x = 568; // 0x0238 (Level 0 Room 0 authentic spawn)
+    state.player.y = 80;  // 0x0050
+    state.player.facing_right = true;
+    state.comic_x = 568;
+    state.comic_y = 80;
+    state.room_entrance_x = 568;
+    state.room_entrance_y = 80;
+    const std::int32_t vp_w =
+        state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+    const std::int32_t vp_h =
+        state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
+    camera_update_x_follow_comic_clamped(
+        state, vp_w,
+        static_cast<std::int32_t>(state.room_grid.tile_w) * kTileSizePixels);
+    camera_update_y_follow_comic_clamped(
+        state, vp_h,
+        static_cast<std::int32_t>(state.room_grid.tile_h) * kTileSizePixels);
+  }
   if (state.ui.persistence_dir.empty()) {
     state.ui.persistence_dir =
         state.assets_root.empty() ? root : state.assets_root;
