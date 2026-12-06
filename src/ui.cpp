@@ -14,6 +14,7 @@
 #include "comic2/bootstrap.hpp"
 #include "comic2/dispatcher.hpp"
 #include "comic2/input_handler.hpp"
+#include "comic2/level_data.hpp"
 #include "comic2/persistence.hpp"
 #include "comic2/room_loader.hpp"
 
@@ -1696,6 +1697,8 @@ bool ui_enter_new_player(RuntimeState &state, const std::string &player_name) {
       state.player.x == 64 && state.player.y == 96) {
     state.player.x = 568; // 0x0238 (Level 0 Room 0 spawn X)
     state.player.y = 80;  // 0x0050 (Level 0 Room 0 spawn Y)
+    state.room_entrance_x = 568;
+    state.room_entrance_y = 80;
     state.player.facing_right = true;
   }
 
@@ -2685,15 +2688,61 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
             loaded_save = savegame_read_slot_file(state, state.assets_root,
                                                   state.ui.active_player_slot);
           }
-          if (!loaded_save ||
-              (state.current_level == 0U && state.current_room == 0U &&
-               state.player.x == 64 && state.player.y == 96)) {
-            state.current_level = 0U;
-            state.current_room = 0U;
-            state.player.x = 568; // 0x0238
-            state.player.y = 80;  // 0x0050
+          // DOS game entry checkpoint resolution (1000:1761..17BC, 1000:18D8,
+          // 1000:22A1..231F): regardless of saved [0x210]/[0x212], DOS selects
+          // the spawn level, room, and (x, y) from signed DS:0x0220
+          // (savegame_tail_bytes[16]) and saved DS:0x0214/DS:0x0216
+          // (savegame_tail_bytes[4..7]).
+          std::int16_t ds_0214 = 0;
+          std::int16_t ds_0216 = 0;
+          std::int8_t ds_0220 = -1;
+          if (loaded_save && state.savegame_tail_bytes.size() >= 17U) {
+            ds_0214 = static_cast<std::int16_t>(
+                state.savegame_tail_bytes[4] |
+                (static_cast<std::uint16_t>(state.savegame_tail_bytes[5])
+                 << 8U));
+            ds_0216 = static_cast<std::int16_t>(
+                state.savegame_tail_bytes[6] |
+                (static_cast<std::uint16_t>(state.savegame_tail_bytes[7])
+                 << 8U));
+            ds_0220 = static_cast<std::int8_t>(state.savegame_tail_bytes[16]);
+          }
+
+          std::uint16_t spawn_level = 0U;
+          std::uint16_t spawn_room = 0U;
+          std::int16_t spawn_x = 568; // 0x0238
+          std::int16_t spawn_y = 80;  // 0x0050
+
+          if (ds_0220 >= 6) {
+            // 1000:1768..1781: endgame checkpoint (Level 0, Room 7)
+            spawn_level = 0U;
+            spawn_room = 7U;
+            spawn_x = 152; // 0x0098
+            spawn_y = 80;  // 0x0050
+          } else if (ds_0220 >= 4 &&
+                     (ds_0214 > 5 || (ds_0214 == 5 && ds_0216 >= 3))) {
+            // 1000:1783..17A8: Stage 5 Room 3 temple hub checkpoint
+            spawn_level = 5U;
+            spawn_room = 3U;
+            spawn_x = 648; // 0x0288
+            spawn_y = 112; // 0x0070
+          }
+
+          state.current_level = spawn_level;
+          state.current_room = spawn_room;
+          state.level_data = get_level_runtime_data(state.current_level);
+          state.player.x = spawn_x;
+          state.player.y = spawn_y;
+          state.comic_x = spawn_x;
+          state.comic_y = spawn_y;
+          state.room_entrance_x = spawn_x;
+          state.room_entrance_y = spawn_y;
+          state.player.is_swimming = false; // 1000:18D8: mov byte [0x219], 0
+          if (!loaded_save) {
             state.player.facing_right = true;
           }
+          state.story_script_progress =
+              (ds_0220 < 0) ? 0U : static_cast<std::uint8_t>(ds_0220);
           // Authentic post-load player setup (1000:182C & 1000:227B..22F6):
           // hud_draw_digits (1000:3aa0) sets [0x8ea]=0, hud_draw_keys
           // (1000:3a92) sets [0x8eb]=0, and 1000:2281 sets [0x8ed]=12.

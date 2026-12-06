@@ -1519,6 +1519,16 @@ void test_player_slot_load_snaps_unaligned_x_to_8px_grid() {
   expect(comic2::savegame_write_slot_file(saved, temp_dir, 1U),
          "writing legacy unaligned save slot must succeed");
 
+  // Direct savegame load preserves and floor-snaps the saved coordinate.
+  comic2::RuntimeState direct_loaded = comic2::make_default_runtime_state();
+  expect(comic2::savegame_read_slot_file(direct_loaded, temp_dir, 1U),
+         "direct savegame_read_slot_file must succeed");
+  expect(direct_loaded.player.x == 720,
+         "loading an unaligned savegame player.x (727) must floor-snap to "
+         "8-px grid (720)");
+
+  // Selecting a player slot via the Menu applies DOS 1000:1761..17BC spawn
+  // checkpoint resolution instead of spawning at stale saved coordinates.
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.ui.lifecycle_enabled = true;
   state.ui.lifecycle_state = comic2::GameLifecycleState::Menu;
@@ -1536,9 +1546,11 @@ void test_player_slot_load_snaps_unaligned_x_to_8px_grid() {
          "selecting legacy player slot must enter gameplay");
   expect(state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
          "lifecycle state must become Gameplay");
-  expect(state.player.x == 720,
-         "loading an unaligned savegame player.x (727) must floor-snap to "
-         "8-px grid (720)");
+  expect(state.current_level == 0U && state.current_room == 0U &&
+             state.player.x == 568 && state.player.y == 80 &&
+             state.room_entrance_x == 568 && state.room_entrance_y == 80,
+         "selecting an early player slot must spawn at authentic DOS "
+         "checkpoint (Level 0 Room 0, x=568, y=80)");
 
   // Also verify ui_select_world_or_save_slot floor-snaps near right edge
   // (1015 -> 1008 so a 16-px hitbox stays within a 1024-wide room).
@@ -1557,6 +1569,119 @@ void test_player_slot_load_snaps_unaligned_x_to_8px_grid() {
   expect(world_state.player.x == 1008,
          "ui_select_world_or_save_slot must floor-snap player.x (1015) to "
          "8-px grid (1008)");
+
+  std::filesystem::remove_all(temp_dir);
+}
+
+void test_authentic_game_entry_spawn_checkpoints() {
+  const auto temp_dir = std::filesystem::temp_directory_path() /
+                        "test_comic2_authentic_entry_spawn";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir);
+
+  auto make_saved_state =
+      [](std::int16_t saved_x, std::int16_t saved_y, std::uint16_t saved_level,
+         std::uint16_t saved_room, std::uint8_t story_progress,
+         bool facing_right = true) {
+        comic2::RuntimeState s = comic2::make_default_runtime_state();
+        s.player.x = saved_x;
+        s.player.y = saved_y;
+        s.player.facing_right = facing_right;
+        s.player.animation_state = 1U;
+        s.current_level = saved_level;
+        s.current_room = saved_room;
+        s.story_script_progress = story_progress;
+        return s;
+      };
+
+  auto run_slot_menu_entry = [&](const comic2::RuntimeState &saved_state) {
+    expect(comic2::savegame_write_slot_file(saved_state, temp_dir, 1U),
+           "writing checkpoint test save slot must succeed");
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.ui.lifecycle_enabled = true;
+    state.ui.lifecycle_state = comic2::GameLifecycleState::Menu;
+    state.ui.player_slot_menu_active = true;
+    state.ui.persistence_dir = temp_dir;
+    state.dos_config.player_count = 1U;
+    state.dos_config.player_names[0] = "COMIC";
+    state.ui.selected_option_index = 0U;
+    state.player.is_swimming = true;
+
+    comic2::InputState press_enter{};
+    press_enter.sdl_keyboard_active = true;
+    press_enter.any_key_pressed = true;
+    press_enter.last_dos_scancode = 0x1CU;
+    expect(comic2::update_game_lifecycle(state, press_enter),
+           "selecting player slot must transition to Gameplay");
+    return state;
+  };
+
+  // 1. Early save (x=728, y=240, level=0, room=0, progress=0 -> 0xFF on disk)
+  // -> outside base: Level 0, Room 0, (568, 80)
+  {
+    const auto saved = make_saved_state(728, 240, 0U, 0U, 0U);
+    const auto state = run_slot_menu_entry(saved);
+    expect(state.current_level == 0U && state.current_room == 0U &&
+               state.player.x == 568 && state.player.y == 80 &&
+               state.room_entrance_x == 568 && state.room_entrance_y == 80 &&
+               state.story_script_progress == 0U && !state.player.is_swimming,
+           "early save must spawn at Level 0 Room 0 (568, 80) with "
+           "story_script_progress=0 and swimming cleared");
+  }
+
+  // 2. Mid-early save (level=0, room=0, progress=2, facing left)
+  // -> Level 0 Room 0 (568, 80), preserving progress=2 and facing
+  {
+    const auto saved = make_saved_state(568, 80, 0U, 0U, 2U, false);
+    const auto state = run_slot_menu_entry(saved);
+    expect(state.current_level == 0U && state.current_room == 0U &&
+               state.player.x == 568 && state.player.y == 80 &&
+               state.story_script_progress == 2U && !state.player.facing_right,
+           "mid-early save (progress=2) must spawn at Level 0 Room 0 "
+           "(568, 80) and preserve story_script_progress=2 and facing");
+  }
+
+  // 3. Stage 4-5 before Temple (Level 5 Room 3) -> Level 0 Room 0 (568, 80)
+  {
+    const auto s1 = run_slot_menu_entry(make_saved_state(320, 128, 5U, 2U, 4U));
+    expect(s1.current_level == 0U && s1.current_room == 0U &&
+               s1.player.x == 568 && s1.player.y == 80 &&
+               s1.story_script_progress == 4U,
+           "progress=4 at (5,2) must spawn at Level 0 Room 0 (568, 80)");
+
+    const auto s2 = run_slot_menu_entry(make_saved_state(320, 128, 4U, 9U, 5U));
+    expect(s2.current_level == 0U && s2.current_room == 0U &&
+               s2.player.x == 568 && s2.player.y == 80 &&
+               s2.story_script_progress == 5U,
+           "progress=5 at (4,9) must spawn at Level 0 Room 0 (568, 80)");
+  }
+
+  // 4. Temple hub reached (Level 5 Room 3 or beyond, progress 4-5)
+  // -> Level 5 Room 3 (648, 112)
+  {
+    const auto s1 = run_slot_menu_entry(make_saved_state(320, 128, 5U, 3U, 4U));
+    expect(s1.current_level == 5U && s1.current_room == 3U &&
+               s1.player.x == 648 && s1.player.y == 112 &&
+               s1.room_entrance_x == 648 && s1.room_entrance_y == 112 &&
+               s1.story_script_progress == 4U,
+           "progress=4 at (5,3) must spawn at Level 5 Room 3 (648, 112)");
+
+    const auto s2 = run_slot_menu_entry(make_saved_state(320, 128, 6U, 0U, 5U));
+    expect(s2.current_level == 5U && s2.current_room == 3U &&
+               s2.player.x == 648 && s2.player.y == 112 &&
+               s2.room_entrance_x == 648 && s2.room_entrance_y == 112 &&
+               s2.story_script_progress == 5U,
+           "progress=5 at (6,0) must spawn at Level 5 Room 3 (648, 112)");
+  }
+
+  // 5. Endgame (progress >= 6) -> Level 0 Room 7 (152, 80)
+  {
+    const auto s = run_slot_menu_entry(make_saved_state(648, 112, 5U, 3U, 6U));
+    expect(s.current_level == 0U && s.current_room == 7U && s.player.x == 152 &&
+               s.player.y == 80 && s.room_entrance_x == 152 &&
+               s.room_entrance_y == 80 && s.story_script_progress == 6U,
+           "progress=6 must spawn at Level 0 Room 7 (152, 80)");
+  }
 
   std::filesystem::remove_all(temp_dir);
 }
@@ -1592,4 +1717,5 @@ void run_ui_tests() {
   test_phase16_interactive_key_rebinding_ui_and_input_handler();
   test_startup_demo_backstory_and_config_options_screens();
   test_player_slot_load_snaps_unaligned_x_to_8px_grid();
+  test_authentic_game_entry_spawn_checkpoints();
 }

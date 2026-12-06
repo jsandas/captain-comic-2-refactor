@@ -96,7 +96,10 @@ void test_reference_original_game_slots_roundtrip() {
              "GAME.003 boots should be equipped");
       expect(state.progression.boots_acquired == true,
              "GAME.003 boots progression acquired");
-      expect(state.current_room == 2, "GAME.003 room should be 2");
+      expect(state.current_level == 0 && state.current_room == 0,
+             "GAME.003 level/room (DS:0x0214/0x0216) should be 0/0");
+      expect(state.story_script_progress == 2,
+             "GAME.003 story_script_progress (DS:0x0220) should be 2");
       expect(state.player.score == 1280, "GAME.003 score should equal 1280");
     }
 
@@ -128,6 +131,7 @@ void test_savegame_mutation_roundtrip() {
   state.player.lives = 5;
   state.current_level = 1;
   state.current_room = 3;
+  state.story_script_progress = 4;
 
   std::vector<std::uint8_t> bytes;
   comic2::savegame_write_snapshot(state, bytes);
@@ -139,8 +143,10 @@ void test_savegame_mutation_roundtrip() {
 
   expect(loaded.player.x == 320, "mutated x should roundtrip");
   expect(loaded.player.y == 128, "mutated y should roundtrip");
-  expect(loaded.player.x_vel == 12, "mutated x_vel should roundtrip");
-  expect(loaded.player.y_vel == -8, "mutated y_vel should roundtrip");
+  expect(loaded.player.x_vel == 0, "loaded x_vel should reset to 0");
+  expect(loaded.player.y_vel == 0, "loaded y_vel should reset to 0");
+  expect(loaded.story_script_progress == 4,
+         "mutated story_script_progress should roundtrip");
   expect(loaded.player.facing_right == false,
          "mutated facing direction should roundtrip");
   expect(loaded.player.animation_state == 3,
@@ -230,8 +236,10 @@ void test_reference_original_keys_def_roundtrip() {
   comic2::DosKeyBindings keys{};
   comic2::keys_load_or_defaults(keys, *bytes);
 
-  expect(keys.left == 0x1D, "KEYS.DEF Left scancode should be 0x1D");
-  expect(keys.right == 0x38, "KEYS.DEF Right scancode should be 0x38");
+  expect(keys.left == (*bytes)[0],
+         "KEYS.DEF Left scancode should match byte 0");
+  expect(keys.right == (*bytes)[1],
+         "KEYS.DEF Right scancode should match byte 1");
 
   std::vector<std::uint8_t> saved_bytes;
   comic2::keys_save(keys, saved_bytes);

@@ -305,8 +305,13 @@ void savegame_read_snapshot(RuntimeState &state,
     // -> 1008 in a 1024-wide room).
     state.player.x = align_player_x_to_grid(read_i16_at(bytes, tail + 0));
     state.player.y = read_i16_at(bytes, tail + 2);
-    state.player.x_vel = read_i16_at(bytes, tail + 4);
-    state.player.y_vel = read_i16_at(bytes, tail + 6);
+    // Authentic DOS savegame fields: DS:0x0214 = saved level, DS:0x0216 =
+    // saved room (1000:1761..1764, 1000:39db..39f7). Velocities are zeroed on
+    // load (1000:22bb..22be).
+    state.current_level = read_u16_at(bytes, tail + 4);
+    state.current_room = read_u16_at(bytes, tail + 6);
+    state.player.x_vel = 0;
+    state.player.y_vel = 0;
 
     const auto facing_byte = bytes[tail + 8];
     state.player.facing_right = (facing_byte != 2);
@@ -329,8 +334,10 @@ void savegame_read_snapshot(RuntimeState &state,
     state.player.wand_equipped = wand;
     state.progression.wand_acquired = wand;
 
-    const auto room_byte = bytes[tail + 16];
-    state.current_room = (room_byte == 0xFF ? 0 : room_byte);
+    // DS:0x0220 = quest/story progress byte (0xFF = new game -> 0; 0..6 =
+    // story milestones at 1000:1768..1788, 1000:2311..2318, 1000:694f..6aeb).
+    const auto progress_byte = bytes[tail + 16];
+    state.story_script_progress = (progress_byte == 0xFFU) ? 0U : progress_byte;
 
     state.player.key_count = bytes[tail + 17];
     state.progression.keys_collected = bytes[tail + 17];
@@ -338,7 +345,6 @@ void savegame_read_snapshot(RuntimeState &state,
     state.player.score = read_u16_at(bytes, tail + 18);
     state.player.gems =
         static_cast<std::uint8_t>(read_u16_at(bytes, tail + 20) & 0xFF);
-    state.current_level = bytes[tail + 22];
 
     if (bytes[tail + 11] != 0) {
       state.ui.menu_state = static_cast<MenuState>(bytes[tail + 11] & 0x07);
@@ -420,8 +426,8 @@ void savegame_write_snapshot(const RuntimeState &state,
   // 3. Overlay active runtime state fields
   write_i16_at(bytes, tail + 0, state.player.x);
   write_i16_at(bytes, tail + 2, state.player.y);
-  write_i16_at(bytes, tail + 4, state.player.x_vel);
-  write_i16_at(bytes, tail + 6, state.player.y_vel);
+  write_u16_at(bytes, tail + 4, state.current_level);
+  write_u16_at(bytes, tail + 6, state.current_room);
   bytes[tail + 8] = state.player.facing_right ? 1 : 2;
   bytes[tail + 9] = state.player.animation_state;
 
@@ -439,12 +445,13 @@ void savegame_write_snapshot(const RuntimeState &state,
   bytes[tail + 14] = state.player.lantern_equipped ? 1 : 0;
   bytes[tail + 15] = state.player.wand_equipped ? 1 : 0;
 
-  if (state.current_room == 0 && (!state.savegame_tail_bytes.empty()
-                                      ? state.savegame_tail_bytes[16] == 0xFF
-                                      : true)) {
-    bytes[tail + 16] = 0xFF;
+  if (state.story_script_progress == 0U &&
+      (!state.savegame_tail_bytes.empty()
+           ? state.savegame_tail_bytes[16] == 0xFFU
+           : true)) {
+    bytes[tail + 16] = 0xFFU;
   } else {
-    bytes[tail + 16] = static_cast<std::uint8_t>(state.current_room & 0xFF);
+    bytes[tail + 16] = state.story_script_progress;
   }
   bytes[tail + 17] = state.player.key_count;
 
@@ -459,8 +466,6 @@ void savegame_write_snapshot(const RuntimeState &state,
   } else {
     write_u16_at(bytes, tail + 20, state.player.gems);
   }
-
-  bytes[tail + 22] = static_cast<std::uint8_t>(state.current_level & 0xFF);
 
   const auto sig = read_u16_at(bytes, tail + 23);
   if (sig != kDosSavegameMagicDefault && sig != kDosSavegameMagicSaved) {
