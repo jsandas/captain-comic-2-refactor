@@ -1798,37 +1798,35 @@ void test_gate_14a_boots_trajectory_and_firepower() {
   const comic2::ProjectileBounds wide_bounds{
       .min_x = 0, .max_x = 1000, .min_y = -1000, .max_y = 1000};
 
-  // 2A. Level 1: single projectile limit
+  // 2A. Level 1: single projectile limit & immediate refire once clear
+  static_assert(
+      comic2::kDefaultWeaponCooldownTicks == 0,
+      "Gate 14-A: authentic DOS firing has no multi-tick weapon cooldown");
   fire_state.input.fire_pressed = true;
   const bool p1_fired = comic2::try_player_fire_projectile(fire_state);
   expect(p1_fired, "Gate 14-A: Level 1 initial projectile fire must succeed");
-  expect(fire_state.player.weapon_cooldown ==
-             comic2::kDefaultWeaponCooldownTicks,
-         "Gate 14-A: firing must engage 20-tick weapon cooldown");
+  expect(fire_state.player.weapon_cooldown == 0,
+         "Gate 14-A: firing must not engage a 20-tick cooldown");
   expect(fire_state.projectiles.size() == 1,
          "Gate 14-A: exactly 1 projectile should be spawned");
   expect(fire_state.projectiles[0].active,
          "Gate 14-A: spawned projectile must be active");
 
-  // 2B. Cooldown blocking: immediate shot is rejected
-  expect(!comic2::try_player_fire_projectile(fire_state),
-         "Gate 14-A: shot during active cooldown must be rejected");
-
-  // Release fire button and elapse cooldown
-  fire_state.input.fire_pressed = false;
-  for (std::uint8_t cd = comic2::kDefaultWeaponCooldownTicks; cd > 0; --cd) {
-    expect(fire_state.player.weapon_cooldown == cd,
-           "Gate 14-A: cooldown must decrement each advance");
-    comic2::advance_runtime_projectiles(fire_state, wide_bounds, 0, -1000, 1000,
-                                        2000);
-  }
-  expect(fire_state.player.weapon_cooldown == 0,
-         "Gate 14-A: cooldown must expire to 0");
-
   // Level 1 active projectile concurrency limit: projectile 0 is still active
   expect(!comic2::try_player_fire_projectile(fire_state),
          "Gate 14-A: second shot blocked when active projectiles equal Level 1 "
          "firepower");
+
+  // Once projectile 0 leaves the viewport, Level 1 can immediately refire
+  fire_state.input.fire_pressed = false;
+  fire_state.projectiles[0].x = 995;
+  comic2::advance_runtime_projectiles(fire_state, wide_bounds, 0, -1000, 1000,
+                                      2000);
+  expect(!fire_state.projectiles[0].active,
+         "Gate 14-A: projectile must deactivate upon exiting viewport");
+  expect(comic2::try_player_fire_projectile(fire_state),
+         "Gate 14-A: immediate refire allowed once active fireball leaves "
+         "screen");
 
   // 2C. Level 2 upgrade allows 2 concurrent projectiles
   fire_state.player.firepower = 2;
@@ -1836,24 +1834,32 @@ void test_gate_14a_boots_trajectory_and_firepower() {
   expect(p2_fired,
          "Gate 14-A: upgrading to Level 2 firepower allows second concurrent "
          "shot");
-  expect(fire_state.projectiles.size() == 2,
+  expect(std::count_if(fire_state.projectiles.begin(),
+                       fire_state.projectiles.end(),
+                       [](const auto &p) { return p.active; }) == 2,
          "Gate 14-A: 2 projectiles now active in flight");
 
   // 2D. Level 5 upgrade allows up to 5 concurrent projectiles
   fire_state.player.firepower = 5;
   for (int p = 3; p <= 5; ++p) {
-    fire_state.player.weapon_cooldown = 0;
     const bool p_fired = comic2::try_player_fire_projectile(fire_state);
     expect(p_fired,
            "Gate 14-A: Level 5 firepower allows concurrent shots up to 5");
   }
-  expect(fire_state.projectiles.size() == 5,
+  expect(std::count_if(fire_state.projectiles.begin(),
+                       fire_state.projectiles.end(),
+                       [](const auto &p) { return p.active; }) == 5,
          "Gate 14-A: 5 projectiles simultaneously active in flight");
 
   // Sixth shot blocked at concurrency cap
-  fire_state.player.weapon_cooldown = 0;
   expect(!comic2::try_player_fire_projectile(fire_state),
          "Gate 14-A: sixth shot blocked at Level 5 firepower concurrency cap");
+
+  // Empty fireball meter blocks firing
+  fire_state.projectiles.clear();
+  fire_state.player.fireball_meter_counter = 0;
+  expect(!comic2::try_player_fire_projectile(fire_state),
+         "Gate 14-A: firing blocked when fireball_meter_counter is 0");
 }
 
 void test_gate_14b_cavern_lantern_and_palette_darkness() {

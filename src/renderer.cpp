@@ -4,6 +4,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "comic2/resource_loader.hpp"
+
 #ifdef COMIC2_USE_SDL2
 #if __has_include(<SDL2/SDL.h>)
 #include <SDL2/SDL.h>
@@ -283,29 +285,6 @@ map_runtime_entity_slot_to_sprite_index(const RuntimeState &state,
       slot.type_flags ^ slot.behavior_state ^ slot.mapped_object_ptr);
   const std::size_t base_idx = static_cast<std::size_t>(mixed);
   return candidates[(base_idx + dir_offset + frame_offset) % candidates.size()];
-}
-
-std::size_t map_projectile_to_sprite_index(const RuntimeState &state,
-                                           const ProjectileState &projectile) {
-  std::vector<std::size_t> candidates;
-  candidates.reserve(state.level_sprites.size());
-  for (std::size_t i = 0; i < state.level_sprites.size(); ++i) {
-    const auto &record = state.level_sprites[i];
-    if (!is_valid_masked_sprite_record(record)) {
-      continue;
-    }
-    if (record.width_pixels == 16U && record.height_rows == 8U) {
-      candidates.push_back(i);
-    }
-  }
-
-  if (candidates.empty()) {
-    return static_cast<std::size_t>(state.level_sprites.size());
-  }
-
-  const auto frame = static_cast<std::int16_t>(projectile.anim_frame);
-  const auto abs_frame = static_cast<std::uint16_t>(frame < 0 ? -frame : frame);
-  return candidates[static_cast<std::size_t>(abs_frame) % candidates.size()];
 }
 
 bool try_draw_level_sprite_record(EgaPlanarSurface &frame,
@@ -805,6 +784,7 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
   const std::int32_t vp_y = vp.y;
   const std::int32_t vp_w = vp.w;
   const std::int32_t vp_h = vp.h;
+  const auto &fireball_sprites = get_embedded_fireball_sprites();
 
   for (const auto &projectile : state.projectiles) {
     if (!projectile.active) {
@@ -817,8 +797,15 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
       continue;
     }
 
-    const auto sprite_index = map_projectile_to_sprite_index(state, projectile);
-    if (try_draw_level_sprite_record(frame, state, sprite_index, px0, py0)) {
+    if (!fireball_sprites.empty() &&
+        is_valid_masked_sprite_record(fireball_sprites[0])) {
+      const auto &fireball = fireball_sprites[0];
+      if (is_sprite_in_viewport(
+              px0, py0, static_cast<std::int32_t>(fireball.width_pixels),
+              static_cast<std::int32_t>(fireball.height_rows), vp_x, vp_y, vp_w,
+              vp_h)) {
+        gfx_blit_masked_sprite(frame, px0, py0, fireball, vp);
+      }
       continue;
     }
 

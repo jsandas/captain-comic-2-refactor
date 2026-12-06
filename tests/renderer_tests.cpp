@@ -5,6 +5,7 @@
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/renderer.hpp"
+#include "comic2/resource_loader.hpp"
 
 namespace {
 
@@ -138,28 +139,57 @@ void test_runtime_palette_loader_uses_ega_table() {
 void test_player_sprite_frame_selection_uses_animation_state() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.animation_state =
-      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
-  state.player.animation_frame = 3;
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 0U,
+         "idle state should resolve to the idle pose frame");
 
-  const auto frame = comic2::select_player_sprite_frame(state);
-  expect(frame == 0, "walk cycle frame should wrap over the 3-frame cycle");
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 1U,
+         "walk cycle frame 1 should resolve to walk sprite 1");
+  state.player.animation_frame = 2;
+  expect(comic2::select_player_sprite_frame(state) == 2U,
+         "walk cycle frame 2 should resolve to walk sprite 2");
+  state.player.animation_frame = 3;
+  expect(comic2::select_player_sprite_frame(state) == 3U,
+         "walk cycle frame 3 should resolve to walk sprite 3");
+  state.player.animation_frame = 4;
+  expect(comic2::select_player_sprite_frame(state) == 1U,
+         "walk cycle frame 4 should wrap back to walk sprite 1");
 
   state.player.animation_state =
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpRise);
-  expect(comic2::select_player_sprite_frame(state) == 1,
+  expect(comic2::select_player_sprite_frame(state) == 4U,
          "jump-rise state should resolve to the jump pose frame");
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpFall);
+  expect(comic2::select_player_sprite_frame(state) == 4U,
+         "jump-fall state should resolve to the jump pose frame");
 }
 
 void test_player_sprite_frame_selection_uses_facing_direction() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.player.facing_right = false;
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle);
+  state.player.animation_frame = 1;
+  expect(comic2::select_player_sprite_frame(state) == 17U,
+         "left-facing idle should resolve to left idle sprite");
+
   state.player.animation_state =
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
   state.player.animation_frame = 2;
-  state.player.facing_right = false;
+  expect(comic2::select_player_sprite_frame(state) == 19U,
+         "left-facing walk cycle frame 2 should use the mirrored frame block");
 
-  const auto frame = comic2::select_player_sprite_frame(state);
-  expect(frame == 5,
-         "left-facing walk cycle should use the mirrored frame block");
+  state.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Jump);
+  expect(comic2::select_player_sprite_frame(state) == 21U,
+         "left-facing jump should resolve to left jump sprite");
 }
 
 void test_runtime_entity_render_prefers_level_sprite_record() {
@@ -187,11 +217,17 @@ void test_runtime_projectile_render_prefers_level_sprite_record() {
   state.projectiles.push_back(comic2::ProjectileState{0, 0, 0, 0, 1, true});
 
   comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0x00U);
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(
-      read_surface_color(frame, 0, 0) == 0x01,
-      "projectile sprite path should prefer the decoded level sprite record");
+  const auto &fireball_sprites = comic2::get_embedded_fireball_sprites();
+  expect(!fireball_sprites.empty(),
+         "embedded fireball sprite sheet must be available");
+  expect(read_surface_color(frame, 0, 0) == 0x00,
+         "transparent corner of embedded fireball must preserve background");
+  expect(read_surface_color(frame, 3, 3) == 0x0F,
+         "projectile render must draw embedded 8x8 fireball sprite regardless "
+         "of level_sprites contents");
 }
 
 void test_runtime_entity_render_selects_16x16_records_for_behavior_types() {
@@ -221,10 +257,13 @@ void test_runtime_projectile_render_selects_16x8_records() {
   state.projectiles.push_back(comic2::ProjectileState{0, 0, 0, 0, 0, true});
 
   comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0x00U);
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(read_surface_color(frame, 0, 0) == 0x01,
-         "projectile mapping should select a decoded 16x8 record");
+  expect(read_surface_color(frame, 3, 3) == 0x0F &&
+             read_surface_color(frame, 2, 1) == 0x0E,
+         "projectile render must blit the authentic embedded 8x8 fireball "
+         "sprite");
 }
 
 void test_runtime_sprite_render_falls_back_when_records_are_unavailable() {
@@ -248,9 +287,9 @@ void test_runtime_sprite_render_falls_back_when_records_are_unavailable() {
   frame.clear();
   comic2::draw_runtime_projectile_sprites(frame, state);
 
-  expect(read_surface_color(frame, 0, 0) != 0x00,
-         "projectile render should still use the placeholder sprite when no "
-         "level records exist");
+  expect(read_surface_color(frame, 3, 3) == 0x0F,
+         "projectile render should draw embedded fireball even when no level "
+         "records exist");
 }
 
 void test_invulnerability_blink_visibility_uses_tick_parity() {

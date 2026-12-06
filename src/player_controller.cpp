@@ -6,7 +6,6 @@
 
 #include "comic2/audio.hpp"
 #include "comic2/level_data.hpp"
-#include "comic2/projectiles.hpp"
 #include "comic2/renderer.hpp"
 
 namespace comic2 {
@@ -1248,9 +1247,7 @@ void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
     return;
   }
   if (state.input.fire_pressed) {
-    if (state.player.active_action_mode == kActionModeBlaster) {
-      try_player_fire_projectile(state);
-    } else if (state.player.active_action_mode == kActionModeWand) {
+    if (state.player.active_action_mode == kActionModeWand) {
       try_start_wand_action(state);
     } else if (state.player.active_action_mode == kActionModePickaxe) {
       try_start_pickaxe_action(state);

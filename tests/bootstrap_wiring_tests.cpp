@@ -703,9 +703,12 @@ void test_render_bootstrap_frame_renders_active_projectiles() {
   const auto &frame_with_active = with_active_projectile.last_frame();
   const auto &frame_with_inactive = with_inactive_projectile.last_frame();
 
-  const auto color_without = read_color_index(frame_without, 8, 8);
-  const auto color_with_active = read_color_index(frame_with_active, 8, 8);
-  const auto color_with_inactive = read_color_index(frame_with_inactive, 8, 8);
+  // Probe the opaque core of the 8x8 fireball sprite at offset (3, 3) ->
+  // (11, 11) (the sprite's (0, 0) corner is transparent padding).
+  const auto color_without = read_color_index(frame_without, 11, 11);
+  const auto color_with_active = read_color_index(frame_with_active, 11, 11);
+  const auto color_with_inactive =
+      read_color_index(frame_with_inactive, 11, 11);
 
   check(color_with_active != color_without,
         "active projectiles should change the rendered frame at their sprite "
@@ -815,9 +818,10 @@ void test_render_bootstrap_frame_asset_backed_hash_regression() {
         "asset-backed bootstrap render should present a frame");
   const auto hash =
       comic2::validation::hash_surface_planes(presenter.last_frame());
-  // Golden hash updated after the player sprite fix: the player now renders
-  // the authentic EXE-embedded Comic frames instead of level-sheet record 0.
-  constexpr std::uint64_t kExpectedHash = 0xc4dfd1f0a61c0eaaULL;
+  // Golden hash updated after the player sprite fix: Idle now renders the
+  // authentic SEG_STACK:0x4a6c Idle sprite from kSegStackComicPlayerSprites
+  // instead of Walk frame 1.
+  constexpr std::uint64_t kExpectedHash = 0x44456b44f7fa922aULL;
   check(hash == kExpectedHash,
         "asset-backed bootstrap frame hash regression mismatch");
 }
@@ -1128,6 +1132,103 @@ void test_render_loop_drives_live_frontend_lifecycle() {
   set_test_env("COMIC2_INPUT_JUMP", "0", 1);
 }
 
+void test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room() {
+  auto state = comic2::make_default_runtime_state();
+  state.bezel_frame = comic2::Ega4PlaneImage{};
+  state.bezel_frame->width_bytes = 40U;
+  state.bezel_frame->height_rows = 200U;
+  state.bezel_frame->row_span_bytes = 0x1F40U;
+  for (auto &plane : state.bezel_frame->planes) {
+    plane.assign(8000U, 0x00U);
+  }
+
+  // Wide 64x16 room filled with non-zero open air (0x50), solid floor at
+  // row 7 (y=112), and a solid wall column at col 40 (x=640..655).
+  state.room_grid.tile_w = 64U;
+  state.room_grid.tile_h = 16U;
+  state.room_grid.tile_data.assign(64U * 16U, 0x50U);
+  state.room_grid.row_pointers.resize(16U);
+  for (std::size_t row = 0; row < 16U; ++row) {
+    state.room_grid.row_pointers[row] = static_cast<std::uint16_t>(row * 64U);
+    state.room_grid.tile_data[row * 64U + 40U] = 0x01U;
+  }
+  for (std::size_t col = 0; col < 64U; ++col) {
+    state.room_grid.tile_data[7U * 64U + col] = 0x01U;
+  }
+  state.tile_ceiling_threshold = 28U;
+  state.tile_hazard_bounds[0] = 42U;
+  state.tile_water_threshold = -1;
+  state.has_loaded_tile_thresholds = true;
+
+  comic2::Ega4PlaneImage empty_tile{};
+  empty_tile.width_bytes = 2U;
+  empty_tile.height_rows = 16U;
+  empty_tile.row_span_bytes = 32U;
+  for (auto &plane : empty_tile.planes) {
+    plane.assign(32U, 0x00U);
+  }
+  state.level_tileset.assign(0x51U, empty_tile);
+
+  state.player.x = 568;
+  state.player.y = 80;
+  state.player.facing_right = true;
+  state.player.firepower = 1U;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+  state.camera_x = 464;
+  state.camera_y = 0;
+  state.input.fire_pressed = true;
+
+  auto dispatcher = comic2::make_default_game_dispatcher();
+  dispatcher.run_tick(state);
+
+  check(state.projectiles.size() == 1U && state.projectiles[0].active,
+        "fireball must stay active in open-air scrolled room (x > 319)");
+  check(state.projectiles[0].x == 588 && state.projectiles[0].y == 88 &&
+            state.projectiles[0].y_vel == 0,
+        "fireball must spawn at (568+4+16, 80+8) and fly horizontally");
+
+  comic2::MemoryFramePresenter presenter;
+  comic2::render_bootstrap_frame(presenter, state);
+  const auto &frame = presenter.last_frame();
+  const auto &fireball_sprites = comic2::get_embedded_fireball_sprites();
+  check(!fireball_sprites.empty(), "embedded fireball sprites must be decoded");
+  const auto &fb = fireball_sprites[0];
+
+  const std::int32_t sx0 =
+      state.projectiles[0].x - state.camera_x + comic2::kPlayfieldX;
+  const std::int32_t sy0 =
+      state.projectiles[0].y - state.camera_y + comic2::kPlayfieldY;
+  for (std::size_t py = 0; py < fb.height_rows; ++py) {
+    for (std::size_t px = 0; px < fb.width_pixels; ++px) {
+      const std::size_t byte_idx = py * ((fb.width_pixels + 7U) / 8U) + px / 8U;
+      const std::uint8_t bit = static_cast<std::uint8_t>(7U - (px % 8U));
+      const bool keep_bg = ((fb.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+      if (!keep_bg) {
+        std::uint8_t expected = 0U;
+        for (std::size_t plane = 0; plane < 4U; ++plane) {
+          if (((fb.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+            expected |= static_cast<std::uint8_t>(1U << plane);
+          }
+        }
+        const std::uint8_t actual =
+            read_color_index(frame, static_cast<std::size_t>(sx0 + px),
+                             static_cast<std::size_t>(sy0 + py));
+        check(actual == expected,
+              "fireball opaque pixel must match embedded 8x8 fireball sprite");
+      }
+    }
+  }
+
+  // Advance until the fireball hits the solid wall at x=640 (tile <= 28).
+  state.input.fire_pressed = false;
+  for (int tick = 0; tick < 5 && state.projectiles[0].active; ++tick) {
+    dispatcher.run_tick(state);
+  }
+  check(!state.projectiles[0].active,
+        "fireball must deactivate upon hitting solid wall tile (<= 28)");
+}
+
 void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
   auto make_state_with_white_tiles_and_bezel = []() {
     auto state = comic2::make_default_runtime_state();
@@ -1170,62 +1271,126 @@ void test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles() {
     return state;
   };
 
-  const auto &comic_sprites = comic2::get_embedded_comic_walk_sprites();
-  check(comic_sprites.size() >= 6U,
-        "embedded Comic walk sprites must be available");
+  const auto &comic_sprites = comic2::get_embedded_comic_player_sprites();
+  check(comic_sprites.size() >= 34U,
+        "embedded Comic player sprites must be available");
 
-  // Verify both byte-aligned (x=16) and shifted (x=20) positions, and both
-  // facing right and facing left, over bright 0x0F world tiles.
+  // Verify both byte-aligned (x=16) and shifted (x=20) positions, Idle /
+  // WalkCycle / Jump poses, and both facing right and facing left, over bright
+  // 0x0F world tiles.
   for (const std::int16_t player_x : {std::int16_t{16}, std::int16_t{20}}) {
     for (const bool facing_right : {true, false}) {
-      auto state = make_state_with_white_tiles_and_bezel();
-      state.player.x = player_x;
-      state.player.y = 24;
-      state.player.facing_right = facing_right;
-      state.player.animation_state =
-          static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle);
-      state.player.animation_frame = 1;
+      for (const comic2::PlayerAnimationState pose : {
+               comic2::PlayerAnimationState::Idle,
+               comic2::PlayerAnimationState::WalkCycle,
+               comic2::PlayerAnimationState::Jump,
+           }) {
+        auto state = make_state_with_white_tiles_and_bezel();
+        state.player.x = player_x;
+        state.player.y = 24;
+        state.player.facing_right = facing_right;
+        state.player.animation_state = static_cast<std::uint8_t>(pose);
+        state.player.animation_frame = 1;
 
-      comic2::MemoryFramePresenter presenter;
-      comic2::render_bootstrap_frame(presenter, state);
-      check(presenter.has_frame(), "player render must present a frame");
+        comic2::MemoryFramePresenter presenter;
+        comic2::render_bootstrap_frame(presenter, state);
+        check(presenter.has_frame(), "player render must present a frame");
 
-      const auto &frame = presenter.last_frame();
-      const std::size_t sprite_index =
-          comic2::select_player_sprite_frame(state);
-      const auto &rec = comic_sprites[sprite_index];
-      const std::size_t wb =
-          (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
+        const auto &frame = presenter.last_frame();
+        const std::size_t sprite_index =
+            comic2::select_player_sprite_frame(state);
+        const auto &rec = comic_sprites[sprite_index];
+        const std::size_t wb =
+            (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
 
-      for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
-        for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
-          const std::size_t byte_idx = sy * wb + sx / 8U;
-          const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
-          const bool keep_bg = ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+        for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
+          for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
+            const std::size_t byte_idx = sy * wb + sx / 8U;
+            const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+            const bool keep_bg =
+                ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
 
-          std::uint8_t expected_sprite_color = 0U;
-          for (std::size_t plane = 0; plane < 4U; ++plane) {
-            if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
-              expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
+            std::uint8_t expected_sprite_color = 0U;
+            for (std::size_t plane = 0; plane < 4U; ++plane) {
+              if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+                expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
+              }
+            }
+
+            const std::size_t fx =
+                static_cast<std::size_t>(state.player.x + comic2::kPlayfieldX +
+                                         static_cast<std::int32_t>(sx));
+            const std::size_t fy =
+                static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
+                                         static_cast<std::int32_t>(sy));
+            const std::uint8_t actual = read_color_index(frame, fx, fy);
+
+            if (!keep_bg) {
+              check(actual == expected_sprite_color,
+                    "opaque player sprite pixel must not be occluded by white "
+                    "world tiles");
+            } else {
+              check(actual == 0x0FU,
+                    "transparent player sprite pixel must preserve world tile");
             }
           }
+        }
+      }
+    }
+  }
 
-          const std::size_t fx =
-              static_cast<std::size_t>(state.player.x + comic2::kPlayfieldX +
-                                       static_cast<std::int32_t>(sx));
-          const std::size_t fy =
-              static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
-                                       static_cast<std::int32_t>(sy));
-          const std::uint8_t actual = read_color_index(frame, fx, fy);
+  // Verify left-facing 24x32 Wand pose renders shifted -8 px left
+  // (1000:28cf..28dc).
+  {
+    auto state = make_state_with_white_tiles_and_bezel();
+    state.player.x = 32;
+    state.player.y = 24;
+    state.player.facing_right = false;
+    state.player.action_dir = 2U;
+    state.player.animation_state =
+        static_cast<std::uint8_t>(comic2::PlayerAnimationState::Wand);
+    state.player.animation_frame = 1;
 
-          if (!keep_bg) {
-            check(actual == expected_sprite_color,
-                  "opaque player sprite pixel must not be occluded by white "
-                  "world tiles");
-          } else {
-            check(actual == 0x0FU,
-                  "transparent player sprite pixel must preserve world tile");
+    comic2::MemoryFramePresenter presenter;
+    comic2::render_bootstrap_frame(presenter, state);
+    check(presenter.has_frame(), "left wand render must present a frame");
+
+    const auto &frame = presenter.last_frame();
+    const std::size_t sprite_index = comic2::select_player_sprite_frame(state);
+    const auto &rec = comic_sprites[sprite_index];
+    check(rec.width_pixels == 24U && rec.height_rows == 32U,
+          "left wand sprite must be 24x32");
+    const std::size_t wb =
+        (static_cast<std::size_t>(rec.width_pixels) + 7U) / 8U;
+
+    for (std::size_t sy = 0; sy < rec.height_rows; ++sy) {
+      for (std::size_t sx = 0; sx < rec.width_pixels; ++sx) {
+        const std::size_t byte_idx = sy * wb + sx / 8U;
+        const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+        const bool keep_bg = ((rec.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+
+        std::uint8_t expected_sprite_color = 0U;
+        for (std::size_t plane = 0; plane < 4U; ++plane) {
+          if (((rec.planes[plane][byte_idx] >> bit) & 0x1U) != 0U) {
+            expected_sprite_color |= static_cast<std::uint8_t>(1U << plane);
           }
+        }
+
+        const std::size_t fx =
+            static_cast<std::size_t>(state.player.x - 8 + comic2::kPlayfieldX +
+                                     static_cast<std::int32_t>(sx));
+        const std::size_t fy =
+            static_cast<std::size_t>(state.player.y + comic2::kPlayfieldY +
+                                     static_cast<std::int32_t>(sy));
+        const std::uint8_t actual = read_color_index(frame, fx, fy);
+
+        if (!keep_bg) {
+          check(
+              actual == expected_sprite_color,
+              "left-facing wand sprite must render shifted -8px horizontally");
+        } else {
+          check(actual == 0x0FU,
+                "transparent left wand pixel must preserve world tile");
         }
       }
     }
@@ -1365,4 +1530,5 @@ void run_bootstrap_wiring_tests() {
   test_render_bootstrap_frame_player_sprite_not_occluded_by_world_tiles();
   test_render_bootstrap_frame_preserves_colors_during_active_transition();
   test_render_loop_drives_live_frontend_lifecycle();
+  test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room();
 }

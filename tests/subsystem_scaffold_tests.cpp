@@ -278,29 +278,54 @@ void test_spawn_player_projectile_with_facing() {
          "projectile y should be player y + 8 when grounded");
   expect(projectiles[0].x_vel == 0x0010,
          "projectile x_vel should be positive when facing right");
-  expect(projectiles[0].y_vel == -0x000C,
-         "projectile y_vel should be negative (upward arc)");
+  expect(projectiles[0].y_vel == 0,
+         "projectile y_vel should be 0 for straight horizontal flight");
   expect(projectiles[0].active, "projectile should be active");
 }
 
 void test_spawn_player_projectile_airborne_adjustment() {
   std::vector<comic2::ProjectileState> projectiles;
 
-  comic2::ProjectileSpawnParams params;
-  params.x = 100;
-  params.y = 50;
-  params.facing_right = false;
-  params.is_airborne = true;
-  params.firepower = 1;
+  comic2::ProjectileSpawnParams upright_params;
+  upright_params.x = 100;
+  upright_params.y = 50;
+  upright_params.facing_right = false;
+  upright_params.is_airborne = true;
+  upright_params.is_swimming = false;
+  upright_params.firepower = 1;
 
-  comic2::spawn_player_projectile(projectiles, params);
+  comic2::spawn_player_projectile(projectiles, upright_params);
 
-  expect_eq(projectiles.size(), 1, "should spawn one projectile");
+  expect_eq(projectiles.size(), 1, "should spawn one upright projectile");
+  expect(projectiles[0].x == 104,
+         "upright projectile x should be player.x + 4");
   expect(
       projectiles[0].x_vel == -0x0010,
       "projectile x_vel should remain -0x0010 when facing left and airborne");
-  expect(projectiles[0].y == 54,
-         "projectile y should be player y + 4 when airborne");
+  expect(projectiles[0].y == 58,
+         "upright projectile y should be player y + 8 (even when airborne)");
+
+  comic2::ProjectileSpawnParams swim_right_params;
+  swim_right_params.x = 100;
+  swim_right_params.y = 50;
+  swim_right_params.facing_right = true;
+  swim_right_params.is_swimming = true;
+  swim_right_params.firepower = 1;
+  comic2::spawn_player_projectile(projectiles, swim_right_params);
+  expect_eq(projectiles.size(), 2, "should spawn swimming right projectile");
+  expect(projectiles[1].x == 120,
+         "swimming right projectile x should add +16 for 32x16 swim body");
+  expect(projectiles[1].y == 54,
+         "swimming projectile y should be player.y + 4");
+
+  comic2::ProjectileSpawnParams swim_left_params = swim_right_params;
+  swim_left_params.facing_right = false;
+  comic2::spawn_player_projectile(projectiles, swim_left_params);
+  expect_eq(projectiles.size(), 3, "should spawn swimming left projectile");
+  expect(projectiles[2].x == 104,
+         "swimming left projectile x should be player.x + 4");
+  expect(projectiles[2].y == 54,
+         "swimming left projectile y should be player.y + 4");
 }
 
 void test_projectile_tile_collision_detection() {
@@ -308,16 +333,25 @@ void test_projectile_tile_collision_detection() {
   room_grid.tile_w = 40;
   room_grid.tile_h = 24;
   room_grid.row_pointers.resize(24, 0);
-  room_grid.tile_data.resize(40 * 24 * 2, 0x01);
+  room_grid.tile_data.assign(40 * 24, 0x50); // passable open air
 
   comic2::ProjectileState projectile;
   projectile.x = 50;
   projectile.y = 50;
   projectile.active = true;
 
-  const bool collision =
-      comic2::check_projectile_tile_collision(projectile, room_grid);
-  expect(collision, "projectile should collide with non-zero tile");
+  // Open-air tile (0x50 > 0x1C) and water tile (0x2D > 0x1C) must not block.
+  expect(!comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile must pass through non-zero open-air tile (> wall "
+         "threshold)");
+  comic2::set_tile_at_pixels(room_grid, 53, 53, 0x2D);
+  expect(!comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile must pass through water tile (> wall threshold)");
+
+  // Solid wall tile (0x01 <= 0x1C) must collide.
+  comic2::set_tile_at_pixels(room_grid, 53, 53, 0x01);
+  expect(comic2::check_projectile_tile_collision(projectile, room_grid, 0x1C),
+         "projectile should collide with solid wall tile (<= wall threshold)");
 }
 
 void test_projectile_viewport_culling() {
@@ -335,7 +369,7 @@ void test_projectile_viewport_culling() {
       empty_grid, 100, 0, 200, 152);
 
   expect(!projectiles[0].active, "projectile should deactivate when outside "
-                                 "viewport bounds (x < viewport_min_x - 8)");
+                                 "viewport bounds (x < viewport_min_x)");
 }
 
 void test_projectile_anim_frame_cycles() {
@@ -1508,14 +1542,17 @@ void test_phase11_player_animation_state_mapping_contract() {
            "player animation contract should map to the expected sprite index");
   };
 
-  // Embedded Comic frame set: three frames facing right (0-2) followed by the
-  // mirrored three facing left (3-5). Walk wraps over the 3-frame cycle,
-  // airborne poses use the mid-stride frame, everything else uses frame 0.
+  // Embedded Comic player sprite sheet: 17 poses facing right (0..16)
+  // followed by 17 mirrored poses facing left (17..33).
+  // Animated states cycle 1-based animation_frame (1->+0, 2->+1, 3->+2,
+  // 0->+0).
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle), 0,
+               true, 0U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle), 2,
                true, 0U);
   assert_index(
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 0,
-      true, 0U);
+      true, 1U);
   assert_index(
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 1,
       true, 1U);
@@ -1524,13 +1561,32 @@ void test_phase11_player_animation_state_mapping_contract() {
       true, 2U);
   assert_index(
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 3,
-      true, 0U);
+      true, 3U);
   assert_index(
-      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpRise), 0,
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 4,
       true, 1U);
   assert_index(
-      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpFall), 0,
-      true, 1U);
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpRise), 1,
+      true, 4U);
+  assert_index(
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpFall), 2,
+      true, 4U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim), 1,
+               true, 5U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim), 3,
+               true, 7U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Wand), 1,
+               true, 8U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Wand), 3,
+               true, 10U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hover),
+               1, true, 11U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hover),
+               3, true, 13U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Pickaxe),
+               1, true, 14U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Pickaxe),
+               3, true, 16U);
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Attack),
                0, true, 0U);
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hurt), 0,
@@ -1539,19 +1595,65 @@ void test_phase11_player_animation_state_mapping_contract() {
                0, true, 0U);
 
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle), 0,
-               false, 3U);
+               false, 17U);
+  assert_index(
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 1,
+      false, 18U);
   assert_index(
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 2,
-      false, 5U);
+      false, 19U);
+  assert_index(
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::WalkCycle), 3,
+      false, 20U);
   assert_index(
       static_cast<std::uint8_t>(comic2::PlayerAnimationState::JumpRise), 0,
-      false, 4U);
+      false, 21U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Swim), 2,
+               false, 23U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Wand), 2,
+               false, 26U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hover),
+               2, false, 29U);
+  assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Pickaxe),
+               2, false, 32U);
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Attack),
-               0, false, 3U);
+               0, false, 17U);
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Hurt), 0,
-               false, 3U);
+               false, 17U);
   assert_index(static_cast<std::uint8_t>(comic2::PlayerAnimationState::Death),
-               0, false, 3U);
+               0, false, 17U);
+
+  const auto &player_sprites = comic2::get_embedded_comic_player_sprites();
+  expect(player_sprites.size() == 34U,
+         "embedded player sprite sheet must decode all 34 sprites");
+  expect(player_sprites[0].width_pixels == 16U &&
+             player_sprites[0].height_rows == 32U,
+         "idle sprite must be 16x32");
+  expect(player_sprites[5].width_pixels == 32U &&
+             player_sprites[5].height_rows == 16U,
+         "swim sprite must be 32x16");
+  expect(player_sprites[8].width_pixels == 24U &&
+             player_sprites[8].height_rows == 32U,
+         "wand sprite must be 24x32");
+  expect(player_sprites[14].width_pixels == 24U &&
+             player_sprites[14].height_rows == 32U,
+         "pickaxe sprite must be 24x32");
+  expect(player_sprites[0].planes != player_sprites[1].planes &&
+             player_sprites[0].planes != player_sprites[4].planes &&
+             player_sprites[1].planes != player_sprites[4].planes,
+         "idle, walk, and jump sprites must be distinct");
+
+  const auto &walk_sprites = comic2::get_embedded_comic_walk_sprites();
+  expect(walk_sprites.size() == 6U,
+         "walk sprite accessor must continue returning 6 walk sprites");
+  expect(walk_sprites[0].planes == player_sprites[1].planes &&
+             walk_sprites[1].planes == player_sprites[2].planes &&
+             walk_sprites[2].planes == player_sprites[3].planes &&
+             walk_sprites[3].planes == player_sprites[18].planes &&
+             walk_sprites[4].planes == player_sprites[19].planes &&
+             walk_sprites[5].planes == player_sprites[20].planes,
+         "walk sprite accessor must match embedded walk frames [1..3] and "
+         "[18..20]");
 }
 
 void test_phase11_fr000_all_rooms_layouts_tile_bounds_and_entities() {

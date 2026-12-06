@@ -1,13 +1,12 @@
 #include "comic2/dispatcher.hpp"
 
+#include <algorithm>
+
 #include "comic2/renderer.hpp"
 
 namespace comic2 {
 
 namespace {
-constexpr ProjectileBounds kDefaultProjectileBounds{};
-constexpr std::int16_t kDefaultViewportMinX = 0;
-constexpr std::int16_t kDefaultViewportMinY = 0;
 constexpr std::int16_t kDefaultViewportWidth =
     static_cast<std::int16_t>(EgaPlanarSurface::kDefaultWidthPixels);
 constexpr std::int16_t kDefaultViewportHeight =
@@ -102,9 +101,35 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
     break;
   }
 
-  advance_runtime_projectiles(state, kDefaultProjectileBounds,
-                              kDefaultViewportMinX, kDefaultViewportMinY,
-                              kDefaultViewportWidth, kDefaultViewportHeight);
+  const std::int16_t vp_min_x = static_cast<std::int16_t>(state.camera_x);
+  const std::int16_t vp_min_y = static_cast<std::int16_t>(state.camera_y);
+  const std::int16_t vp_w = state.bezel_frame.has_value()
+                                ? static_cast<std::int16_t>(kPlayfieldWidth)
+                                : kDefaultViewportWidth;
+  const std::int16_t vp_h = state.bezel_frame.has_value()
+                                ? static_cast<std::int16_t>(kPlayfieldHeight)
+                                : kDefaultViewportHeight;
+  const std::int16_t room_max_x =
+      (state.room_grid.tile_w > 0U)
+          ? static_cast<std::int16_t>(std::max<std::int32_t>(
+                static_cast<std::int32_t>(state.room_grid.tile_w) * 16 - 1,
+                static_cast<std::int32_t>(vp_min_x) + vp_w))
+          : static_cast<std::int16_t>(std::max<std::int32_t>(
+                319, static_cast<std::int32_t>(vp_min_x) + vp_w));
+  const std::int16_t room_max_y =
+      (state.room_grid.tile_h > 0U)
+          ? static_cast<std::int16_t>(std::max<std::int32_t>(
+                static_cast<std::int32_t>(state.room_grid.tile_h) * 16 - 1,
+                static_cast<std::int32_t>(vp_min_y) + vp_h))
+          : static_cast<std::int16_t>(std::max<std::int32_t>(
+                199, static_cast<std::int32_t>(vp_min_y) + vp_h));
+  const ProjectileBounds bounds{
+      .min_x = 0,
+      .max_x = room_max_x,
+      .min_y = 0,
+      .max_y = room_max_y,
+  };
+  advance_runtime_projectiles(state, bounds, vp_min_x, vp_min_y, vp_w, vp_h);
 
   if (stage != DispatchStage::LevelTransition &&
       !state.transition_state.active) {
