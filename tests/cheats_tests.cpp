@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -63,16 +64,19 @@ struct ScopedEnvVar {
 };
 
 std::filesystem::path find_reference_original_root() {
-  const std::filesystem::path candidates[] = {
+  const std::array<std::filesystem::path, 3> candidates = {{
       "reference/original",
       "../reference/original",
       "../../reference/original",
-  };
+  }};
   std::error_code ec;
-  for (const auto &candidate : candidates) {
-    if (std::filesystem::exists(candidate / "FR000.1", ec)) {
-      return std::filesystem::weakly_canonical(candidate, ec);
-    }
+  const auto it = std::find_if(
+      candidates.begin(), candidates.end(),
+      [&ec](const std::filesystem::path &candidate) {
+        return std::filesystem::exists(candidate / "FR000.1", ec);
+      });
+  if (it != candidates.end()) {
+    return std::filesystem::weakly_canonical(*it, ec);
   }
   return {};
 }

@@ -168,7 +168,7 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   return DispatchResult{.stage = stage, .hook_executed = hook_executed};
 }
 
-std::size_t GameDispatcher::run_cheat_commands(RuntimeState &state) const {
+std::size_t GameDispatcher::run_cheat_commands(RuntimeState &state) {
   return process_pending_cheat_commands(state);
 }
 

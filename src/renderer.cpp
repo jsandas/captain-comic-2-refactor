@@ -1308,19 +1308,19 @@ void draw_rect_outline_clipped(EgaPlanarSurface &surface, std::int32_t x0,
 
   for (std::int32_t x = std::max(x0, clip.x); x <= std::min(x1, clip_x1 - 1);
        ++x) {
-    if (y0 >= clip.y && y0 < clip_y1) {
+    if (y0 >= clip.y) {
       set_surface_pixel(surface, x, y0, color_index);
     }
-    if (y1 >= clip.y && y1 < clip_y1) {
+    if (y1 < clip_y1) {
       set_surface_pixel(surface, x, y1, color_index);
     }
   }
   for (std::int32_t y = std::max(y0, clip.y); y <= std::min(y1, clip_y1 - 1);
        ++y) {
-    if (x0 >= clip.x && x0 < clip_x1) {
+    if (x0 >= clip.x) {
       set_surface_pixel(surface, x0, y, color_index);
     }
-    if (x1 >= clip.x && x1 < clip_x1) {
+    if (x1 < clip_x1) {
       set_surface_pixel(surface, x1, y, color_index);
     }
   }

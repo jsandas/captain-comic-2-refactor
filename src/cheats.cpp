@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -608,15 +609,11 @@ std::size_t process_pending_cheat_commands(RuntimeState &state) {
     return 0U;
   }
 
-  std::size_t applied = 0U;
   auto commands = std::move(state.cheats.pending_commands);
   state.cheats.pending_commands.clear();
-  for (const auto &cmd : commands) {
-    if (apply_cheat_command(state, cmd)) {
-      ++applied;
-    }
-  }
-  return applied;
+  return static_cast<std::size_t>(std::count_if(
+      commands.begin(), commands.end(),
+      [&state](const CheatCommand &cmd) { return apply_cheat_command(state, cmd); }));
 }
 
 bool handle_cheat_input(RuntimeState &state, const InputState &input) {
@@ -1138,7 +1135,12 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
   w.b(state.cheats.paused);
   w.u64(state.cheats.tick_counter);
 
-  out = w.take();
+  auto serialized = w.take();
+  if (serialized.size() > kMaxSnapshotBytes) {
+    out.clear();
+    return false;
+  }
+  out = std::move(serialized);
   return true;
 }
 
@@ -1149,10 +1151,10 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   }
 
   BinaryReader r(bytes);
-  for (const char ch : kSnapshotMagic) {
-    if (r.u8() != static_cast<std::uint8_t>(ch)) {
-      return false;
-    }
+  if (std::any_of(kSnapshotMagic.begin(), kSnapshotMagic.end(), [&r](char ch) {
+        return r.u8() != static_cast<std::uint8_t>(ch);
+      })) {
+    return false;
   }
   if (r.u32() != kSnapshotVersion) {
     return false;
@@ -1366,9 +1368,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.palette.loaded = r.b();
   restored.palette.cycle_ticks = r.u32();
   for (auto &entry : restored.palette.entries) {
-    for (auto &ch : entry) {
-      ch = r.u8();
-    }
+    std::generate(entry.begin(), entry.end(), [&r]() { return r.u8(); });
   }
 
   restored.transition_state.active = r.b();
@@ -1435,9 +1435,9 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
 
   restored.activation_state.first_active_slot = r.u8();
   restored.activation_state.active_count = r.u8();
-  for (auto &sd : restored.activation_state.slot_data) {
-    sd = r.u8();
-  }
+  std::generate(std::begin(restored.activation_state.slot_data),
+                std::end(restored.activation_state.slot_data),
+                [&r]() { return r.u8(); });
   restored.activation_toggle = r.u16();
 
   const std::uint32_t proj_count = r.count();
