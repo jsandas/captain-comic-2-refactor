@@ -598,12 +598,12 @@ void test_four_tool_cycling_and_jetpack_hover_mode() {
   state.player.pickaxe_equipped = true;
 
   expect(comic2::cycle_player_action_mode(state, 1) &&
-             state.player.active_action_mode == comic2::kActionModeWand,
-         "cycle +1 from Blaster selects Wand");
+             state.player.active_action_mode == comic2::kActionModePickaxe,
+         "cycle +1 from Blaster selects Pickaxe");
   expect(comic2::cycle_player_action_mode(state, 1) &&
              state.player.active_action_mode == comic2::kActionModeJetpack &&
              state.player.is_hover_active,
-         "cycle +1 from Wand selects Jetpack and activates hover");
+         "cycle +1 from Pickaxe selects Jetpack and activates hover");
 
   // Thrust with Up/Fire: -2/tick, gravity +1, BCD fuel drain every 4th frame.
   state.player.frame_counter = 3U; // next prologue -> 4 ((4 & 3) == 0)
@@ -662,7 +662,8 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
              locked.flags.level_transition_pending,
          "locked doorway with key must consume key and enter");
 
-  // 2. Wand 3-tick lock + 3-tick transient tile swap (Level 0 touch 26 -> 57).
+  // 2. Mode 1 (Pickaxe, DS:0x021D -> 1000:30c6) 3-tick lock + transient tile
+  // swap (Level 0 touch 26 -> 57).
   comic2::RuntimeState wand;
   wand.level_data = comic2::get_level_runtime_data(0U);
   wand.room_grid = make_grid(16, 12, 0x50);
@@ -673,13 +674,13 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
   wand.player.x = 64;
   wand.player.y = 128;
   wand.player.facing_right = true;
-  wand.player.wand_equipped = true;
-  wand.player.active_action_mode = comic2::kActionModeWand;
+  wand.player.pickaxe_equipped = true;
+  wand.player.active_action_mode = comic2::kActionModePickaxe;
   wand.input.fire_pressed = true;
   comic2::apply_input_tick(wand, comic2::PlayerMotionConfig{},
                            comic2::TileCollisionConfig{});
   expect(wand.player.wand_action_active && wand.player.action_lock_ticks == 3U,
-         "Fire in Wand mode must arm 3-tick wand lock");
+         "Fire in Mode 1 (Pickaxe) must arm 3-tick crate-break lock");
 
   wand.input.fire_pressed = false;
   for (int i = 0; i < 4; ++i) {
@@ -687,19 +688,20 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
                                         comic2::TileCollisionConfig{});
   }
   expect(!wand.player.wand_action_active,
-         "wand lock must complete and release player");
+         "Mode 1 lock must complete and release player");
   const auto transformed = comic2::get_tile_at_pixels(wand.room_grid, 80, 128);
   expect(transformed.has_value() && *transformed == 57U,
-         "wand transient slot must commit tile 26 -> 57 after 3 ticks");
+         "Mode 1 transient slot must commit tile 26 -> 57 after 3 ticks");
 
-  // 3. Pickaxe 3-tick lock & 11-entry transformation table.
+  // 3. Mode 3 (Wand, DS:0x021F -> 1000:3468) 3-tick lock & 11-entry object
+  // transformation table.
   comic2::RuntimeState pick;
   pick.room_grid = make_arena_floor_grid(10);
   pick.player.x = 64;
   pick.player.y = 128;
   pick.player.facing_right = true;
-  pick.player.pickaxe_equipped = true;
-  pick.player.active_action_mode = comic2::kActionModePickaxe;
+  pick.player.wand_equipped = true;
+  pick.player.active_action_mode = comic2::kActionModeWand;
   pick.mapped_objects.push_back(comic2::MappedObject12{
       .room_x = 0,
       .room_y = 0,

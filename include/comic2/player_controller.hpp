@@ -7,10 +7,14 @@
 
 namespace comic2 {
 
-inline constexpr std::uint8_t kActionModeBlaster = 0U;
-inline constexpr std::uint8_t kActionModeWand = 1U;
-inline constexpr std::uint8_t kActionModeJetpack = 2U;
-inline constexpr std::uint8_t kActionModePickaxe = 3U;
+inline constexpr std::uint8_t kActionModeBlaster =
+    0U; // Row 0 (Y=0x5E) Blastola Cola
+inline constexpr std::uint8_t kActionModePickaxe =
+    1U; // Row 1 (Y=0x77, DS:0x021D, 0x9EAA)
+inline constexpr std::uint8_t kActionModeJetpack =
+    2U; // Row 2 (Y=0x90, DS:0x021E, 0x9F50)
+inline constexpr std::uint8_t kActionModeWand =
+    3U; // Row 3 (Y=0xA9, DS:0x021F, 0x9FF6)
 
 // Authentic DOS 8086 constants verified from
 // reference/comic2/comic2_standalone.asm:

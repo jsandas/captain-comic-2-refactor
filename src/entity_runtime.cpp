@@ -324,6 +324,9 @@ bool spawn_enemy_projectile(GameState &state, std::int16_t x, std::int16_t y,
 }
 
 void trigger_player_death(GameState &state) {
+  if (state.cheats.debug_enabled && state.cheats.god_mode) {
+    return;
+  }
   state.comic_hp = 0;
   state.player.hp = 0;
   state.player.death_timer_ticks = 3;
@@ -381,6 +384,10 @@ void update_enemy_projectiles(GameState &state) {
 
     if (x_overlap && y_overlap) {
       proj.active = false;
+
+      if (state.cheats.debug_enabled && state.cheats.god_mode) {
+        continue;
+      }
 
       if (state.comic_invulnerability_ticks > 0 ||
           state.player.invuln_ticks > 0) {
@@ -1356,6 +1363,10 @@ void apply_entity_combat(RuntimeState &state) {
     }
 
     if (apply_monster_bouncer_contact(state, slot)) {
+      continue;
+    }
+
+    if (state.cheats.debug_enabled && state.cheats.god_mode) {
       continue;
     }
 

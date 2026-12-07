@@ -1,10 +1,17 @@
 #include "comic2/renderer.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
+#include <iomanip>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 
+#include "comic2/level_data.hpp"
 #include "comic2/resource_loader.hpp"
+#include "comic2/tile_collision.hpp"
 
 #ifdef COMIC2_USE_SDL2
 #if __has_include(<SDL2/SDL.h>)
@@ -1214,6 +1221,489 @@ void camera_scroll_y_deadzone(RuntimeState &state, std::int32_t viewport_height,
     state.camera_y = std::min<std::int32_t>(
         max_camera_y,
         static_cast<std::int32_t>(state.player.y) - kCameraDeadzoneBottomY);
+  }
+}
+
+namespace {
+
+std::array<std::uint8_t, 8> get_debug_glyph_8x8(char c) {
+  switch (c) {
+  case ':':
+    return {0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x00, 0x00};
+  case '-':
+    return {0x00, 0x00, 0x00, 0x7E, 0x00, 0x00, 0x00, 0x00};
+  case '+':
+    return {0x00, 0x18, 0x18, 0x7E, 0x18, 0x18, 0x00, 0x00};
+  case '/':
+    return {0x00, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x00, 0x00};
+  case '=':
+    return {0x00, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x00, 0x00};
+  case '_':
+    return {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00};
+  case '[':
+    return {0x3C, 0x30, 0x30, 0x30, 0x30, 0x30, 0x3C, 0x00};
+  case ']':
+    return {0x3C, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C, 0x3C, 0x00};
+  case '>':
+    return {0x00, 0x30, 0x18, 0x0C, 0x18, 0x30, 0x00, 0x00};
+  default:
+    return get_font_glyph_8x8(c);
+  }
+}
+
+void fill_debug_rect(EgaPlanarSurface &surface, std::int32_t x0,
+                     std::int32_t y0, std::int32_t w, std::int32_t h,
+                     std::uint8_t color_index) {
+  const std::int32_t x1 =
+      std::min<std::int32_t>(x0 + w, surface.width_pixels());
+  const std::int32_t y1 = std::min<std::int32_t>(y0 + h, surface.height_rows());
+  for (std::int32_t y = std::max<std::int32_t>(0, y0); y < y1; ++y) {
+    for (std::int32_t x = std::max<std::int32_t>(0, x0); x < x1; ++x) {
+      set_surface_pixel(surface, x, y, color_index);
+    }
+  }
+}
+
+void blit_debug_char(EgaPlanarSurface &surface, std::int32_t x, std::int32_t y,
+                     char c, std::uint8_t fg_color, std::uint8_t bg_color) {
+  const auto glyph = get_debug_glyph_8x8(c);
+  for (std::int32_t row = 0; row < 8; ++row) {
+    const std::uint8_t bits = glyph[static_cast<std::size_t>(row)];
+    for (std::int32_t col = 0; col < 8; ++col) {
+      const bool on = ((bits >> (7 - col)) & 0x1U) != 0U;
+      set_surface_pixel(surface, x + col, y + row, on ? fg_color : bg_color);
+    }
+  }
+}
+
+void blit_debug_string(EgaPlanarSurface &surface, std::int32_t x,
+                       std::int32_t y, const std::string &text,
+                       std::uint8_t fg_color, std::uint8_t bg_color) {
+  std::int32_t cx = x;
+  for (const char ch : text) {
+    if (cx + 8 > static_cast<std::int32_t>(surface.width_pixels())) {
+      break;
+    }
+    if (cx >= 0) {
+      blit_debug_char(surface, cx, y, ch, fg_color, bg_color);
+    }
+    cx += 8;
+  }
+}
+
+void draw_rect_outline_clipped(EgaPlanarSurface &surface, std::int32_t x0,
+                               std::int32_t y0, std::int32_t w, std::int32_t h,
+                               std::uint8_t color_index,
+                               const PlayfieldViewport &clip) {
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  const std::int32_t x1 = x0 + w - 1;
+  const std::int32_t y1 = y0 + h - 1;
+  const std::int32_t clip_x1 = clip.x + clip.w;
+  const std::int32_t clip_y1 = clip.y + clip.h;
+  if (x1 < clip.x || x0 >= clip_x1 || y1 < clip.y || y0 >= clip_y1) {
+    return;
+  }
+
+  for (std::int32_t x = std::max(x0, clip.x); x <= std::min(x1, clip_x1 - 1);
+       ++x) {
+    if (y0 >= clip.y) {
+      set_surface_pixel(surface, x, y0, color_index);
+    }
+    if (y1 < clip_y1) {
+      set_surface_pixel(surface, x, y1, color_index);
+    }
+  }
+  for (std::int32_t y = std::max(y0, clip.y); y <= std::min(y1, clip_y1 - 1);
+       ++y) {
+    if (x0 >= clip.x) {
+      set_surface_pixel(surface, x0, y, color_index);
+    }
+    if (x1 < clip_x1) {
+      set_surface_pixel(surface, x1, y, color_index);
+    }
+  }
+}
+
+void draw_corner_ticks_clipped(EgaPlanarSurface &surface, std::int32_t x0,
+                               std::int32_t y0, std::int32_t w, std::int32_t h,
+                               std::uint8_t color_index,
+                               const PlayfieldViewport &clip) {
+  if (w < 4 || h < 4) {
+    return;
+  }
+  const std::int32_t x1 = x0 + w - 1;
+  const std::int32_t y1 = y0 + h - 1;
+  const std::int32_t cx1 = clip.x + clip.w;
+  const std::int32_t cy1 = clip.y + clip.h;
+  auto plot = [&](std::int32_t px, std::int32_t py) {
+    if (px >= clip.x && px < cx1 && py >= clip.y && py < cy1) {
+      set_surface_pixel(surface, px, py, color_index);
+    }
+  };
+  for (int d = 0; d < 3; ++d) {
+    plot(x0 + d, y0);
+    plot(x0, y0 + d);
+    plot(x1 - d, y0);
+    plot(x1, y0 + d);
+    plot(x0 + d, y1);
+    plot(x0, y1 - d);
+    plot(x1 - d, y1);
+    plot(x1, y1 - d);
+  }
+}
+
+std::string hex16(std::uint16_t v) {
+  char buf[8];
+  std::snprintf(buf, sizeof(buf), "%04X", static_cast<unsigned>(v));
+  return std::string(buf);
+}
+
+std::string hex8(std::uint8_t v) {
+  char buf[4];
+  std::snprintf(buf, sizeof(buf), "%02X", static_cast<unsigned>(v));
+  return std::string(buf);
+}
+
+void draw_prompt_frame(EgaPlanarSurface &surface, std::int32_t x0,
+                       std::int32_t y0, std::int32_t cols, std::int32_t rows,
+                       std::uint8_t border_color, std::uint8_t bg_color) {
+  fill_debug_rect(surface, x0, y0, cols * 8, rows * 8, bg_color);
+  blit_font_glyph(surface, x0, y0, '"', border_color);
+  for (std::int32_t c = 1; c < cols - 1; ++c) {
+    blit_font_glyph(surface, x0 + c * 8, y0, '#', border_color);
+  }
+  blit_font_glyph(surface, x0 + (cols - 1) * 8, y0, '$', border_color);
+
+  for (std::int32_t r = 1; r < rows - 1; ++r) {
+    blit_font_glyph(surface, x0, y0 + r * 8, '%', border_color);
+    blit_font_glyph(surface, x0 + (cols - 1) * 8, y0 + r * 8, '&',
+                    border_color);
+  }
+
+  const std::int32_t by = y0 + (rows - 1) * 8;
+  blit_font_glyph(surface, x0, by, ':', border_color);
+  for (std::int32_t c = 1; c < cols - 1; ++c) {
+    blit_font_glyph(surface, x0 + c * 8, by, ';', border_color);
+  }
+  blit_font_glyph(surface, x0 + (cols - 1) * 8, by, '<', border_color);
+}
+
+} // namespace
+
+void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
+  if (!state.cheats.debug_enabled ||
+      state.cheats.active_prompt == CheatPromptKind::None) {
+    return;
+  }
+
+  constexpr std::uint8_t kBg = 0x01U;
+  constexpr std::uint8_t kBorder = 0x0FU;
+  constexpr std::uint8_t kText = 0x0FU;
+  constexpr std::uint8_t kHighlight = 0x0EU;
+  constexpr std::uint8_t kHint = 0x0BU;
+
+  switch (state.cheats.active_prompt) {
+  case CheatPromptKind::LevelRoomWarp: {
+    const std::int32_t x0 = 40;
+    const std::int32_t y0 = 56;
+    draw_prompt_frame(surface, x0, y0, 30, 8, kBorder, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 8, "WARP LEVEL / ROOM", kHighlight,
+                      kBg);
+    const std::string lvl_line =
+        std::string(state.cheats.prompt_field == 0U ? "> " : "  ") +
+        "LVL [0-14]: " + state.cheats.prompt_buf_a +
+        (state.cheats.prompt_field == 0U ? "_" : "");
+    const std::string rm_line =
+        std::string(state.cheats.prompt_field == 1U ? "> " : "  ") +
+        "ROOM:       " + state.cheats.prompt_buf_b +
+        (state.cheats.prompt_field == 1U ? "_" : "");
+    blit_debug_string(surface, x0 + 16, y0 + 24, lvl_line,
+                      state.cheats.prompt_field == 0U ? kHighlight : kText,
+                      kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 36, rm_line,
+                      state.cheats.prompt_field == 1U ? kHighlight : kText,
+                      kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 48, "TAB:FIELD ENTER:GO ESC:EXIT",
+                      kHint, kBg);
+    break;
+  }
+  case CheatPromptKind::PositionWarp: {
+    const std::int32_t x0 = 40;
+    const std::int32_t y0 = 52;
+    draw_prompt_frame(surface, x0, y0, 30, 9, kBorder, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 8, "POSITION WARP", kHighlight,
+                      kBg);
+    const std::string x_line =
+        std::string(state.cheats.prompt_field == 0U ? "> " : "  ") +
+        "X: " + state.cheats.prompt_buf_a +
+        (state.cheats.prompt_field == 0U ? "_" : "");
+    const std::string y_line =
+        std::string(state.cheats.prompt_field == 1U ? "> " : "  ") +
+        "Y: " + state.cheats.prompt_buf_b +
+        (state.cheats.prompt_field == 1U ? "_" : "");
+    const std::string unit_line =
+        std::string("  UNIT: ") +
+        (state.cheats.prompt_use_tiles ? "TILES" : "PIXELS") + " [T]";
+    blit_debug_string(surface, x0 + 16, y0 + 24, x_line,
+                      state.cheats.prompt_field == 0U ? kHighlight : kText,
+                      kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 34, y_line,
+                      state.cheats.prompt_field == 1U ? kHighlight : kText,
+                      kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 44, unit_line, kText, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 56, "TAB:FLD ENTER:GO ESC:EXIT",
+                      kHint, kBg);
+    break;
+  }
+  case CheatPromptKind::GrantItem: {
+    static constexpr std::array<CheatItemKind, 12> kItems = {
+        CheatItemKind::Boots,     CheatItemKind::Lantern,
+        CheatItemKind::Corkscrew, CheatItemKind::Pinwheel,
+        CheatItemKind::Jetpack,   CheatItemKind::Pickaxe,
+        CheatItemKind::Wand,      CheatItemKind::Key,
+        CheatItemKind::Firepower, CheatItemKind::FullShield,
+        CheatItemKind::ExtraLife, CheatItemKind::AllEquipment,
+    };
+    const std::int32_t x0 = 40;
+    const std::int32_t y0 = 14;
+    draw_prompt_frame(surface, x0, y0, 30, 19, kBorder, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 8, "GRANT ITEM", kHighlight, kBg);
+    for (std::size_t i = 0; i < kItems.size(); ++i) {
+      const bool selected = (i == state.cheats.prompt_selection);
+      std::string row =
+          std::string(selected ? "> " : "  ") + to_string(kItems[i]);
+      if (kItems[i] == CheatItemKind::Firepower) {
+        row += " [" + std::to_string(state.cheats.prompt_firepower_value) + "]";
+      }
+      blit_debug_string(surface, x0 + 16,
+                        y0 + 20 + static_cast<std::int32_t>(i) * 9, row,
+                        selected ? kHighlight : kText, kBg);
+    }
+    blit_debug_string(surface, x0 + 16, y0 + 134, "UP/DN ENTER:GET ESC:EXIT",
+                      kHint, kBg);
+    break;
+  }
+  case CheatPromptKind::GrantKey: {
+    const std::int32_t x0 = 40;
+    const std::int32_t y0 = 14;
+    draw_prompt_frame(surface, x0, y0, 30, 19, kBorder, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 8, "GRANT KEY", kHighlight, kBg);
+    for (std::size_t i = 0; i < kAuthenticKeyCount; ++i) {
+      const bool selected = (i == state.cheats.prompt_selection);
+      const bool owned = (state.player.key_mask & (1U << i)) != 0U;
+      const std::string row = std::string(selected ? "> " : "  ") +
+                              (owned ? "[X] " : "[ ] ") +
+                              authentic_key_name(static_cast<std::uint8_t>(i));
+      blit_debug_string(surface, x0 + 16,
+                        y0 + 20 + static_cast<std::int32_t>(i) * 9, row,
+                        selected ? kHighlight : kText, kBg);
+    }
+    const bool all_selected =
+        (state.cheats.prompt_selection == kAuthenticKeyCount);
+    const bool all_owned = (state.player.key_mask & 0x07FFU) == 0x07FFU;
+    const std::string all_row = std::string(all_selected ? "> " : "  ") +
+                                (all_owned ? "[X] " : "[ ] ") + "ALL KEYS";
+    blit_debug_string(surface, x0 + 16,
+                      y0 + 20 +
+                          static_cast<std::int32_t>(kAuthenticKeyCount) * 9,
+                      all_row, all_selected ? kHighlight : kText, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 134, "UP/DN ENTER:GET ESC:EXIT",
+                      kHint, kBg);
+    break;
+  }
+  case CheatPromptKind::StateSnapshot: {
+    const std::int32_t x0 = 40;
+    const std::int32_t y0 = 60;
+    draw_prompt_frame(surface, x0, y0, 30, 8, kBorder, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 8, "STATE SNAPSHOT [F9]",
+                      kHighlight, kBg);
+    blit_debug_string(
+        surface, x0 + 16, y0 + 24,
+        std::string(state.cheats.prompt_selection == 0U ? "> " : "  ") +
+            "DUMP STATE [D]",
+        state.cheats.prompt_selection == 0U ? kHighlight : kText, kBg);
+    blit_debug_string(
+        surface, x0 + 16, y0 + 36,
+        std::string(state.cheats.prompt_selection == 1U ? "> " : "  ") +
+            "RESTORE STATE [R]",
+        state.cheats.prompt_selection == 1U ? kHighlight : kText, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 48, "ENTER:OK ESC:EXIT", kHint,
+                      kBg);
+    break;
+  }
+  case CheatPromptKind::None:
+    break;
+  }
+}
+
+void render_debug_overlay(EgaPlanarSurface &surface,
+                          const RuntimeState &state) {
+  if (!state.cheats.debug_enabled) {
+    return;
+  }
+
+  const PlayfieldViewport vp = resolve_playfield_viewport(state, surface);
+  const TileCollisionConfig default_collision{};
+
+  if (state.cheats.overlay_enabled) {
+    // 1. Trigger and hazard tiles visible in viewport.
+    if (state.room_grid.tile_w > 0U && state.room_grid.tile_h > 0U &&
+        state.room_grid.row_pointers.size() >= state.room_grid.tile_h) {
+      const std::int32_t cam_x = std::max<std::int32_t>(0, state.camera_x);
+      const std::int32_t cam_y = std::max<std::int32_t>(0, state.camera_y);
+      const std::size_t start_tx = static_cast<std::size_t>(cam_x / 16);
+      const std::size_t start_ty = static_cast<std::size_t>(cam_y / 16);
+      const std::size_t end_tx = std::min<std::size_t>(
+          state.room_grid.tile_w,
+          start_tx + static_cast<std::size_t>(vp.w / 16) + 2U);
+      const std::size_t end_ty = std::min<std::size_t>(
+          state.room_grid.tile_h,
+          start_ty + static_cast<std::size_t>(vp.h / 16) + 2U);
+
+      for (std::size_t ty = start_ty; ty < end_ty; ++ty) {
+        const std::size_t row_base = state.room_grid.row_pointers[ty];
+        for (std::size_t tx = start_tx; tx < end_tx; ++tx) {
+          const std::size_t off = row_base + tx;
+          if (off >= state.room_grid.tile_data.size()) {
+            continue;
+          }
+          const std::uint8_t tile_id = state.room_grid.tile_data[off];
+          const std::int32_t sx =
+              vp.x + static_cast<std::int32_t>(tx * 16U) - cam_x;
+          const std::int32_t sy =
+              vp.y + static_cast<std::int32_t>(ty * 16U) - cam_y;
+          if (is_hazard_tile(tile_id, default_collision)) {
+            draw_corner_ticks_clipped(surface, sx, sy, 16, 16, 0x0CU, vp);
+          } else if (state.level_data != nullptr &&
+                     state.level_data->touch_trigger.min_tile != 0xFFU &&
+                     evaluate_tile_trigger(state.level_data->touch_trigger,
+                                           tile_id)
+                         .has_value()) {
+            draw_corner_ticks_clipped(surface, sx, sy, 16, 16, 0x09U, vp);
+          }
+        }
+      }
+    }
+
+    // 2. Doorway & transition zones from extracted level tables.
+    if (state.level_data != nullptr) {
+      if (state.current_room < state.level_data->doorways.size()) {
+        for (const auto &door :
+             state.level_data->doorways[state.current_room]) {
+          const std::int32_t dx = vp.x + door.x - state.camera_x;
+          const std::int32_t dy = vp.y + door.y - state.camera_y;
+          const std::int32_t dw = door.width > 0 ? door.width : 16;
+          draw_rect_outline_clipped(surface, dx, dy, dw, 32, 0x0BU, vp);
+        }
+      }
+      if (state.current_room < state.level_data->transition_zones.size()) {
+        for (const auto &zone :
+             state.level_data->transition_zones[state.current_room]) {
+          const std::int32_t zx = vp.x + zone.x - state.camera_x;
+          const std::int32_t zy = vp.y + zone.y_min - state.camera_y;
+          const std::int32_t zh =
+              std::max<std::int32_t>(16, zone.y_max - zone.y_min);
+          draw_rect_outline_clipped(surface, zx, zy, 8, zh, 0x0EU, vp);
+        }
+      }
+    }
+
+    // 3. Room event anchor.
+    if (state.room_event_anchor.active) {
+      draw_rect_outline_clipped(
+          surface, vp.x + state.room_event_anchor.x - state.camera_x,
+          vp.y + state.room_event_anchor.y - state.camera_y, 16, 16, 0x0FU, vp);
+    }
+
+    // 4. Entity runtime slots + behavior IDs.
+    for (const auto &slot : state.runtime_slots) {
+      if (!is_runtime_slot_active(slot)) {
+        continue;
+      }
+      const std::int32_t ex = vp.x + slot.x - state.camera_x;
+      const std::int32_t ey = vp.y + slot.y - state.camera_y;
+      const std::int32_t ew = slot.hitbox_w > 0U ? slot.hitbox_w : 16;
+      const std::int32_t eh = slot.hitbox_h > 0U ? slot.hitbox_h : 16;
+      draw_rect_outline_clipped(surface, ex, ey, ew, eh, 0x0DU, vp);
+      if (ex >= vp.x && ex < vp.x + vp.w - 16 && ey - 8 >= vp.y &&
+          ey < vp.y + vp.h) {
+        blit_debug_string(surface, ex, ey - 8,
+                          "B" + std::to_string(slot.behavior_state), 0x0DU,
+                          0x00U);
+      }
+    }
+
+    // 5. Player hitbox.
+    const std::int32_t pw = state.player.is_swimming ? 32 : 16;
+    const std::int32_t ph = state.player.is_swimming ? 16 : 32;
+    draw_rect_outline_clipped(surface, vp.x + state.player.x - state.camera_x,
+                              vp.y + state.player.y - state.camera_y, pw, ph,
+                              0x0AU, vp);
+
+    // 6. Telemetry header rows (drawn at top of playfield/surface).
+    const std::int16_t foot_x =
+        static_cast<std::int16_t>(state.player.x + (pw / 2));
+    const std::int16_t foot_y = static_cast<std::int16_t>(state.player.y + ph);
+    const auto foot_tile = get_tile_at_pixels(state.room_grid, foot_x, foot_y);
+    const bool foot_hazard = state.flags.tile_hazard_triggered ||
+                             (foot_tile.has_value() &&
+                              is_hazard_tile(*foot_tile, default_collision));
+
+    std::string line1 = "L" + std::to_string(state.current_level) + " R" +
+                        std::to_string(state.current_room) +
+                        " X:" + std::to_string(state.player.x) +
+                        " Y:" + std::to_string(state.player.y) +
+                        " VX:" + std::to_string(state.player.x_vel) +
+                        " VY:" + std::to_string(state.player.y_vel);
+    std::string line2 =
+        "JC:" + std::to_string(state.player.jump_counter) +
+        " AS:" + std::to_string(state.player.animation_state) +
+        " T:" + (foot_tile.has_value() ? hex8(*foot_tile) : "--") +
+        " H:" + (foot_hazard ? "1" : "0");
+    if (state.cheats.noclip) {
+      line2 += " NC";
+    }
+    if (state.cheats.god_mode) {
+      line2 += " GOD";
+    }
+
+    std::string line3 = "SND:NONE";
+    if (state.audio.sound.is_playing) {
+      line3 = "SND:" + hex16(state.audio.sound.stream_offset);
+      if (!state.audio.event_log.empty()) {
+        line3 += " ";
+        line3 += to_string(state.audio.event_log.back().event);
+      }
+    } else if (!state.audio.event_log.empty()) {
+      const auto &last = state.audio.event_log.back();
+      line3 = "LAST:" + hex16(last.stream_offset) + " " + to_string(last.event);
+    }
+
+    const std::int32_t text_x = 0;
+    const std::int32_t text_y = 0;
+    fill_debug_rect(surface, text_x, text_y, 320, 26, 0x00U);
+    blit_debug_string(surface, text_x, text_y + 1, line1, 0x0FU, 0x00U);
+    blit_debug_string(surface, text_x, text_y + 9, line2, 0x0EU, 0x00U);
+    blit_debug_string(surface, text_x, text_y + 17, line3, 0x0BU, 0x00U);
+  }
+
+  if (state.cheats.paused) {
+    const std::int32_t py = std::max<std::int32_t>(vp.y, vp.y + vp.h - 10);
+    blit_debug_string(surface, vp.x + 4, py, "PAUSED F7:RUN F8:STEP", 0x0EU,
+                      0x00U);
+  }
+
+  if (state.cheats.status_message_ticks > 0U &&
+      !state.cheats.status_message.empty()) {
+    const std::int32_t sy = std::max<std::int32_t>(vp.y, vp.y + vp.h - 18);
+    blit_debug_string(surface, vp.x + 4, sy, state.cheats.status_message, 0x0AU,
+                      0x00U);
+  }
+
+  if (state.cheats.active_prompt != CheatPromptKind::None) {
+    render_cheat_prompt(surface, state);
   }
 }
 

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iomanip>
+#include <iostream>
 #include <vector>
 
 #include "comic2/game_state.hpp"
@@ -1183,17 +1185,89 @@ void advance_sound_stream(SoundPlaybackState &state, int sample_rate) {
   }
 }
 
+const char *to_string(AudioEvent event) noexcept {
+  switch (event) {
+  case AudioEvent::StartupChime:
+    return "StartupChime";
+  case AudioEvent::Jump:
+    return "Jump";
+  case AudioEvent::Hazard:
+    return "Hazard";
+  case AudioEvent::Shoot:
+    return "Shoot";
+  case AudioEvent::Hit:
+    return "Hit";
+  case AudioEvent::Pickup:
+    return "Pickup";
+  case AudioEvent::Death:
+    return "Death";
+  case AudioEvent::LevelStart:
+    return "LevelStart";
+  case AudioEvent::DoorOpen:
+    return "DoorOpen";
+  case AudioEvent::Teleport:
+    return "Teleport";
+  case AudioEvent::JumpTruncate:
+    return "JumpTruncate";
+  case AudioEvent::EnemyHit:
+    return "EnemyHit";
+  case AudioEvent::EnemyDefeat:
+    return "EnemyDefeat";
+  case AudioEvent::BossDamage:
+    return "BossDamage";
+  case AudioEvent::ExtraLife:
+    return "ExtraLife";
+  case AudioEvent::MenuTheme:
+    return "MenuTheme";
+  case AudioEvent::VictoryFanfare:
+    return "VictoryFanfare";
+  case AudioEvent::ModalPrompt:
+    return "ModalPrompt";
+  case AudioEvent::IntroFlash:
+    return "IntroFlash";
+  case AudioEvent::IntroOverlay:
+    return "IntroOverlay";
+  case AudioEvent::IntroFlashB:
+    return "IntroFlashB";
+  case AudioEvent::ItemActivate:
+    return "ItemActivate";
+  }
+  return "Unknown";
+}
+
 void queue_audio_event(RuntimeState &state, AudioEvent event) {
   if (state.audio.mute || !state.audio.audio_enabled) {
     return;
   }
   state.audio.pending_events.push_back(event);
-  if (event == AudioEvent::StartupChime || event == AudioEvent::MenuTheme ||
-      event == AudioEvent::VictoryFanfare) {
-    handle_sound_command(state.audio.sound, SoundCommand::Stop, 0U, 0U, 0U);
-  }
+  const bool force_stop =
+      (event == AudioEvent::StartupChime || event == AudioEvent::MenuTheme ||
+       event == AudioEvent::VictoryFanfare);
   const std::uint16_t offset = get_sound_offset_for_event(event);
   const SoundStream stream = make_stream_from_offset(offset);
+  const bool accepted = force_stop || !state.audio.sound.is_playing ||
+                        stream.priority >= state.audio.sound.priority;
+  state.audio.event_log.push_back(AudioEventLogEntry{
+      .stream_offset = offset,
+      .priority = stream.priority,
+      .event = event,
+      .tick = state.cheats.tick_counter,
+      .accepted = accepted,
+  });
+  if (state.audio.event_log.size() >
+      AudioDispatchState::kMaxAudioEventLogEntries) {
+    state.audio.event_log.erase(state.audio.event_log.begin());
+  }
+  if (state.cheats.debug_enabled && state.cheats.log_audio_to_stderr) {
+    std::cerr << "[audio] tick=" << state.cheats.tick_counter
+              << " event=" << to_string(event) << " offset=0x" << std::hex
+              << std::uppercase << std::setw(4) << std::setfill('0') << offset
+              << std::dec << " prio=" << static_cast<unsigned>(stream.priority)
+              << " accepted=" << (accepted ? 1 : 0) << "\n";
+  }
+  if (force_stop) {
+    handle_sound_command(state.audio.sound, SoundCommand::Stop, 0U, 0U, 0U);
+  }
   handle_sound_command(state.audio.sound, SoundCommand::Play, offset, 0x0000U,
                        stream.priority);
 }

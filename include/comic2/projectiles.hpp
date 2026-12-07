@@ -15,6 +15,7 @@ struct ProjectileState {
   std::int16_t x_vel = 0;
   std::int16_t y_vel = 0;
   std::int16_t anim_frame = 0;
+  std::int16_t wave_phase = -12; // [SI+6] corkscrew/pinwheel wave phase
   bool active = true;
 
   bool operator==(const ProjectileState &) const = default;
@@ -60,14 +61,12 @@ void spawn_player_projectile(std::vector<ProjectileState> &projectiles,
                              const ProjectileSpawnParams &params,
                              RuntimeState *state = nullptr);
 
-void update_projectiles(std::vector<ProjectileState> &projectiles,
-                        const ProjectileBounds &bounds,
-                        const RoomTileGrid &room_grid,
-                        std::int16_t viewport_min_x,
-                        std::int16_t viewport_min_y,
-                        std::int16_t viewport_width_pixels,
-                        std::int16_t viewport_height_pixels,
-                        std::int16_t solid_wall_threshold = 0x1C);
+void update_projectiles(
+    std::vector<ProjectileState> &projectiles, const ProjectileBounds &bounds,
+    const RoomTileGrid &room_grid, std::int16_t viewport_min_x,
+    std::int16_t viewport_min_y, std::int16_t viewport_width_pixels,
+    std::int16_t viewport_height_pixels,
+    std::int16_t solid_wall_threshold = 0x1C, bool corkscrew_enabled = false);
 
 void advance_runtime_projectiles(RuntimeState &state,
                                  const ProjectileBounds &bounds,

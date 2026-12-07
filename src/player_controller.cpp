@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <limits>
 
 #include "comic2/audio.hpp"
 #include "comic2/level_data.hpp"
@@ -147,12 +148,12 @@ bool player_owns_action_mode(const PlayerState &player, std::uint8_t mode) {
   switch (mode) {
   case kActionModeBlaster:
     return true;
-  case kActionModeWand:
-    return player.wand_equipped;
-  case kActionModeJetpack:
-    return player.jetpack_equipped;
   case kActionModePickaxe:
     return player.pickaxe_equipped;
+  case kActionModeJetpack:
+    return player.jetpack_equipped;
+  case kActionModeWand:
+    return player.wand_equipped;
   default:
     return false;
   }
@@ -341,6 +342,59 @@ void run_stage9_ice_check(RuntimeState &state,
   state.player.animation_state = saved_anim_state;
 }
 
+void apply_noclip_movement_tick(RuntimeState &state,
+                                const PlayerMotionConfig &motion) {
+  auto &player = state.player;
+  const std::int16_t step = motion.walk_step > 0 ? motion.walk_step : 8;
+  std::int32_t cand_x = player.x;
+  std::int32_t cand_y = player.y;
+
+  if (state.input.left_pressed && !state.input.right_pressed) {
+    player.facing_right = false;
+    cand_x -= step;
+  } else if (state.input.right_pressed && !state.input.left_pressed) {
+    player.facing_right = true;
+    cand_x += step;
+  }
+  if (state.input.up_pressed || state.input.jump_pressed) {
+    cand_y -= step;
+  }
+  if (state.input.down_pressed) {
+    cand_y += step;
+  }
+
+  const bool valid_grid = has_valid_room_grid(state.room_grid);
+  player.x =
+      align_player_x_to_grid(cand_x, valid_grid ? &state.room_grid : nullptr);
+  const std::int32_t max_y =
+      valid_grid
+          ? std::max<std::int32_t>(
+                0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 - 32)
+          : std::numeric_limits<std::int16_t>::max();
+  player.y =
+      static_cast<std::int16_t>(std::clamp<std::int32_t>(cand_y, 0, max_y));
+  player.x_vel = 0;
+  player.y_vel = 0;
+  player.is_airborne = false;
+  player.is_physics_active = false;
+  player.is_swimming = false;
+  player.is_hover_active = false;
+  state.comic_x = player.x;
+  state.comic_y = player.y;
+
+  if (valid_grid) {
+    const std::int32_t room_w =
+        static_cast<std::int32_t>(state.room_grid.tile_w) * 16;
+    const std::int32_t room_h =
+        static_cast<std::int32_t>(state.room_grid.tile_h) * 16;
+    camera_update_x_follow_comic_clamped(state, viewport_width_px(state),
+                                         room_w);
+    camera_update_y_follow_comic_clamped(state, viewport_height_px(state),
+                                         room_h);
+  }
+  replenish_jump_counter_epilogue(state, motion);
+}
+
 } // namespace
 
 void run_player_frame_prologue(RuntimeState &state) {
@@ -480,6 +534,9 @@ bool player_check_jump_tile_collision(const RuntimeState &state,
                                       std::int16_t test_x, std::int16_t test_y,
                                       const TileCollisionConfig &collision,
                                       const PlayerMotionConfig &motion) {
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    return false;
+  }
   const std::int16_t probe_y =
       static_cast<std::int16_t>(test_y + motion.feet_probe_offset_y);
   const std::int16_t tile_id =
@@ -1188,8 +1245,10 @@ void handle_stage9_minecart_mounted(RuntimeState &state,
 
     if (tile_a == 0x16) {
       cand_y = static_cast<std::int16_t>((cand_y + 16) & 0xFFF0);
-      player.death_freeze_ticks = 10U;
-      queue_audio_event(state, AudioEvent::Hit);
+      if (!(state.cheats.debug_enabled && state.cheats.god_mode)) {
+        player.death_freeze_ticks = 10U;
+        queue_audio_event(state, AudioEvent::Hit);
+      }
     } else if (tile_c == 0x20) {
       cand_y = static_cast<std::int16_t>(cand_y & 0xFFF0);
       if (cart.vel_y >= 0) {
@@ -1201,8 +1260,10 @@ void handle_stage9_minecart_mounted(RuntimeState &state,
       if (tile_c == 0x1F) {
         // Sloped rail keeps vel_y = 1
       } else if (tile_c == 0x16) {
-        player.death_freeze_ticks = 10U;
-        queue_audio_event(state, AudioEvent::Hit);
+        if (!(state.cheats.debug_enabled && state.cheats.god_mode)) {
+          player.death_freeze_ticks = 10U;
+          queue_audio_event(state, AudioEvent::Hit);
+        }
       } else {
         cart.vel_y = 0;
         if (state.input.jump_pressed && player.jump_counter > 0U) {
@@ -1247,9 +1308,14 @@ void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
     return;
   }
   if (state.input.fire_pressed) {
-    if (state.player.active_action_mode == kActionModeWand) {
+    // Authentic DOS mode dispatch (1000:26c8..2714):
+    // - Mode 1 (DS:0x021D, Pickaxe, 1000:26cf -> 1000:30c6) runs the
+    //   crate-breaking tile-trigger swing (anim_state = 4).
+    // - Mode 3 (DS:0x021F, Wand, 1000:26c8 -> 1000:3468) runs the
+    //   11-entry object transformation / crystal handler (anim_state = 6).
+    if (state.player.active_action_mode == kActionModePickaxe) {
       try_start_wand_action(state);
-    } else if (state.player.active_action_mode == kActionModePickaxe) {
+    } else if (state.player.active_action_mode == kActionModeWand) {
       try_start_pickaxe_action(state);
     }
   }
@@ -1266,6 +1332,11 @@ void apply_grounded_physics_tick(RuntimeState &state,
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
+
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    apply_noclip_movement_tick(state, effective_motion);
+    return;
+  }
 
   if (state.player.death_freeze_ticks > 0U) {
     --state.player.death_freeze_ticks;
@@ -1451,6 +1522,11 @@ void apply_airborne_physics_tick(RuntimeState &state,
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
+
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    apply_noclip_movement_tick(state, effective_motion);
+    return;
+  }
 
   if (state.player.death_freeze_ticks > 0U) {
     --state.player.death_freeze_ticks;

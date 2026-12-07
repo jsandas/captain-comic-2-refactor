@@ -34,6 +34,18 @@ enum class AudioEvent {
   ItemActivate,
 };
 
+const char *to_string(AudioEvent event) noexcept;
+
+struct AudioEventLogEntry {
+  std::uint16_t stream_offset = 0;
+  std::uint8_t priority = 0;
+  AudioEvent event = AudioEvent::StartupChime;
+  std::uint64_t tick = 0;
+  bool accepted = false;
+
+  bool operator==(const AudioEventLogEntry &) const = default;
+};
+
 constexpr std::size_t kAuthenticSoundStreamCount = 56U;
 
 constexpr std::uint16_t kSoundOffsetTitleTheme = 0x00DBu;
@@ -103,7 +115,10 @@ struct SoundPlaybackResult {
 };
 
 struct AudioDispatchState {
+  static constexpr std::size_t kMaxAudioEventLogEntries = 32U;
+
   std::vector<AudioEvent> pending_events;
+  std::vector<AudioEventLogEntry> event_log;
   SoundPlaybackState sound;
   bool mute = false;
   bool audio_enabled = true;

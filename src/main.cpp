@@ -15,32 +15,40 @@
 
 namespace {
 
-bool is_smoke_test_arg(int argc, char **argv) {
-  for (int i = 1; i < argc; ++i) {
-    if (std::string(argv[i]) == "--smoke-test") {
-      return true;
-    }
-  }
-  return false;
-}
+struct CliOptions {
+  bool smoke_test = false;
+  bool debug_mode = false;
+  bool debug_audio_log = false;
+  std::string replay_path;
+  std::filesystem::path root = std::filesystem::current_path();
+};
 
-bool is_replay_arg(int argc, char **argv, std::string &path) {
+CliOptions parse_cli_options(int argc, char **argv) {
+  CliOptions opts{};
+  bool has_root = false;
   for (int i = 1; i < argc; ++i) {
-    if (std::string(argv[i]) == "--replay" && i + 1 < argc) {
-      path = argv[i + 1];
-      return true;
+    const std::string arg = argv[i];
+    if (arg == "--smoke-test") {
+      opts.smoke_test = true;
+    } else if (arg == "--debug") {
+      opts.debug_mode = true;
+    } else if (arg == "--debug-audio-log") {
+      opts.debug_audio_log = true;
+    } else if (arg == "--replay" && i + 1 < argc) {
+      opts.replay_path = argv[++i];
+    } else if (!arg.empty() && arg[0] != '-' && !has_root) {
+      opts.root = std::filesystem::path(arg);
+      has_root = true;
     }
   }
-  return false;
+  return opts;
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
   try {
-    const std::filesystem::path root = (argc > 1)
-                                           ? std::filesystem::path(argv[1])
-                                           : std::filesystem::current_path();
+    const CliOptions cli = parse_cli_options(argc, argv);
 
 #ifdef COMIC2_USE_SDL2
     comic2::Sdl2FramePresenter presenter(640, 400);
@@ -49,7 +57,7 @@ int main(int argc, char **argv) {
 #endif
     auto audio_backend = comic2::make_default_audio_backend();
 
-    if (is_smoke_test_arg(argc, argv)) {
+    if (cli.smoke_test) {
       comic2::RuntimeState state = comic2::make_default_runtime_state();
       comic2::GameDispatcher dispatcher =
           comic2::make_default_game_dispatcher();
@@ -64,11 +72,11 @@ int main(int argc, char **argv) {
       return 0;
     }
 
-    std::string replay_path;
-    if (is_replay_arg(argc, argv, replay_path)) {
-      std::ifstream replay_stream(replay_path);
+    if (!cli.replay_path.empty()) {
+      std::ifstream replay_stream(cli.replay_path);
       if (!replay_stream) {
-        std::cerr << "oracle replay file not found: " << replay_path << "\n";
+        std::cerr << "oracle replay file not found: " << cli.replay_path
+                  << "\n";
         return 2;
       }
       std::ostringstream replay_buffer;
@@ -81,8 +89,8 @@ int main(int argc, char **argv) {
     // Run until user quits (frame budget is effectively unbounded)
     const auto frame_interval = comic2::read_bootstrap_frame_interval();
     const auto loop_summary = comic2::run_integrated_bootstrap_loop(
-        root, presenter, std::numeric_limits<int>::max(), frame_interval,
-        audio_backend.get());
+        cli.root, presenter, std::numeric_limits<int>::max(), frame_interval,
+        audio_backend.get(), cli.debug_mode, cli.debug_audio_log);
 
     std::cout << "render loop complete: frames_rendered="
               << loop_summary.loop.frames_rendered

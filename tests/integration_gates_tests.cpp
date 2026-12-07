@@ -2608,18 +2608,21 @@ void test_gate_16c_hud_mode_icons_and_interactive_menu_persistence() {
     state.bezel_frame = make_gate11_bezel_with_sentinel(0x05U, 0x00U);
   }
 
-  // 1. Collect all 4 equipment items and verify they render on the FRPAK.001
-  // bezel right-hand panel via hud_update_mode_icons / hud_render_overlay
+  // 1. Collect all 3 unlockable HUD tools (Pickaxe, Jetpack, Wand) and verify
+  // they render on the FRPAK.001 bezel right-hand panel via
+  // hud_update_mode_icons / hud_render_overlay without overwriting Row 0.
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
+  state.player.wand_equipped = true;
   state.player.corkscrew_equipped = true;
   state.player.boots_equipped = true;
   state.player.lantern_equipped = true;
-  state.player.wand_equipped = true;
 
   comic2::EgaPlanarSurface surface(320, 200);
   surface.clear(0x00);
   comic2::hud_update_mode_icons(surface, state);
 
-  for (std::size_t row_y : {0x5EU, 0x77U, 0x90U, 0xA9U}) {
+  for (std::size_t row_y : {0x77U, 0x90U, 0xA9U}) {
     bool found_icon_pixel = false;
     for (std::size_t y = row_y; y < row_y + 16U && !found_icon_pixel; ++y) {
       for (std::size_t x = 240U; x < 256U && !found_icon_pixel; ++x) {

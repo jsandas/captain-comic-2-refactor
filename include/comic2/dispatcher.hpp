@@ -34,6 +34,7 @@ class GameDispatcher {
 public:
   static DispatchStage choose_stage(const RuntimeState &state);
   DispatchResult run_tick(RuntimeState &state) const;
+  static std::size_t run_cheat_commands(RuntimeState &state);
 
   void set_trace_enabled(bool enabled) { trace_enabled_ = enabled; }
   void clear_trace() { trace_log_.clear(); }

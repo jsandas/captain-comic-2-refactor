@@ -71,7 +71,7 @@ The main game loop (`game_loop`, was `sub_35DE`) was fragmented into 21 chunks i
   - `boots_equipped` = `[DS:0x08ae]` (High-jump gravity boots flag)
   - `lantern_equipped` = `[DS:0x08b0]` (Cavern illumination flag)
   - `corkscrew_equipped` = `[DS:0x08b2]` (Grate passage unlock flag)
-  - `wand_equipped` = `[DS:0x08b4]` (Teleportation wand flag)
+  - `wand_equipped` = `[DS:0x08b4]` (Magic wand flag)
   - `key_count` = `[DS:0x08b6]` (Door keys collected count)
   - `weapon_cooldown` = `[DS:0x08a8]` (Fireball firing rate limiter cooldown timer)
   - `score_high` = `[DS:0x0928]` (32-bit score counter high word)
@@ -1500,7 +1500,7 @@ Implement Comic's full inventory powerups, equipment abilities, and world intera
    - Illuminates dark cavern rooms by dynamically swapping the EGA palette or uncovering a radial visibility viewport around Comic.
 3. **Drainage Corkscrew (`DS:0x08b2`)**:
    - Enables Comic to break through metal grate tiles blocking secret conduits and passageways.
-4. **Teleportation Wand (`DS:0x08b4`)**:
+4. **Magic Wand (`DS:0x08b4`)**:
    - Consumes charge or teleports Comic back to room entrance / warp beacon.
 5. **Keys & Locked Grates (`DS:0x08b6`)**:
    - Door key pickup decrements key counter upon touching locked door tiles, changing tile ID to passable passage.
@@ -1511,7 +1511,7 @@ Implement Comic's full inventory powerups, equipment abilities, and world intera
 - [x] Wire High-Jump Gravity Boots (`DS:0x08ae`) jump capacity increase (5 to 6 ticks) and trajectory mechanics into `player_controller.cpp`.
 - [x] Implement Firepower progression (Levels 1-5, `DS:0x08ac`), projectile concurrency caps, and firing rate cooldown timer (`DS:0x08a8`) into `projectiles.cpp`.
 - [x] Implement Cavern Lantern (`DS:0x08b0`) palette illumination / darkness masking.
-- [x] Implement Drainage Corkscrew (`DS:0x08b2`), Keys (`DS:0x08b6`), and Teleportation Wand (`DS:0x08b4`) runtime grid tile transformation.
+- [x] Implement Drainage Corkscrew (`DS:0x08b2`), Keys (`DS:0x08b6`), and Magic Wand (`DS:0x08b4`) runtime grid tile transformation.
 
 ### Phase 14 Validation Gates
 - [x] **Gate 14-A (Boots Trajectory & Firepower)**: Boots jump achieves verified 6-tick peak height, variable jump height truncation, and firepower levels 1-5 rate-limited concurrency.
@@ -1575,7 +1575,7 @@ Complete the remaining assembly-parity gaps identified across `reference/comic2/
 - [x] Render actual multi-line dialog and prompt text inside `ui_render_modal_prompt` (`ui_draw_framed_text_box_and_text` at `1000:1272`) using 8x8 `font_glyphs_start` character blitting (`blit_string` / `blit_char`) instead of solid color placeholder rectangles.
 
 #### 16.3 Authentic HUD Mode Icons, Text Modal Prompts & Key Rebinding UI (`src/ui.cpp`, `src/input_handler.cpp`, `src/persistence.cpp`)
-- [x] Implement `hud_update_mode_icons` to blit the collected status icons for High-Jump Gravity Boots (`DS:0x08ae`), Cavern Lantern (`DS:0x08b0`), Drainage Corkscrew (`DS:0x08b2`), and Teleportation Wand (`DS:0x08b4`) onto the right-hand `FRPAK.001` bezel panel.
+- [x] Implement `hud_update_mode_icons` to blit the collected status icons for High-Jump Gravity Boots (`DS:0x08ae`), Cavern Lantern (`DS:0x08b0`), Drainage Corkscrew (`DS:0x08b2`), and Magic Wand (`DS:0x08b4`) onto the right-hand `FRPAK.001` bezel panel.
 - [x] Render readable 8x8 glyph text inside `ui_render_option_list` and main menu player/world selection panels (`FRDATA.0` / `FRDATA.1`), including high score entries (`ds_high_scores_buffer` at `0x216a4`).
 - [x] Wire interactive player slot management ("ENTER A NEW PLAYER", "RETIRE A PLAYER"), world selection -> level/save slot loading (`GAME.000`..`GAME.005`), and interactive keyboard remapping (`KEYS.DEF` / `FR.CFG`) into the live `Menu` and `Save` lifecycle states.
 
@@ -1610,7 +1610,7 @@ Complete the remaining assembly-parity gaps identified across `reference/comic2/
 **Files**: `include/comic2/game_state.hpp`, `src/room_loader.cpp`, `src/default_handlers.cpp`, `src/ui.cpp`, `tests/ui_tests.cpp`.
 
 #### PR 16-C1: HUD Equipment Mode Icons, Menu Text & Save/Config Slot Wiring [COMPLETED]
-**Objective**: Render Boots/Lantern/Corkscrew/Wand icons on the bezel HUD and wire interactive save/load slots (`GAME.000..005`) and key rebinding (`FR.CFG` / `KEYS.DEF`) into the frontend menu.
+**Objective**: Render Boots/Lantern/Corkscrew/Pinwheel/Wand icons on the bezel HUD and wire interactive save/load slots (`GAME.000..005`) and key rebinding (`FR.CFG` / `KEYS.DEF`) into the frontend menu.
 **Files**: `src/ui.cpp`, `src/persistence.cpp`, `src/input_handler.cpp`, `tests/ui_tests.cpp`, `tests/persistence_tests.cpp`.
 
 #### PR 16-D1: Authentic 56-Entry Sound Table & Continuous 18.2 Hz PIT Stream Playback [COMPLETED]
@@ -1620,6 +1620,227 @@ Complete the remaining assembly-parity gaps identified across `reference/comic2/
 #### PR 16-E1: All-15-Levels Room Layout Audit & End-to-End Playthrough Gates [COMPLETED]
 **Objective**: Validate Room 0..N layouts, tile bounds, entity spawns, and script offsets across all 15 levels (`FR000`–`FR014`) and pass Gates 16-A through 16-E.
 **Files**: `src/room_loader.cpp`, `src/resource_loader.cpp`, `src/entity_runtime.cpp`, `src/default_handlers.cpp`, `src/ui.cpp`, `tests/subsystem_scaffold_tests.cpp`, `tests/integration_gates_tests.cpp`.
+
+---
+
+## Post-Phase-16 Reality Check
+
+> [!IMPORTANT]
+> Phases 9–16 are marked complete, but hands-on play shows that several systems are missing, approximate, or implemented-but-not-wired into the live loop. Many `[x]` items explicitly describe placeholders ("placeholder finale", "deterministic tint", "provisional raw room-event script payload", "basic mode-specific effects"). A green unit test that calls a function directly does **not** prove the live game loop ever reaches it.
+
+### Known Issues (observed in live play)
+- [ ] Jump-up / jump-down (fall) sound effects play the wrong streams or at the wrong moments.
+- [ ] Level / room transition sound effects are incorrect.
+- [ ] Enemies are not (or not correctly) spawned, animated, or fought in live rooms.
+- [ ] Inventory is not coherently wired (duplicate `progression.mode_inventory_mask` / `ui.inventory_mask` state with ad-hoc bit assignments in `src/default_handlers.cpp`).
+- [ ] Door keys / locked doors are not verifiably working in live play (`try_enter_doorway` exists in `src/player_controller.cpp` but end-to-end reachability is unproven).
+- [ ] `--replay` in `src/main.cpp` only parses the oracle log; it does not execute it.
+
+### Revised Phase Order
+| Phase | Title | Depends on |
+|:-----:|:------|:-----------|
+| 17 | Debug & Cheat Tooling | — |
+| 18 | Sound Event Parity Audit | 17 (overlay sound log) |
+| 19 | Fidelity & Live-Loop Reachability Audit | 17 |
+| 20 | Core Gameplay Systems Wiring (enemies, combat, items, inventory, doors/keys, equipment) | 17, 19 |
+| 21 | Level-by-Level Playthrough Parity | 17, 18, 20 |
+| 22 | Input Recording & Executable Replay | 17 (snapshot dump) |
+| 23 | Codebase Health & Placeholder Removal | 20, 21 |
+
+### Definition of Done (applies to every PR in Phases 18–23)
+1. **Asm citation**: The behavior's call chain is traced in `reference/comic2/comic2_standalone.asm` (addresses cited in code comments and the PR description).
+2. **Live-loop test**: At least one test drives the full integrated loop (`run_integrated_bootstrap_loop` / dispatcher tick with real assets), not just the isolated function, and asserts the effect.
+3. **Manual repro**: The behavior is reproducible in the SDL2 build using Phase 17 cheats (warp + item grant), with the debug overlay as evidence.
+4. **Fidelity label**: The corresponding row in the Phase 19 audit table is updated to `Authentic`.
+
+---
+
+## Phase 17: Debug & Cheat Tooling
+
+### Goal
+Provide developer cheats and a debug overlay (modelled on the Captain Comic 1 refactor's `src/cheats.cpp`) to accelerate parity debugging, while staying headless-testable.
+
+### Design Constraints
+- Enabled only via `--debug` CLI flag or `COMIC2_DEBUG=1`; cheat keys are ignored otherwise.
+- **No globals, no `std::cout` state machine**: cheats are expressed as `CheatCommand` values applied to `RuntimeState` through the dispatcher, so every cheat is unit-testable without SDL2.
+- Cheat prompts (level/room/coordinate entry) render on-screen with the existing 8x8 font glyph blitter; stdout logging is optional/secondary.
+- Audit default and `FR.CFG` key bindings for conflicts with F-keys before finalizing the key map (the original allows rebinding to F1–F10).
+
+### Cheat Map
+| Key | Cheat | Notes |
+|:---:|:------|:------|
+| F1 | Noclip | Bypass tile collision and hazard tiles. |
+| F2 | Level/room warp | Level 0–14 + room index, loaded via `resolve_level_resource_tuple`. |
+| F3 | Debug overlay | Player x/y, x/y velocity, jump counter, animation state, tile ID + hazard flag under feet, entity slot hitboxes + behavior IDs, doorway/transition/trigger zones, active sound offset + originating event. |
+| F4 | Position warp | Pixel or tile coordinates, clamped to current room dimensions. |
+| F5 | Grant item | Boots, Lantern, Corkscrew, Pinwheel, Wand, Key(s), Firepower 1–5, full shield, extra life. |
+| F6 | God mode | Ignore damage and death. |
+| F7 | Pause | Freeze gameplay ticks while still rendering. |
+| F8 | Frame step | Advance exactly one game tick while paused. |
+| F9 | State dump / restore | Write/read a full `RuntimeState` snapshot to jump straight to bug repros. |
+
+### Phase 17 Roadmap
+- [x] Add `include/comic2/cheats.hpp` / `src/cheats.cpp` with `CheatState` (inside `RuntimeState`) and `apply_cheat_command(RuntimeState&, CheatCommand)`.
+- [x] Add `--debug` / `COMIC2_DEBUG` parsing in `src/main.cpp` and F-key routing in `src/input_handler.cpp`.
+- [x] Honor noclip / god mode in `src/player_controller.cpp`, `src/tile_collision.cpp`, and the damage path.
+- [x] Implement pause and single-step gating in the integrated loop (`src/bootstrap.cpp`).
+- [x] Implement debug overlay rendering (text + hitbox/zone outlines) in `src/renderer.cpp`.
+- [x] Add an audio event log (offset, priority, triggering event, tick) surfaced in the overlay and optionally to stderr.
+- [x] Implement state dump/restore.
+- [x] Add `tests/cheats_tests.cpp`.
+
+### Phase 17 Validation Gates
+- [x] **Gate 17-A (Gating)**: Cheat keys have no effect without debug mode.
+- [x] **Gate 17-B (Warp)**: Level/room warp loads every level 0–14 room 0 without asset or bounds errors.
+- [x] **Gate 17-C (Headless)**: Every cheat command is exercised in headless tests.
+
+---
+
+## Phase 18: Sound Event Parity Audit
+
+### Goal
+Fix incorrect sound effects (jump up/down, room/level transitions, doors) by deriving every sound trigger from the assembly instead of from guessed sound names.
+
+### Phase 18 Roadmap
+- [ ] Enumerate every sound trigger call site (`int 3` / sound-play routine invocations) in `comic2_standalone.asm`: caller function, address, stream offset, priority.
+- [ ] Record the table in `docs/SOUND_EVENT_MAP.md`.
+- [ ] Rename `kSoundOffset*` constants in `include/comic2/audio.hpp` to match verified semantics (current names such as `JumpStart`, `JumpTruncate`, `RoomTransition`, `DoorEnter` are unverified).
+- [ ] Re-wire `AudioEvent` dispatch so each event fires from the matching code path (jump start, apex/fall, landing, room edge transition, door enter/exit, level start, pickups, damage, death).
+- [ ] Verify priority preemption and stream restart rules against `isr_timer_sound_int08` (`1000:0866`).
+- [ ] Compare against DOSBox using the Phase 17 audio event log.
+
+### Phase 18 Validation Gates
+- [ ] **Gate 18-A (Call-Site Coverage)**: Every asm sound call site maps to exactly one runtime trigger (or is documented as intentionally unimplemented).
+- [ ] **Gate 18-B (Jump/Transition Sounds)**: Live-loop tests assert the exact stream offset sequence for jump-up, fall, room transition, and level transition.
+
+---
+
+## Phase 19: Fidelity & Live-Loop Reachability Audit
+
+### Goal
+Replace optimistic checkmarks with an evidence-backed gap list that drives Phase 20.
+
+### Method
+For every system and every `[x]` item in Phases 9–16, record in `docs/PARITY_AUDIT.md`:
+
+| Column | Meaning |
+|:-------|:--------|
+| System / item | e.g. "Enemy spawn on room load" |
+| Asm reference | Function name + address |
+| Code location | File / function in the reimplementation |
+| Fidelity | `Authentic`, `Approximate`, `Placeholder`, or `Missing` |
+| Live reachable | `Yes` / `No` / `Unknown`: is it reached from the integrated game loop with real assets? |
+| Evidence | Test name, overlay screenshot, or call-graph trace |
+| Follow-up | Phase 20/21/23 PR slice ID |
+
+### Phase 19 Roadmap
+- [ ] Audit entity spawn, behavior dispatch, rendering, and combat.
+- [ ] Audit items, pickups, inventory state layout (`DS:0x08ac`–`0x08b6`), HUD, and savegame mapping.
+- [ ] Audit doorways, locked doors, keys, and room/level transitions.
+- [ ] Audit equipment effects (Boots, Lantern, Corkscrew, Pinwheel, Wand).
+- [ ] Audit room event scripts, triggers, modal dialogs, finale, and palette effects.
+- [ ] Audit timing (110 ms tick assumption) against DOSBox measurements.
+- [ ] Downgrade PLAN.md checkmarks that fail the audit and link them to follow-up slices.
+
+### Phase 19 Validation Gates
+- [ ] **Gate 19-A**: `docs/PARITY_AUDIT.md` covers every system listed above with no `Unknown` reachability entries.
+
+---
+
+## Phase 20: Core Gameplay Systems Wiring
+
+### Goal
+Make enemies, combat, items, inventory, doors/keys, and equipment work end-to-end in live play with authentic behavior. Scope is driven by the Phase 19 gap list; every PR must satisfy the Definition of Done above.
+
+### Phase 20 Roadmap
+#### 20.1 Enemy Spawning
+- [ ] Spawn entities from room `MappedObject12` records / per-level spawn tables into runtime slots (`unk_256E0`) on room load.
+- [ ] Despawn/reset slots on room and level change; respect one-shot defeated state where the original does.
+
+#### 20.2 Enemy Behavior & Rendering
+- [ ] Verify every handler in the `ent_update_object_behaviors` jump table (`1000:3b25`, table `0x48ED`) runs in the live loop with exact velocities and state transitions.
+- [ ] Render enemies with real `FR###.2` sprites and descriptor-driven animation (`anim_span`, `anim_period`, `anim_tick`); remove placeholder sprite fallback for valid assets.
+
+#### 20.3 Combat
+- [ ] Player projectile ↔ enemy hit detection, enemy HP/death, defeat sound and score.
+- [ ] Enemy ↔ player contact damage, shield decrement, invulnerability ticks, knockback.
+- [ ] Enemy projectiles and boss damage phases.
+
+#### 20.4 Items & Pickups
+- [ ] Gems, keys, firepower, shield refill, extra life, and equipment items spawn, render, collect once, and persist as collected.
+
+#### 20.5 Inventory State Unification
+- [ ] Single authoritative inventory model mirroring `DS:0x08ac`–`0x08b6` (firepower, boots, lantern, corkscrew, pinwheel, wand, keys).
+- [ ] HUD, mode icons, savegame (`GAME.00x`), and gameplay checks all read from it; remove duplicate `ui.inventory_mask` / `progression.mode_inventory_mask` bit logic.
+
+#### 20.6 Doors & Keys
+- [ ] Confirm `try_enter_doorway` (`src/player_controller.cpp`) is reached from the live loop; verify doorway tables against asm.
+- [ ] Locked doors consume keys, persist unlocked state, block without a key, and play the Phase 18 door sounds.
+
+#### 20.7 Equipment Effects
+- [ ] Boots (jump height), Lantern (dark rooms), Corkscrew (grate tiles), Pinwheel, Wand (teleport) each verified in a real room via warp + item grant.
+
+### Phase 20 PR-Sized Handoff Slices (Agent-Ready)
+| PR | Scope | Primary files |
+|:---|:------|:--------------|
+| 20-A1 | Enemy spawn/despawn on room load | `src/room_loader.cpp`, `src/entity_runtime.cpp`, `tests/end_to_end_tests.cpp` |
+| 20-A2 | Behavior handler parity + real enemy sprites | `src/entity_runtime.cpp`, `src/entity_physics.cpp`, `src/renderer.cpp` |
+| 20-B1 | Combat (player ↔ enemy, projectiles, shield, invuln) | `src/projectiles.cpp`, `src/entity_runtime.cpp`, `src/default_handlers.cpp` |
+| 20-C1 | Items & pickups | `src/entity_runtime.cpp`, `src/default_handlers.cpp` |
+| 20-C2 | Inventory unification + HUD/savegame mapping | `include/comic2/game_state.hpp`, `src/ui.cpp`, `src/persistence.cpp` |
+| 20-D1 | Doors & keys end-to-end | `src/player_controller.cpp`, `src/level_data.cpp` |
+| 20-E1 | Equipment effects verification | `src/player_controller.cpp`, `src/tile_collision.cpp`, `src/renderer.cpp` |
+
+### Phase 20 Validation Gates
+- [ ] **Gate 20-A (Enemies)**: Live-loop test loads a real room, observes spawned enemies moving per asm, and kills one with a projectile.
+- [ ] **Gate 20-B (Damage)**: Enemy contact reduces shield, triggers invulnerability, and eventually death.
+- [ ] **Gate 20-C (Inventory)**: Collected items appear in HUD, survive save/load roundtrip, and gate gameplay checks.
+- [ ] **Gate 20-D (Doors/Keys)**: Locked door blocks without key, consumes key, then transitions to the target room.
+
+---
+
+## Phase 21: Level-by-Level Playthrough Parity
+
+### Goal
+Use Phase 17 warp to verify every level 0–14 against DOSBox: room transitions, doorways, triggers/scripts, items, enemies, bosses, darkness, and sounds.
+
+### Phase 21 Roadmap
+- [ ] Create `docs/PLAYTHROUGH_LOG.md` with a per-level checklist and bug list.
+- [ ] Play each level; file each discrepancy as a bug with a minimal repro (warp target + state dump).
+- [ ] Fix each bug with a regression test.
+- [ ] Verify finale / victory flow replaces the placeholder sequence.
+
+### Phase 21 Validation Gates
+- [ ] **Gate 21-A**: All 15 levels checked off with zero open blocking bugs.
+- [ ] **Gate 21-B**: A full game can be completed start-to-finish in the SDL2 build.
+
+---
+
+## Phase 22: Input Recording & Executable Replay
+
+### Goal
+Make bugs reproducible and enable automated oracle comparison.
+
+### Phase 22 Roadmap
+- [ ] Record per-tick `InputState` (plus starting snapshot) during live sessions (`--record <file>`).
+- [ ] Make `--replay <file>` actually execute the recording through the dispatcher and optionally render.
+- [ ] Compare replayed state against oracle snapshots and report the first diverging tick.
+
+### Phase 22 Validation Gates
+- [ ] **Gate 22-A**: A recorded session replays deterministically to an identical final state hash.
+
+---
+
+## Phase 23: Codebase Health & Placeholder Removal
+
+### Phase 23 Roadmap
+- [ ] Split `src/ui.cpp` (~2,900 lines) into lifecycle, menu, modal, and HUD units.
+- [ ] Rename the "bootstrap" loop/render path to reflect that it is the production game loop.
+- [ ] Remove placeholder/diagnostic rendering fallbacks once original assets are mandatory.
+- [ ] Remove dead code identified by the Phase 19 audit.
+
+### Phase 23 Validation Gates
+- [ ] **Gate 23-A**: No placeholder sprite/tint/finale code paths remain reachable with valid assets; full test suite passes.
 
 ---
 
@@ -1638,7 +1859,7 @@ Scope:
   - 8-pip shield bar from RuntimeState::player.shield_power.
   - BCD counters for firepower, gems, lives, and keys.
   - 32-bit score counter from score and score_high.
-  - Equipment icons for boots, lantern, corkscrew, and wand.
+  - Equipment icons for boots, lantern, corkscrew, pinwheel, and wand.
 - Restrict room tilemap, entities, and projectiles to the authentic playfield viewport rect (x=8..248, y=8..184).
 
 Allowed files:

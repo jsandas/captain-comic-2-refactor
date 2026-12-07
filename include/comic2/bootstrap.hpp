@@ -58,7 +58,8 @@ IntegratedLoopSummary run_integrated_bootstrap_loop(
     const std::filesystem::path &root, IFramePresenter &presenter,
     int frame_budget = 60,
     std::chrono::milliseconds frame_interval = std::chrono::milliseconds(0),
-    IAudioBackend *audio_backend = nullptr);
+    IAudioBackend *audio_backend = nullptr, bool debug_mode = false,
+    bool debug_audio_log = false);
 FrameLoopSummary run_render_loop(
     RuntimeState &state, GameDispatcher &dispatcher, IFramePresenter &presenter,
     int frame_budget = 60,
