@@ -287,4 +287,9 @@ void camera_scroll_x_deadzone(RuntimeState &state, std::int32_t viewport_width,
 void camera_scroll_y_deadzone(RuntimeState &state, std::int32_t viewport_height,
                               std::int32_t room_height);
 
+// Phase 17 debug overlay and interactive cheat prompt rendering (no-op when
+// !state.cheats.debug_enabled).
+void render_debug_overlay(EgaPlanarSurface &surface, const RuntimeState &state);
+void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state);
+
 } // namespace comic2

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "asset_root_candidates.hpp"
+#include "comic2/cheats.hpp"
 #include "comic2/default_handlers.hpp"
 #include "comic2/input_handler.hpp"
 #include "comic2/level_data.hpp"
@@ -886,7 +887,9 @@ bool poll_bootstrap_input(RuntimeState &state) {
       return false;
     }
     if (state.input.sdl_keyboard_active &&
-        state.input.last_dos_scancode == 0x01U) {
+        state.input.last_dos_scancode == 0x01U &&
+        !(state.cheats.debug_enabled &&
+          state.cheats.active_prompt != CheatPromptKind::None)) {
       if (!state.ui.lifecycle_enabled ||
           state.ui.lifecycle_state == GameLifecycleState::Gameplay ||
           (state.ui.lifecycle_state == GameLifecycleState::Menu &&
@@ -1070,6 +1073,7 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
   }
 
   hud_render_overlay(frame, state);
+  render_debug_overlay(frame, state);
 }
 
 void render_bootstrap_frame(IFramePresenter &presenter, RuntimeState &state) {
@@ -1085,9 +1089,15 @@ IntegratedLoopSummary
 run_integrated_bootstrap_loop(const std::filesystem::path &root,
                               IFramePresenter &presenter, int frame_budget,
                               std::chrono::milliseconds frame_interval,
-                              IAudioBackend *audio_backend) {
+                              IAudioBackend *audio_backend, bool debug_mode,
+                              bool debug_audio_log) {
   auto state = make_default_runtime_state();
   const auto bootstrap = initialize_runtime_scene(state, root);
+  state.cheats.debug_enabled =
+      debug_mode || read_bootstrap_bool_env("COMIC2_DEBUG");
+  state.cheats.log_audio_to_stderr =
+      state.cheats.debug_enabled &&
+      (debug_audio_log || read_bootstrap_bool_env("COMIC2_DEBUG_AUDIO_LOG"));
   state.ui.lifecycle_enabled = !read_bootstrap_bool_env("COMIC2_SKIP_FRONTEND");
   state.ui.player_slot_menu_active = true;
   if (!state.ui.lifecycle_enabled && bootstrap.room_grid_loaded &&
@@ -1168,35 +1178,72 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
       break;
     }
 
+    if (state.cheats.debug_enabled) {
+      if (handle_cheat_input(state, state.input)) {
+        state.input.left_pressed = false;
+        state.input.right_pressed = false;
+        state.input.up_pressed = false;
+        state.input.down_pressed = false;
+        state.input.jump_pressed = false;
+        state.input.fire_pressed = false;
+        state.input.mode_activate_pressed = false;
+        state.input.mode_prev_pressed = false;
+        state.input.mode_next_pressed = false;
+        state.input.inventory_pressed = false;
+        state.input.teleport_pressed = false;
+        state.input.pause_pressed = false;
+        state.input.any_key_pressed = false;
+      }
+      dispatcher.run_cheat_commands(state);
+      if (state.cheats.status_message_ticks > 0U) {
+        --state.cheats.status_message_ticks;
+      }
+    }
+
+    const bool cheat_prompt_blocking =
+        state.cheats.debug_enabled &&
+        state.cheats.active_prompt != CheatPromptKind::None;
+    const bool cheat_stepping =
+        state.cheats.debug_enabled && state.cheats.paused &&
+        state.cheats.step_one_tick && !cheat_prompt_blocking;
+    const bool cheat_paused_skip =
+        state.cheats.debug_enabled &&
+        (cheat_prompt_blocking || (state.cheats.paused && !cheat_stepping));
+    if (cheat_stepping) {
+      state.cheats.step_one_tick = false;
+    }
+
     const auto tick_start = std::chrono::steady_clock::now();
     DispatchStage current_stage = summary.last_stage;
     bool did_gameplay_tick = false;
 
-    if (state.ui.lifecycle_enabled) {
-      const bool was_gameplay =
-          (state.ui.lifecycle_state == GameLifecycleState::Gameplay);
-      const bool will_dispatch_tick =
-          was_gameplay &&
-          !(state.flags.room_event_triggered ||
-            state.ui.room_event_modal_active ||
-            state.ui.pending_event_message == "Room Event Triggered" ||
-            (state.ui.modal_active &&
-             state.ui.modal_prompt == "Room Event Triggered") ||
-            (state.progression.flags & 0x80U) != 0U ||
-            (state.player.hp == 0 && state.player.lives == 0));
-      if (!update_game_lifecycle(state, state.input, &dispatcher) ||
-          state.ui.lifecycle_state == GameLifecycleState::Quit) {
-        summary.quit_requested = true;
-        break;
+    if (!cheat_paused_skip) {
+      if (state.ui.lifecycle_enabled) {
+        const bool was_gameplay =
+            (state.ui.lifecycle_state == GameLifecycleState::Gameplay);
+        const bool will_dispatch_tick =
+            was_gameplay &&
+            !(state.flags.room_event_triggered ||
+              state.ui.room_event_modal_active ||
+              state.ui.pending_event_message == "Room Event Triggered" ||
+              (state.ui.modal_active &&
+               state.ui.modal_prompt == "Room Event Triggered") ||
+              (state.progression.flags & 0x80U) != 0U ||
+              (state.player.hp == 0 && state.player.lives == 0));
+        if (!update_game_lifecycle(state, state.input, &dispatcher) ||
+            state.ui.lifecycle_state == GameLifecycleState::Quit) {
+          summary.quit_requested = true;
+          break;
+        }
+        did_gameplay_tick = will_dispatch_tick;
+        if (will_dispatch_tick && !dispatcher.trace_log().empty()) {
+          current_stage = dispatcher.trace_log().back();
+        }
+      } else {
+        const auto result = dispatcher.run_tick(state);
+        current_stage = result.stage;
+        did_gameplay_tick = true;
       }
-      did_gameplay_tick = will_dispatch_tick;
-      if (will_dispatch_tick && !dispatcher.trace_log().empty()) {
-        current_stage = dispatcher.trace_log().back();
-      }
-    } else {
-      const auto result = dispatcher.run_tick(state);
-      current_stage = result.stage;
-      did_gameplay_tick = true;
     }
 
     const auto tick_end = std::chrono::steady_clock::now();
@@ -1207,8 +1254,10 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
     summary.max_frame_time_us = std::max(summary.max_frame_time_us,
                                          static_cast<std::uint64_t>(tick_us));
 
-    // Two 18.2 Hz PIT ticks elapse per ~110 ms game frame.
-    state.palette.cycle_ticks += 2U;
+    if (!cheat_paused_skip) {
+      // Two 18.2 Hz PIT ticks elapse per ~110 ms game frame.
+      state.palette.cycle_ticks += 2U;
+    }
 
     if (state.ui.lifecycle_enabled) {
       EgaPlanarSurface lifecycle_frame(320, 200);
@@ -1221,35 +1270,38 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
       render_bootstrap_frame(presenter, state);
     }
 
-    if (audio_enabled) {
-      // The jump sound is queued by the player controller at actual jump
-      // initiation (player_do_jump int3 at 1000:2476); do not queue it here
-      // from the airborne flag edge or ledge fall-triggers would beep too.
-      if (previous_hp > 0 && state.player.hp == 0) {
-        queue_audio_event(state, AudioEvent::Hazard);
+    if (!cheat_paused_skip) {
+      if (audio_enabled) {
+        // The jump sound is queued by the player controller at actual jump
+        // initiation (player_do_jump int3 at 1000:2476); do not queue it here
+        // from the airborne flag edge or ledge fall-triggers would beep too.
+        if (previous_hp > 0 && state.player.hp == 0) {
+          queue_audio_event(state, AudioEvent::Hazard);
+        }
+        flush_audio_events(state, audio_backend);
+        audio_backend->update();
       }
-      flush_audio_events(state, audio_backend);
-      audio_backend->update();
-    }
 
-    // Advance the in-state PIT 18.2 Hz sound playback stream (2 PIT ticks per
-    // ~110 ms game frame, matching isr_timer_sound_int08 at 1000:0866).
-    for (int pit_step = 0; pit_step < 2 && state.audio.sound.is_playing;
-         ++pit_step) {
-      advance_sound_stream(state.audio.sound, 44100);
-    }
+      // Advance the in-state PIT 18.2 Hz sound playback stream (2 PIT ticks per
+      // ~110 ms game frame, matching isr_timer_sound_int08 at 1000:0866).
+      for (int pit_step = 0; pit_step < 2 && state.audio.sound.is_playing;
+           ++pit_step) {
+        advance_sound_stream(state.audio.sound, 44100);
+      }
 
-    if (did_gameplay_tick && read_bootstrap_bool_env("COMIC2_ORACLE_REPLAY")) {
-      std::vector<InputState> single_frame_inputs(1, state.input);
-      RuntimeState oracle_state = state;
-      capture_oracle_trace_if_enabled(oracle_state, dispatcher,
-                                      single_frame_inputs, oracle_snapshots);
+      if (did_gameplay_tick && read_bootstrap_bool_env("COMIC2_ORACLE_REPLAY")) {
+        std::vector<InputState> single_frame_inputs(1, state.input);
+        RuntimeState oracle_state = state;
+        capture_oracle_trace_if_enabled(oracle_state, dispatcher,
+                                        single_frame_inputs, oracle_snapshots);
+      }
+
+      summary.ticks_processed += 1;
+      previous_hp = state.player.hp;
     }
 
     summary.frames_rendered += 1;
-    summary.ticks_processed += 1;
     summary.last_stage = current_stage;
-    previous_hp = state.player.hp;
 
     if (frame_interval.count() > 0) {
       next_tick += frame_interval;

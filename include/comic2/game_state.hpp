@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "comic2/audio.hpp"
+#include "comic2/cheats.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/projectiles.hpp"
 #include "comic2/resource_formats.hpp"
@@ -54,6 +55,8 @@ struct InputState {
   bool any_key_pressed = false;
   bool sdl_keyboard_active = false;
   std::uint8_t last_dos_scancode = 0;
+  std::uint8_t cheat_function_key = 0; // 1..9 for F1..F9
+  bool shift_held = false;
 
   bool operator==(const InputState &) const = default;
 };
@@ -230,10 +233,12 @@ struct PlayerState {
   // ds:0x021d..0x021f):
   bool boots_equipped = false;     // Gravity boots (cs:0x0e5c / cs:0x0e64)
   bool lantern_equipped = false;   // Cavern lantern illumination flag
-  bool corkscrew_equipped = false; // Grate corkscrew unlock flag
-  bool wand_equipped = false;    // ds:0x021d Teleportation / action wand unlock
-  bool jetpack_equipped = false; // ds:0x021e Jetpack unlock
-  bool pickaxe_equipped = false; // ds:0x021f Pickaxe unlock
+  bool corkscrew_equipped = false; // cs:0x1018 == -1: Corkscrew fireball wave
+  bool pinwheel_equipped = false;  // cs:0x127c == -1: Pinwheel alternating wave phase
+  bool wand_equipped = false;      // ds:0x021f Teleportation / action wand unlock
+  bool jetpack_equipped = false;   // ds:0x021e Jetpack unlock
+  bool pickaxe_equipped = false;   // ds:0x021d Pickaxe unlock
+  std::uint8_t fireball_wave_toggle = 0; // ds:0x9a9c (toggles 0 <-> 4 per shot)
   bool ice_cleats_equipped =
       false; // cs:0x12d0 == -1: disables Stage 9 ice slide
   bool jetpack_infinite_fuel =
@@ -244,6 +249,7 @@ struct PlayerState {
   bool pedestal_suppress =
       false; // ds:0x0291 Stage 5 Room 3 respawn pedestal suppress
   std::uint8_t key_count = 0; // Door keys collected count
+  std::uint16_t key_mask = 0; // Bitmask of specifically held keys (bits 0..10)
   std::uint8_t wand_charges =
       0; // Teleportation wand charges (0 = unlimited; >0 decrements per use)
 
@@ -451,6 +457,7 @@ struct RuntimeState {
 
   std::vector<ProjectileState> projectiles;
   AudioDispatchState audio;
+  CheatState cheats;
 
   // Authentic entity physics & combat fields
   const RoomTileGrid *grid = nullptr;

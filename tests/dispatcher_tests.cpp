@@ -551,27 +551,27 @@ void test_down_input_cycles_active_mode_mask() {
   comic2::update_player_mode_cycle(state);
   expect(state.player.active_action_mode == 1U &&
              state.ui.active_mode_mask == 0x02U,
-         "mode_next (PgDn) should advance from Blaster (0) to Wand (1)");
+         "mode_next (PgDn) should advance from Blaster (0) to Pickaxe (1)");
 
   comic2::update_player_mode_cycle(state);
   expect(state.player.active_action_mode == 2U &&
              state.ui.active_mode_mask == 0x04U && state.player.is_hover_active,
-         "mode_next (PgDn) should advance from Wand (1) to Jetpack (2)");
+         "mode_next (PgDn) should advance from Pickaxe (1) to Jetpack (2)");
 }
 
 void test_down_input_cycles_only_through_collected_modes() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.active_action_mode = 0U;
   state.ui.active_mode_mask = 0x01U;
-  state.player.wand_equipped = false;
+  state.player.pickaxe_equipped = false;
   state.player.jetpack_equipped = false;
-  state.player.pickaxe_equipped = true;
+  state.player.wand_equipped = true;
   state.input.mode_next_pressed = true;
 
   comic2::update_player_mode_cycle(state);
   expect(state.player.active_action_mode == 3U &&
              state.ui.active_mode_mask == 0x08U,
-         "mode_next should skip unowned Wand/Jetpack and select Pickaxe (3)");
+         "mode_next should skip unowned Pickaxe/Jetpack and select Wand (3)");
 
   // Linear scan does not wrap past mode 3; mode_prev steps back to mode 0.
   comic2::update_player_mode_cycle(state);
@@ -583,7 +583,7 @@ void test_down_input_cycles_only_through_collected_modes() {
   comic2::update_player_mode_cycle(state);
   expect(state.player.active_action_mode == 0U &&
              state.ui.active_mode_mask == 0x01U,
-         "mode_prev should step back from Pickaxe (3) to Blaster (0)");
+         "mode_prev should step back from Wand (3) to Blaster (0)");
 }
 
 void test_down_input_is_a_noop_when_no_modes_are_collected() {
@@ -617,7 +617,7 @@ void test_down_input_updates_selection_immediately_on_down_press() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.active_action_mode = 0U;
   state.ui.active_mode_mask = 0x01U;
-  state.player.wand_equipped = true;
+  state.player.pickaxe_equipped = true;
   state.input.mode_next_pressed = true;
 
   comic2::update_player_mode_cycle(state);

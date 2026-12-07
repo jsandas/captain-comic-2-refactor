@@ -907,11 +907,10 @@ void test_phase16_hud_update_mode_icons_on_bezel() {
            "Uncollected mode icon slot must remain blank on bezel panel");
   }
 
-  // Equip all 4 items: Corkscrew (0x5E), Boots (0x77), Lantern (0x90), Wand
-  // (0xA9) and set active_mode_mask, score, counters, and keys
-  state.player.corkscrew_equipped = true;
-  state.player.boots_equipped = true;
-  state.player.lantern_equipped = true;
+  // Equip all 3 unlockable HUD tools: Pickaxe (0x77), Jetpack (0x90), Wand (0xA9)
+  // Row 0 (0x5E) is Blastola Cola on FRPAK.001 and must NOT be overwritten.
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
   state.player.wand_equipped = true;
   state.ui.active_mode_mask = 0x02U;
   state.player.score = 1234U;
@@ -925,7 +924,20 @@ void test_phase16_hud_update_mode_icons_on_bezel() {
   surface.clear(0x00);
   comic2::hud_render_overlay(surface, state);
 
-  for (std::size_t row_y : {0x5EU, 0x77U, 0x90U, 0xA9U}) {
+  {
+    bool row0_overwritten = false;
+    for (std::size_t y = 0x5EU; y < 0x5EU + 16U; ++y) {
+      for (std::size_t x = 240U; x < 256U; ++x) {
+        if (read_surface_pixel_color(surface, x, y) != 0U) {
+          row0_overwritten = true;
+        }
+      }
+    }
+    expect(!row0_overwritten,
+           "Row 0 (0x5E) Blastola Cola bezel slot must not be overwritten");
+  }
+
+  for (std::size_t row_y : {0x77U, 0x90U, 0xA9U}) {
     bool saw_icon_pixel = false;
     for (std::size_t y = row_y; y < row_y + 16U; ++y) {
       for (std::size_t x = 240U; x < 256U; ++x) {

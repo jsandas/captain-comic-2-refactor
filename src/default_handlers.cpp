@@ -44,6 +44,10 @@ bool has_floor_support_data(const RuntimeState &state) {
 }
 
 void check_player_pit_death(RuntimeState &state) {
+  if (state.cheats.debug_enabled &&
+      (state.cheats.god_mode || state.cheats.noclip)) {
+    return;
+  }
   if (!has_floor_support_data(state) || state.player.hp == 0) {
     return;
   }
@@ -442,9 +446,11 @@ void apply_default_grounded_physics(RuntimeState &state) {
       state.player.death_freeze_ticks == 0U && state.input.fire_pressed &&
       !state.player.is_swimming && !state.player.is_hover_active &&
       state.carrier.state <= 1U && state.minecart.state <= 1U) {
-    if (state.player.active_action_mode == kActionModeWand) {
+    // Authentic DOS mode dispatch (1000:26c8..2714):
+    // Mode 1 (Pickaxe, DS:0x021D) -> 1000:30c6, Mode 3 (Wand, DS:0x021F) -> 1000:3468.
+    if (state.player.active_action_mode == kActionModePickaxe) {
       try_start_wand_action(state);
-    } else if (state.player.active_action_mode == kActionModePickaxe) {
+    } else if (state.player.active_action_mode == kActionModeWand) {
       try_start_pickaxe_action(state);
     }
   }
@@ -1053,6 +1059,11 @@ bool ent_process_interaction_script_and_queue_message(
 }
 
 void handle_tile_hazard(RuntimeState &state) {
+  if (state.cheats.debug_enabled &&
+      (state.cheats.god_mode || state.cheats.noclip)) {
+    state.flags.tile_hazard_triggered = false;
+    return;
+  }
   state.player.hp = 0;
   state.player.death_timer_ticks = 3;
   state.player.animation_state =

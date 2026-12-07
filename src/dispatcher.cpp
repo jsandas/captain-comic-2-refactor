@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "comic2/cheats.hpp"
 #include "comic2/renderer.hpp"
 
 namespace comic2 {
@@ -58,6 +59,9 @@ DispatchStage GameDispatcher::choose_stage(const RuntimeState &state) {
 }
 
 DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
+  process_pending_cheat_commands(state);
+  ++state.cheats.tick_counter;
+
   const auto stage = choose_stage(state);
   record_stage(stage);
   bool hook_executed = false;
@@ -162,6 +166,10 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   }
 
   return DispatchResult{.stage = stage, .hook_executed = hook_executed};
+}
+
+std::size_t GameDispatcher::run_cheat_commands(RuntimeState &state) const {
+  return process_pending_cheat_commands(state);
 }
 
 bool GameDispatcher::call_hook(const StageHook &hook, RuntimeState &state) {

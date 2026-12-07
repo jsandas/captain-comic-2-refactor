@@ -186,6 +186,11 @@ bool is_hazard_tile(std::uint8_t tile_id, const TileCollisionConfig &config) {
 
 bool update_player_hazard_state(RuntimeState &state,
                                 const TileCollisionConfig &config) {
+  if (state.cheats.debug_enabled &&
+      (state.cheats.noclip || state.cheats.god_mode)) {
+    state.flags.tile_hazard_triggered = false;
+    return false;
+  }
   if (!has_valid_room_grid(state.room_grid)) {
     state.flags.tile_hazard_triggered = false;
     return false;
@@ -288,6 +293,9 @@ FloorCollisionResult check_floor_collision(const RuntimeState &state,
 bool tile_check_horizontal_step_clear(RuntimeState &state,
                                       std::int16_t probe_edge_x,
                                       const TileCollisionConfig &config) {
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    return true;
+  }
   if (!has_valid_room_grid(state.room_grid)) {
     return true;
   }
@@ -329,6 +337,9 @@ bool tile_check_horizontal_step_clear(RuntimeState &state,
 bool check_swim_vertical_clear(const RuntimeState &state, std::int16_t probe_x,
                                std::int16_t probe_y,
                                const TileCollisionConfig &config) {
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    return true;
+  }
   if (!has_valid_room_grid(state.room_grid)) {
     return true;
   }
@@ -361,6 +372,9 @@ bool check_swim_vertical_clear(const RuntimeState &state, std::int16_t probe_x,
 bool check_swim_side_clear(const RuntimeState &state, std::int16_t edge_x,
                            std::int16_t probe_y,
                            const TileCollisionConfig &config) {
+  if (state.cheats.debug_enabled && state.cheats.noclip) {
+    return true;
+  }
   if (!has_valid_room_grid(state.room_grid)) {
     return true;
   }

@@ -16,6 +16,7 @@
 #include "comic2/tile_collision.hpp"
 
 extern void run_bootstrap_wiring_tests();
+extern void run_cheats_tests();
 extern void run_audio_backend_tests();
 extern void run_dispatcher_tests();
 extern void run_entity_runtime_tests();
@@ -251,6 +252,7 @@ int main() {
     test_default_runtime_state_factory();
     run_audio_backend_tests();
     run_bootstrap_wiring_tests();
+    run_cheats_tests();
     run_dispatcher_tests();
     run_entity_runtime_tests();
     run_entity_physics_tests();

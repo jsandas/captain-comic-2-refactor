@@ -392,6 +392,8 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
     input.any_key_pressed = false;
     input.sdl_keyboard_active = true;
     input.last_dos_scancode = 0;
+    input.cheat_function_key = 0;
+    input.shift_held = false;
 
     const SDL_Scancode custom_left = dos_to_sdl_scancode(impl_->bindings.left);
     const SDL_Scancode custom_right =
@@ -415,6 +417,11 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
               sdl_to_dos_scancode(event.key.keysym.scancode);
           if (dos_sc != 0U) {
             input.last_dos_scancode = dos_sc;
+          }
+          if (event.key.keysym.scancode >= SDL_SCANCODE_F1 &&
+              event.key.keysym.scancode <= SDL_SCANCODE_F9) {
+            input.cheat_function_key = static_cast<std::uint8_t>(
+                1U + (event.key.keysym.scancode - SDL_SCANCODE_F1));
           }
         }
         if (custom_left != SDL_SCANCODE_UNKNOWN &&
@@ -529,6 +536,8 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         fallback_active(SDL_SCANCODE_HOME, SDL_SCANCODE_UNKNOWN) ||
         fallback_active(SDL_SCANCODE_G, SDL_SCANCODE_UNKNOWN);
     input.teleport_pressed = keys[SDL_SCANCODE_T];
+    input.shift_held =
+        (keys[SDL_SCANCODE_LSHIFT] != 0 || keys[SDL_SCANCODE_RSHIFT] != 0);
 
     return !impl_->quit_requested;
   }
@@ -549,6 +558,8 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
   input.any_key_pressed = false;
   input.sdl_keyboard_active = false;
   input.last_dos_scancode = 0;
+  input.cheat_function_key = 0;
+  input.shift_held = read_env_bool("COMIC2_INPUT_SHIFT");
 
   if (const char *scancode_env = std::getenv("COMIC2_INPUT_SCANCODE");
       scancode_env != nullptr && *scancode_env != '\0') {
@@ -556,6 +567,10 @@ bool KeyboardInputHandler::poll_events(InputState &input) {
         static_cast<std::uint8_t>(std::strtoul(scancode_env, nullptr, 0));
     input.last_dos_scancode = scancode;
     input.any_key_pressed = (scancode != 0U);
+    if (scancode >= 0x3BU && scancode <= 0x43U) {
+      input.cheat_function_key =
+          static_cast<std::uint8_t>(1U + (scancode - 0x3BU));
+    }
     apply_dos_scancode_to_input(input, scancode, impl_->bindings);
   }
 

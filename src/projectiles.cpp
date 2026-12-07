@@ -1,12 +1,20 @@
 #include "comic2/projectiles.hpp"
 
 #include <algorithm>
+#include <array>
 
 #include "comic2/audio.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
+namespace {
+
+// Authentic 8-entry signed Y-delta table at DS:0x9a8c (1000:5d8f..5da4).
+constexpr std::array<std::int16_t, 8> kCorkscrewWaveDeltas = {
+    -8, -4, 4, 8, 8, 4, -4, -8};
+
+} // namespace
 
 bool try_player_fire_projectile(RuntimeState &state) {
   if (state.player.weapon_cooldown > 0 || state.player.firepower == 0 ||
@@ -69,6 +77,20 @@ void spawn_player_projectile(std::vector<ProjectileState> &projectiles,
   projectile.x_vel = x_vel;
   projectile.y_vel = y_vel;
   projectile.anim_frame = 0;
+  // Authentic Corkscrew/Pinwheel wave initialization (1000:5d2e..5d4a):
+  // DS:0x9a9c toggles 0 <-> 4 on every shot; Pinwheel (cs:0x127c == -1) starts
+  // wave_phase at [0x9a9c] - 12 (-12 or -8), otherwise always -12 (0xfff4).
+  std::int16_t init_phase = -12;
+  if (state != nullptr) {
+    const std::int16_t phase =
+        static_cast<std::int16_t>(state->player.fireball_wave_toggle);
+    state->player.fireball_wave_toggle =
+        static_cast<std::uint8_t>(state->player.fireball_wave_toggle ^ 4U);
+    init_phase = state->player.pinwheel_equipped
+                     ? static_cast<std::int16_t>(phase - 12)
+                     : static_cast<std::int16_t>(-12);
+  }
+  projectile.wave_phase = init_phase;
   projectile.active = true;
 
   projectiles.push_back(projectile);
@@ -95,7 +117,8 @@ void update_projectiles(
     std::vector<ProjectileState> &projectiles, const ProjectileBounds &bounds,
     const RoomTileGrid &room_grid, std::int16_t viewport_min_x,
     std::int16_t viewport_min_y, std::int16_t viewport_width_pixels,
-    std::int16_t viewport_height_pixels, std::int16_t solid_wall_threshold) {
+    std::int16_t viewport_height_pixels, std::int16_t solid_wall_threshold,
+    bool corkscrew_enabled) {
   const std::int16_t viewport_max_x = viewport_min_x + viewport_width_pixels;
   const std::int16_t viewport_max_y = viewport_min_y + viewport_height_pixels;
 
@@ -105,7 +128,24 @@ void update_projectiles(
     }
 
     projectile.x = static_cast<std::int16_t>(projectile.x + projectile.x_vel);
-    projectile.y = static_cast<std::int16_t>(projectile.y + projectile.y_vel);
+    if (corkscrew_enabled) {
+      // Authentic Corkscrew vertical wave (1000:5d79..5da4):
+      // First tick with wave_phase < 0 adds 12 (yielding phase 0 or 4);
+      // subsequent ticks add DS:0x9a8c[phase] to Y and advance phase mod 8.
+      if (projectile.wave_phase < 0) {
+        projectile.wave_phase =
+            static_cast<std::int16_t>(projectile.wave_phase + 12);
+      } else {
+        const std::size_t idx =
+            static_cast<std::size_t>(projectile.wave_phase) & 7U;
+        projectile.y =
+            static_cast<std::int16_t>(projectile.y + kCorkscrewWaveDeltas[idx]);
+        projectile.wave_phase =
+            static_cast<std::int16_t>((projectile.wave_phase + 1) % 8);
+      }
+    } else {
+      projectile.y = static_cast<std::int16_t>(projectile.y + projectile.y_vel);
+    }
 
     projectile.anim_frame =
         static_cast<std::int16_t>((projectile.anim_frame + 1) % 8);
@@ -158,7 +198,8 @@ void advance_runtime_projectiles(RuntimeState &state,
   const std::int16_t wall_threshold = effective_wall_threshold(state);
   update_projectiles(state.projectiles, bounds, state.room_grid, viewport_min_x,
                      viewport_min_y, viewport_width_pixels,
-                     viewport_height_pixels, wall_threshold);
+                     viewport_height_pixels, wall_threshold,
+                     state.player.corkscrew_equipped);
 }
 
 } // namespace comic2

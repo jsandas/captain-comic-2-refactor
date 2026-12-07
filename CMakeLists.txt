@@ -40,6 +40,7 @@ add_compile_definitions(COMIC2_USE_SDL2)
 add_library(comic2_core
     src/audio.cpp
     src/bootstrap.cpp
+    src/cheats.cpp
     src/default_handlers.cpp
     src/dispatcher.cpp
     src/entity_physics.cpp
@@ -88,6 +89,7 @@ endif()
 add_executable(comic2_unit_tests
     tests/audio_backend_tests.cpp
     tests/bootstrap_wiring_tests.cpp
+    tests/cheats_tests.cpp
     tests/dispatcher_tests.cpp
     tests/end_to_end_tests.cpp
     tests/entity_physics_tests.cpp
