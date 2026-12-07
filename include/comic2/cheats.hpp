@@ -61,7 +61,7 @@ struct CheatCommand {
   bool coords_are_tiles = false;
   CheatItemKind item = CheatItemKind::Boots;
   std::uint8_t value = 0;
-  std::filesystem::path snapshot_path;
+  std::filesystem::path snapshot_path{};
 
   bool operator==(const CheatCommand &) const = default;
 
@@ -130,15 +130,15 @@ struct CheatState {
   std::uint64_t tick_counter = 0;
   CheatPromptKind active_prompt = CheatPromptKind::None;
   std::uint8_t prompt_field = 0;
-  std::string prompt_buf_a;
-  std::string prompt_buf_b;
+  std::string prompt_buf_a{};
+  std::string prompt_buf_b{};
   bool prompt_use_tiles = false;
   std::size_t prompt_selection = 0;
   std::uint8_t prompt_firepower_value = 5;
-  std::string status_message;
+  std::string status_message{};
   std::uint8_t status_message_ticks = 0;
-  std::filesystem::path snapshot_path;
-  std::vector<CheatCommand> pending_commands;
+  std::filesystem::path snapshot_path{};
+  std::vector<CheatCommand> pending_commands{};
 
   bool operator==(const CheatState &) const = default;
 };
