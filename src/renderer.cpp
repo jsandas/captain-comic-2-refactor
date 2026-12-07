@@ -1378,7 +1378,8 @@ void draw_prompt_frame(EgaPlanarSurface &surface, std::int32_t x0,
 
   for (std::int32_t r = 1; r < rows - 1; ++r) {
     blit_font_glyph(surface, x0, y0 + r * 8, '%', border_color);
-    blit_font_glyph(surface, x0 + (cols - 1) * 8, y0 + r * 8, '&', border_color);
+    blit_font_glyph(surface, x0 + (cols - 1) * 8, y0 + r * 8, '&',
+                    border_color);
   }
 
   const std::int32_t by = y0 + (rows - 1) * 8;
@@ -1419,9 +1420,11 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
         "ROOM:       " + state.cheats.prompt_buf_b +
         (state.cheats.prompt_field == 1U ? "_" : "");
     blit_debug_string(surface, x0 + 16, y0 + 24, lvl_line,
-                      state.cheats.prompt_field == 0U ? kHighlight : kText, kBg);
+                      state.cheats.prompt_field == 0U ? kHighlight : kText,
+                      kBg);
     blit_debug_string(surface, x0 + 16, y0 + 36, rm_line,
-                      state.cheats.prompt_field == 1U ? kHighlight : kText, kBg);
+                      state.cheats.prompt_field == 1U ? kHighlight : kText,
+                      kBg);
     blit_debug_string(surface, x0 + 16, y0 + 48, "TAB:FIELD ENTER:GO ESC:EXIT",
                       kHint, kBg);
     break;
@@ -1444,9 +1447,11 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
         std::string("  UNIT: ") +
         (state.cheats.prompt_use_tiles ? "TILES" : "PIXELS") + " [T]";
     blit_debug_string(surface, x0 + 16, y0 + 24, x_line,
-                      state.cheats.prompt_field == 0U ? kHighlight : kText, kBg);
+                      state.cheats.prompt_field == 0U ? kHighlight : kText,
+                      kBg);
     blit_debug_string(surface, x0 + 16, y0 + 34, y_line,
-                      state.cheats.prompt_field == 1U ? kHighlight : kText, kBg);
+                      state.cheats.prompt_field == 1U ? kHighlight : kText,
+                      kBg);
     blit_debug_string(surface, x0 + 16, y0 + 44, unit_line, kText, kBg);
     blit_debug_string(surface, x0 + 16, y0 + 56, "TAB:FLD ENTER:GO ESC:EXIT",
                       kHint, kBg);
@@ -1454,12 +1459,12 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
   }
   case CheatPromptKind::GrantItem: {
     static constexpr std::array<CheatItemKind, 12> kItems = {
-        CheatItemKind::Boots,        CheatItemKind::Lantern,
-        CheatItemKind::Corkscrew,    CheatItemKind::Pinwheel,
-        CheatItemKind::Jetpack,      CheatItemKind::Pickaxe,
-        CheatItemKind::Wand,         CheatItemKind::Key,
-        CheatItemKind::Firepower,    CheatItemKind::FullShield,
-        CheatItemKind::ExtraLife,    CheatItemKind::AllEquipment,
+        CheatItemKind::Boots,     CheatItemKind::Lantern,
+        CheatItemKind::Corkscrew, CheatItemKind::Pinwheel,
+        CheatItemKind::Jetpack,   CheatItemKind::Pickaxe,
+        CheatItemKind::Wand,      CheatItemKind::Key,
+        CheatItemKind::Firepower, CheatItemKind::FullShield,
+        CheatItemKind::ExtraLife, CheatItemKind::AllEquipment,
     };
     const std::int32_t x0 = 40;
     const std::int32_t y0 = 14;
@@ -1467,7 +1472,8 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
     blit_debug_string(surface, x0 + 16, y0 + 8, "GRANT ITEM", kHighlight, kBg);
     for (std::size_t i = 0; i < kItems.size(); ++i) {
       const bool selected = (i == state.cheats.prompt_selection);
-      std::string row = std::string(selected ? "> " : "  ") + to_string(kItems[i]);
+      std::string row =
+          std::string(selected ? "> " : "  ") + to_string(kItems[i]);
       if (kItems[i] == CheatItemKind::Firepower) {
         row += " [" + std::to_string(state.cheats.prompt_firepower_value) + "]";
       }
@@ -1475,8 +1481,8 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
                         y0 + 20 + static_cast<std::int32_t>(i) * 9, row,
                         selected ? kHighlight : kText, kBg);
     }
-    blit_debug_string(surface, x0 + 16, y0 + 134,
-                      "UP/DN ENTER:GET ESC:EXIT", kHint, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 134, "UP/DN ENTER:GET ESC:EXIT",
+                      kHint, kBg);
     break;
   }
   case CheatPromptKind::GrantKey: {
@@ -1487,24 +1493,24 @@ void render_cheat_prompt(EgaPlanarSurface &surface, const RuntimeState &state) {
     for (std::size_t i = 0; i < kAuthenticKeyCount; ++i) {
       const bool selected = (i == state.cheats.prompt_selection);
       const bool owned = (state.player.key_mask & (1U << i)) != 0U;
-      const std::string row =
-          std::string(selected ? "> " : "  ") + (owned ? "[X] " : "[ ] ") +
-          authentic_key_name(static_cast<std::uint8_t>(i));
+      const std::string row = std::string(selected ? "> " : "  ") +
+                              (owned ? "[X] " : "[ ] ") +
+                              authentic_key_name(static_cast<std::uint8_t>(i));
       blit_debug_string(surface, x0 + 16,
                         y0 + 20 + static_cast<std::int32_t>(i) * 9, row,
                         selected ? kHighlight : kText, kBg);
     }
-    const bool all_selected = (state.cheats.prompt_selection == kAuthenticKeyCount);
+    const bool all_selected =
+        (state.cheats.prompt_selection == kAuthenticKeyCount);
     const bool all_owned = (state.player.key_mask & 0x07FFU) == 0x07FFU;
-    const std::string all_row =
-        std::string(all_selected ? "> " : "  ") +
-        (all_owned ? "[X] " : "[ ] ") + "ALL KEYS";
-    blit_debug_string(
-        surface, x0 + 16,
-        y0 + 20 + static_cast<std::int32_t>(kAuthenticKeyCount) * 9, all_row,
-        all_selected ? kHighlight : kText, kBg);
-    blit_debug_string(surface, x0 + 16, y0 + 134,
-                      "UP/DN ENTER:GET ESC:EXIT", kHint, kBg);
+    const std::string all_row = std::string(all_selected ? "> " : "  ") +
+                                (all_owned ? "[X] " : "[ ] ") + "ALL KEYS";
+    blit_debug_string(surface, x0 + 16,
+                      y0 + 20 +
+                          static_cast<std::int32_t>(kAuthenticKeyCount) * 9,
+                      all_row, all_selected ? kHighlight : kText, kBg);
+    blit_debug_string(surface, x0 + 16, y0 + 134, "UP/DN ENTER:GET ESC:EXIT",
+                      kHint, kBg);
     break;
   }
   case CheatPromptKind::StateSnapshot: {
@@ -1549,12 +1555,12 @@ void render_debug_overlay(EgaPlanarSurface &surface,
       const std::int32_t cam_y = std::max<std::int32_t>(0, state.camera_y);
       const std::size_t start_tx = static_cast<std::size_t>(cam_x / 16);
       const std::size_t start_ty = static_cast<std::size_t>(cam_y / 16);
-      const std::size_t end_tx =
-          std::min<std::size_t>(state.room_grid.tile_w,
-                                start_tx + static_cast<std::size_t>(vp.w / 16) + 2U);
-      const std::size_t end_ty =
-          std::min<std::size_t>(state.room_grid.tile_h,
-                                start_ty + static_cast<std::size_t>(vp.h / 16) + 2U);
+      const std::size_t end_tx = std::min<std::size_t>(
+          state.room_grid.tile_w,
+          start_tx + static_cast<std::size_t>(vp.w / 16) + 2U);
+      const std::size_t end_ty = std::min<std::size_t>(
+          state.room_grid.tile_h,
+          start_ty + static_cast<std::size_t>(vp.h / 16) + 2U);
 
       for (std::size_t ty = start_ty; ty < end_ty; ++ty) {
         const std::size_t row_base = state.room_grid.row_pointers[ty];
@@ -1584,7 +1590,8 @@ void render_debug_overlay(EgaPlanarSurface &surface,
     // 2. Doorway & transition zones from extracted level tables.
     if (state.level_data != nullptr) {
       if (state.current_room < state.level_data->doorways.size()) {
-        for (const auto &door : state.level_data->doorways[state.current_room]) {
+        for (const auto &door :
+             state.level_data->doorways[state.current_room]) {
           const std::int32_t dx = vp.x + door.x - state.camera_x;
           const std::int32_t dy = vp.y + door.y - state.camera_y;
           const std::int32_t dw = door.width > 0 ? door.width : 16;
@@ -1638,25 +1645,23 @@ void render_debug_overlay(EgaPlanarSurface &surface,
     // 6. Telemetry header rows (drawn at top of playfield/surface).
     const std::int16_t foot_x =
         static_cast<std::int16_t>(state.player.x + (pw / 2));
-    const std::int16_t foot_y =
-        static_cast<std::int16_t>(state.player.y + ph);
-    const auto foot_tile =
-        get_tile_at_pixels(state.room_grid, foot_x, foot_y);
-    const bool foot_hazard =
-        state.flags.tile_hazard_triggered ||
-        (foot_tile.has_value() &&
-         is_hazard_tile(*foot_tile, default_collision));
+    const std::int16_t foot_y = static_cast<std::int16_t>(state.player.y + ph);
+    const auto foot_tile = get_tile_at_pixels(state.room_grid, foot_x, foot_y);
+    const bool foot_hazard = state.flags.tile_hazard_triggered ||
+                             (foot_tile.has_value() &&
+                              is_hazard_tile(*foot_tile, default_collision));
 
     std::string line1 = "L" + std::to_string(state.current_level) + " R" +
-                        std::to_string(state.current_room) + " X:" +
-                        std::to_string(state.player.x) + " Y:" +
-                        std::to_string(state.player.y) + " VX:" +
-                        std::to_string(state.player.x_vel) + " VY:" +
-                        std::to_string(state.player.y_vel);
-    std::string line2 = "JC:" + std::to_string(state.player.jump_counter) +
-                        " AS:" + std::to_string(state.player.animation_state) +
-                        " T:" + (foot_tile.has_value() ? hex8(*foot_tile) : "--") +
-                        " H:" + (foot_hazard ? "1" : "0");
+                        std::to_string(state.current_room) +
+                        " X:" + std::to_string(state.player.x) +
+                        " Y:" + std::to_string(state.player.y) +
+                        " VX:" + std::to_string(state.player.x_vel) +
+                        " VY:" + std::to_string(state.player.y_vel);
+    std::string line2 =
+        "JC:" + std::to_string(state.player.jump_counter) +
+        " AS:" + std::to_string(state.player.animation_state) +
+        " T:" + (foot_tile.has_value() ? hex8(*foot_tile) : "--") +
+        " H:" + (foot_hazard ? "1" : "0");
     if (state.cheats.noclip) {
       line2 += " NC";
     }

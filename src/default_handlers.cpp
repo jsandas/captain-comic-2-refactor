@@ -447,7 +447,8 @@ void apply_default_grounded_physics(RuntimeState &state) {
       !state.player.is_swimming && !state.player.is_hover_active &&
       state.carrier.state <= 1U && state.minecart.state <= 1U) {
     // Authentic DOS mode dispatch (1000:26c8..2714):
-    // Mode 1 (Pickaxe, DS:0x021D) -> 1000:30c6, Mode 3 (Wand, DS:0x021F) -> 1000:3468.
+    // Mode 1 (Pickaxe, DS:0x021D) -> 1000:30c6, Mode 3 (Wand, DS:0x021F) ->
+    // 1000:3468.
     if (state.player.active_action_mode == kActionModePickaxe) {
       try_start_wand_action(state);
     } else if (state.player.active_action_mode == kActionModeWand) {

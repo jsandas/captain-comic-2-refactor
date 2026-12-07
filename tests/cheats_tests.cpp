@@ -70,11 +70,11 @@ std::filesystem::path find_reference_original_root() {
       "../../reference/original",
   }};
   std::error_code ec;
-  const auto it = std::find_if(
-      candidates.begin(), candidates.end(),
-      [&ec](const std::filesystem::path &candidate) {
-        return std::filesystem::exists(candidate / "FR000.1", ec);
-      });
+  const auto it =
+      std::find_if(candidates.begin(), candidates.end(),
+                   [&ec](const std::filesystem::path &candidate) {
+                     return std::filesystem::exists(candidate / "FR000.1", ec);
+                   });
   if (it != candidates.end()) {
     return std::filesystem::weakly_canonical(*it, ec);
   }
@@ -102,17 +102,17 @@ void test_gate_17a_gating_and_binding_conflict() {
   const auto baseline_level = state.current_level;
   const auto baseline_room = state.current_room;
 
-  expect(!comic2::apply_cheat_command(
-             state, comic2::CheatCommand::toggle_noclip()),
+  expect(!comic2::apply_cheat_command(state,
+                                      comic2::CheatCommand::toggle_noclip()),
          "Gate 17-A: noclip command must fail when debug is disabled");
   expect(!state.cheats.noclip, "Gate 17-A: noclip must stay false");
-  expect(!comic2::apply_cheat_command(
-             state, comic2::CheatCommand::toggle_god_mode()),
+  expect(!comic2::apply_cheat_command(state,
+                                      comic2::CheatCommand::toggle_god_mode()),
          "Gate 17-A: god mode command must fail when debug is disabled");
   expect(!state.cheats.god_mode, "Gate 17-A: god mode must stay false");
-  expect(!comic2::apply_cheat_command(
-             state,
-             comic2::CheatCommand::grant_item(comic2::CheatItemKind::AllEquipment)),
+  expect(!comic2::apply_cheat_command(state,
+                                      comic2::CheatCommand::grant_item(
+                                          comic2::CheatItemKind::AllEquipment)),
          "Gate 17-A: grant_item must fail when debug is disabled");
   expect(state.player == baseline_player,
          "Gate 17-A: player state must not change without debug");
@@ -129,7 +129,8 @@ void test_gate_17a_gating_and_binding_conflict() {
   comic2::InputState fkey_input{};
   for (std::uint8_t sc = 0x3BU; sc <= 0x43U; ++sc) {
     fkey_input.last_dos_scancode = sc;
-    fkey_input.cheat_function_key = static_cast<std::uint8_t>(1U + (sc - 0x3BU));
+    fkey_input.cheat_function_key =
+        static_cast<std::uint8_t>(1U + (sc - 0x3BU));
     expect(!comic2::handle_cheat_input(state, fkey_input),
            "Gate 17-A: F1..F9 must be ignored when debug is disabled");
   }
@@ -147,7 +148,8 @@ void test_gate_17a_gating_and_binding_conflict() {
     const auto a = clean_surface.plane(p);
     const auto b = gated_surface.plane(p);
     expect(std::equal(a.begin(), a.end(), b.begin()),
-           "Gate 17-A: render_debug_overlay must be no-op when debug_enabled is false");
+           "Gate 17-A: render_debug_overlay must be no-op when debug_enabled "
+           "is false");
   }
 
   // Binding conflict helper audit
@@ -175,8 +177,8 @@ void test_gate_17b_warp_all_15_levels() {
   const auto root = find_reference_original_root();
   if (root.empty()) {
     if (comic2::read_bootstrap_bool_env("COMIC2_REQUIRE_ORIGINAL_ASSETS")) {
-      throw std::runtime_error(
-          "COMIC2_REQUIRE_ORIGINAL_ASSETS is set, but reference/original is missing");
+      throw std::runtime_error("COMIC2_REQUIRE_ORIGINAL_ASSETS is set, but "
+                               "reference/original is missing");
     }
     std::cerr << "Skipping Gate 17-B warp test: reference/original not found\n";
     return;
@@ -248,9 +250,9 @@ void test_f1_noclip_bypasses_walls_hazards_and_pits() {
          "Without noclip, solid wall must block horizontal movement");
 
   // Enable noclip via F1
-  expect(comic2::apply_cheat_command(state,
-                                     comic2::CheatCommand::toggle_noclip()),
-         "F1 noclip toggle must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::toggle_noclip()),
+      "F1 noclip toggle must succeed");
   expect(state.cheats.noclip, "Noclip must be enabled");
 
   // Move right through wall and fly up
@@ -272,9 +274,9 @@ void test_f1_noclip_bypasses_walls_hazards_and_pits() {
   expect(state.player.hp == 12U, "Noclip must bypass tile hazard damage");
 
   // Disable noclip and verify collision resumes
-  expect(comic2::apply_cheat_command(state,
-                                     comic2::CheatCommand::toggle_noclip()),
-         "F1 noclip toggle off must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::toggle_noclip()),
+      "F1 noclip toggle off must succeed");
   expect(!state.cheats.noclip, "Noclip must be disabled");
 }
 
@@ -282,7 +284,8 @@ void test_f3_debug_overlay_and_audio_log() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.cheats.debug_enabled = true;
   state.room_grid = make_solid_floor_grid(20U, 15U, 0x50U);
-  comic2::set_tile_at_coords(state.room_grid, 4U, 8U, 0xF5U); // hazard under feet
+  comic2::set_tile_at_coords(state.room_grid, 4U, 8U,
+                             0xF5U); // hazard under feet
   state.player.x = 64;
   state.player.y = 96;
   state.level_data = comic2::get_level_runtime_data(0U);
@@ -378,8 +381,8 @@ void test_f4_position_warp_and_f5_grant_items() {
   expect(comic2::is_black_palette_mask(state.palette),
          "Dark room without lantern should start with black mask");
 
-  expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Boots)),
+  expect(comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                                comic2::CheatItemKind::Boots)),
          "Grant Boots must succeed");
   expect(state.player.boots_equipped && state.player.jump_counter_max == 6U,
          "Boots must equip and boost jump capacity");
@@ -392,10 +395,10 @@ void test_f4_position_warp_and_f5_grant_items() {
              !comic2::is_black_palette_mask(state.palette),
          "Lantern must equip and illuminate dark room palette");
 
-  expect(comic2::apply_cheat_command(
-             state,
-             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Corkscrew)),
-         "Grant Corkscrew must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                             comic2::CheatItemKind::Corkscrew)),
+      "Grant Corkscrew must succeed");
   expect(state.player.corkscrew_equipped, "Corkscrew must equip");
 
   expect(comic2::apply_cheat_command(
@@ -412,8 +415,8 @@ void test_f4_position_warp_and_f5_grant_items() {
   expect(state.player.jetpack_equipped && state.player.fuel >= 99U,
          "Jetpack must equip jetpack and top up fuel");
 
-  expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Wand)),
+  expect(comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                                comic2::CheatItemKind::Wand)),
          "Grant Wand must succeed");
   expect(state.player.wand_equipped, "Wand must equip");
 
@@ -427,46 +430,46 @@ void test_f4_position_warp_and_f5_grant_items() {
              state,
              comic2::CheatCommand::grant_item(comic2::CheatItemKind::AllKeys)),
          "Grant AllKeys must succeed");
-  expect(state.player.key_count == 11U &&
-             state.player.key_mask == 0x07FFU &&
+  expect(state.player.key_count == 11U && state.player.key_mask == 0x07FFU &&
              state.unlocked_door_ptrs.size() == 15U,
          "AllKeys must grant all 11 keys and unlock all 15 door pointers");
 
-  expect(comic2::apply_cheat_command(
-             state,
-             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Firepower, 4)),
+  expect(comic2::apply_cheat_command(state,
+                                     comic2::CheatCommand::grant_item(
+                                         comic2::CheatItemKind::Firepower, 4)),
          "Grant Firepower 4 must succeed");
   expect(state.player.firepower == 4U, "Firepower must set to 4");
 
   state.player.hp = 1U;
   state.player.shield_power = 0U;
-  expect(comic2::apply_cheat_command(
-             state,
-             comic2::CheatCommand::grant_item(comic2::CheatItemKind::FullShield)),
+  expect(comic2::apply_cheat_command(state,
+                                     comic2::CheatCommand::grant_item(
+                                         comic2::CheatItemKind::FullShield)),
          "Grant FullShield must succeed");
   expect(state.player.hp == 12U && state.player.shield_power == 8U &&
              state.player.shield_meter_subbars == 12U,
          "FullShield must restore HP and shield");
 
   const std::uint8_t prev_lives = state.player.lives;
-  expect(comic2::apply_cheat_command(
-             state,
-             comic2::CheatCommand::grant_item(comic2::CheatItemKind::ExtraLife)),
-         "Grant ExtraLife must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                             comic2::CheatItemKind::ExtraLife)),
+      "Grant ExtraLife must succeed");
   expect(state.player.lives == prev_lives + 1U, "ExtraLife must add 1 life");
 
   // AllEquipment on fresh state
   comic2::RuntimeState fresh = comic2::make_default_runtime_state();
   fresh.cheats.debug_enabled = true;
-  expect(comic2::apply_cheat_command(
-             fresh, comic2::CheatCommand::grant_item(
-                        comic2::CheatItemKind::AllEquipment)),
+  expect(comic2::apply_cheat_command(fresh,
+                                     comic2::CheatCommand::grant_item(
+                                         comic2::CheatItemKind::AllEquipment)),
          "Grant AllEquipment must succeed");
   expect(fresh.player.boots_equipped && fresh.player.lantern_equipped &&
-             fresh.player.corkscrew_equipped && fresh.player.pinwheel_equipped &&
-             fresh.player.jetpack_equipped && fresh.player.wand_equipped &&
-             fresh.player.pickaxe_equipped && fresh.player.key_count == 11U &&
-             fresh.player.firepower == 5U && fresh.player.shield_power == 8U,
+             fresh.player.corkscrew_equipped &&
+             fresh.player.pinwheel_equipped && fresh.player.jetpack_equipped &&
+             fresh.player.wand_equipped && fresh.player.pickaxe_equipped &&
+             fresh.player.key_count == 11U && fresh.player.firepower == 5U &&
+             fresh.player.shield_power == 8U,
          "AllEquipment must grant full loadout");
 }
 
@@ -488,7 +491,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     for (std::size_t y = y0; y < y0 + h; ++y) {
       for (std::size_t x = x0; x < x0 + w; ++x) {
         const std::size_t xb = x / 8U;
-        const std::uint8_t mask = static_cast<std::uint8_t>(1U << (7U - (x % 8U)));
+        const std::uint8_t mask =
+            static_cast<std::uint8_t>(1U << (7U - (x % 8U)));
         for (std::size_t p = 0; p < 4U; ++p) {
           if ((surface.get_plane_byte(p, xb, y) & mask) != 0U) {
             return true;
@@ -499,7 +503,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     return false;
   };
 
-  // Observation 1: Granting Firepower + running ticks must NOT show Jetpack icon
+  // Observation 1: Granting Firepower + running ticks must NOT show Jetpack
+  // icon
   {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.cheats.debug_enabled = true;
@@ -509,8 +514,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
       comic2::set_tile_at_coords(state.room_grid, tx, 8U, 0x10U);
     }
     expect(comic2::apply_cheat_command(
-               state,
-               comic2::CheatCommand::grant_item(comic2::CheatItemKind::Firepower, 3)),
+               state, comic2::CheatCommand::grant_item(
+                          comic2::CheatItemKind::Firepower, 3)),
            "Grant Firepower 3 must succeed");
     comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
     dispatcher.run_tick(state);
@@ -521,10 +526,12 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     surf.clear(0x00U);
     comic2::hud_render_overlay(surf, state);
     expect(!region_has_nonzero_pixel(surf, 240U, 0x90U, 16U, 16U),
-           "Obs 1: Jetpack icon slot (0x90) must stay blank when only Firepower is granted");
+           "Obs 1: Jetpack icon slot (0x90) must stay blank when only "
+           "Firepower is granted");
   }
 
-  // Observation 2: Granting Pickaxe, Jetpack, or Wand must NOT overwrite Row 0 (Blastola Cola)
+  // Observation 2: Granting Pickaxe, Jetpack, or Wand must NOT overwrite Row 0
+  // (Blastola Cola)
   {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.cheats.debug_enabled = true;
@@ -533,10 +540,10 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     for (std::uint16_t tx = 0; tx < 20U; ++tx) {
       comic2::set_tile_at_coords(state.room_grid, tx, 8U, 0x10U);
     }
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Pickaxe));
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Jetpack));
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::Pickaxe));
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::Jetpack));
     comic2::apply_cheat_command(
         state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Wand));
     comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
@@ -555,7 +562,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
            "Obs 2: Wand must render at Row 3 (0xA9)");
   }
 
-  // Observation 3: Corkscrew applies DS:0x9a8c wave to fireballs; Pinwheel alternates phase
+  // Observation 3: Corkscrew applies DS:0x9a8c wave to fireballs; Pinwheel
+  // alternates phase
   {
     const auto grid = make_solid_floor_grid(40U, 20U, 0x50U);
     const comic2::ProjectileBounds bounds{0, 600, 0, 300};
@@ -569,7 +577,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
       s.player.firepower = 2U;
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       const std::int16_t start_y = s.projectiles[0].y;
       for (int t = 0; t < 6; ++t) {
@@ -579,7 +588,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
       }
     }
 
-    // 3b. With Corkscrew alone -> two consecutive shots BOTH follow identical UP-first wave {-8, -4, +4, +8, ...}
+    // 3b. With Corkscrew alone -> two consecutive shots BOTH follow identical
+    // UP-first wave {-8, -4, +4, +8, ...}
     {
       comic2::RuntimeState s = comic2::make_default_runtime_state();
       s.cheats.debug_enabled = true;
@@ -587,29 +597,33 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
       s.player.x = 40;
       s.player.y = 100;
       s.player.firepower = 2U;
-      comic2::apply_cheat_command(
-          s, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Corkscrew));
+      comic2::apply_cheat_command(s, comic2::CheatCommand::grant_item(
+                                         comic2::CheatItemKind::Corkscrew));
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       const std::int16_t y0 = s.projectiles[0].y;
       const std::int16_t y1 = s.projectiles[1].y;
-      const std::array<std::int16_t, 9> expected_y_offsets = {
-          0, -8, -12, -8, 0, 8, 12, 8, 0};
+      const std::array<std::int16_t, 9> expected_y_offsets = {0, -8, -12, -8, 0,
+                                                              8, 12, 8,   0};
       for (std::size_t t = 0; t < expected_y_offsets.size(); ++t) {
         comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320, 200);
         expect(s.projectiles[0].y == y0 + expected_y_offsets[t] &&
                    s.projectiles[1].y == y1 + expected_y_offsets[t],
-               "Obs 3: Corkscrew alone must curve both consecutive shots UP-first along DS:0x9a8c");
+               "Obs 3: Corkscrew alone must curve both consecutive shots "
+               "UP-first along DS:0x9a8c");
       }
     }
 
-    // 3c. With Pinwheel alone (no Corkscrew) -> authentic DOS 1000:5d79 skips wave, shots stay flat
+    // 3c. With Pinwheel alone (no Corkscrew) -> authentic DOS 1000:5d79 skips
+    // wave, shots stay flat
     {
       comic2::RuntimeState s = comic2::make_default_runtime_state();
       s.cheats.debug_enabled = true;
@@ -621,22 +635,26 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
           s, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Pinwheel));
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       const std::int16_t y0 = s.projectiles[0].y;
       const std::int16_t y1 = s.projectiles[1].y;
       for (int t = 0; t < 6; ++t) {
         comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320, 200);
         expect(s.projectiles[0].y == y0 && s.projectiles[1].y == y1,
-               "Obs 3: Pinwheel without Corkscrew must keep flat trajectory per DOS 1000:5d79");
+               "Obs 3: Pinwheel without Corkscrew must keep flat trajectory "
+               "per DOS 1000:5d79");
       }
     }
 
-    // 3d. With Corkscrew + Pinwheel -> consecutive shots alternate wave phase (up vs down first)
+    // 3d. With Corkscrew + Pinwheel -> consecutive shots alternate wave phase
+    // (up vs down first)
     {
       comic2::RuntimeState s = comic2::make_default_runtime_state();
       s.cheats.debug_enabled = true;
@@ -644,37 +662,43 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
       s.player.x = 40;
       s.player.y = 100;
       s.player.firepower = 2U;
-      comic2::apply_cheat_command(
-          s, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Corkscrew));
+      comic2::apply_cheat_command(s, comic2::CheatCommand::grant_item(
+                                         comic2::CheatItemKind::Corkscrew));
       comic2::apply_cheat_command(
           s, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Pinwheel));
 
       // Shot 0 (toggle=0 -> starts at phase 0, goes UP by -8 on tick 2)
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       // Shot 1 (toggle=4 -> starts at phase 4, goes DOWN by +8 on tick 2)
       comic2::spawn_player_projectile(
           s.projectiles,
-          comic2::ProjectileSpawnParams{.x = 40, .y = 100, .facing_right = true},
+          comic2::ProjectileSpawnParams{
+              .x = 40, .y = 100, .facing_right = true},
           &s);
       const std::int16_t y0 = s.projectiles[0].y;
       const std::int16_t y1 = s.projectiles[1].y;
-      comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320, 200); // startup tick
-      comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320, 200); // wave step 1
+      comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320,
+                                          200); // startup tick
+      comic2::advance_runtime_projectiles(s, bounds, 0, 0, 320,
+                                          200); // wave step 1
       expect(s.projectiles[0].y == y0 - 8 && s.projectiles[1].y == y1 + 8,
-             "Obs 3: Pinwheel must alternate consecutive fireball wave phases (-8 vs +8)");
+             "Obs 3: Pinwheel must alternate consecutive fireball wave phases "
+             "(-8 vs +8)");
     }
   }
 
-  // Observation 4: Granting AllKeys displays authentic non-shield keys across slots
+  // Observation 4: Granting AllKeys displays authentic non-shield keys across
+  // slots
   {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.cheats.debug_enabled = true;
     state.bezel_frame = make_bezel();
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::AllKeys));
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::AllKeys));
 
     comic2::EgaPlanarSurface surf(320, 200);
     surf.clear(0x00U);
@@ -697,7 +721,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     const auto slot1 = read_slot_bytes(1U);
     const auto slot10 = read_slot_bytes(10U);
     const auto slot11 = read_slot_bytes(11U);
-    // Shield icon (0xA28E) had plane 0 row 0 = 0x3F, 0xFC; Base Key (0xA64E) has 0x00, 0x00.
+    // Shield icon (0xA28E) had plane 0 row 0 = 0x3F, 0xFC; Base Key (0xA64E)
+    // has 0x00, 0x00.
     expect(!(slot0[0] == 0x3FU && slot0[1] == 0xFCU),
            "Obs 4: Key slot 0 must not render the old Shield sprite");
     expect(region_has_nonzero_pixel(surf, 8U, 0xB1U, 16U, 16U),
@@ -710,7 +735,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
            "Obs 4: Authentic key slots must render distinct key sprites");
   }
 
-  // Observation 5: Bottom 13-slot inventory bar renders Corkscrew, Pinwheel, Boots, Lantern, and keys
+  // Observation 5: Bottom 13-slot inventory bar renders Corkscrew, Pinwheel,
+  // Boots, Lantern, and keys
   {
     auto read_slot_bytes = [](const comic2::EgaPlanarSurface &surf,
                               std::size_t slot) {
@@ -730,9 +756,10 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     state.cheats.debug_enabled = true;
     state.bezel_frame = make_bezel();
 
-    // Grant Corkscrew alone -> slot 0 matches SEG_STACK:0xA502 (plane 2 row 1 = 0x00, 0xC0), slot 1 empty
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Corkscrew));
+    // Grant Corkscrew alone -> slot 0 matches SEG_STACK:0xA502 (plane 2 row 1 =
+    // 0x00, 0xC0), slot 1 empty
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::Corkscrew));
     {
       comic2::EgaPlanarSurface surf(320, 200);
       surf.clear(0x00U);
@@ -745,9 +772,10 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
              "Obs 5: Slot 1 must remain empty when only Corkscrew is held");
     }
 
-    // Grant Pinwheel -> slot 1 matches SEG_STACK:0xA5A8 (plane 0 row 1 = 0x03, 0xC2)
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Pinwheel));
+    // Grant Pinwheel -> slot 1 matches SEG_STACK:0xA5A8 (plane 0 row 1 = 0x03,
+    // 0xC2)
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::Pinwheel));
     {
       comic2::EgaPlanarSurface surf(320, 200);
       surf.clear(0x00U);
@@ -763,8 +791,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
     // Grant Boots + Lantern -> slots 2 and 3 populated and distinct
     comic2::apply_cheat_command(
         state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Boots));
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Lantern));
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::Lantern));
     {
       comic2::EgaPlanarSurface surf(320, 200);
       surf.clear(0x00U);
@@ -782,9 +810,10 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
              "Obs 5: Slot 4 must remain empty with 4 non-key items");
     }
 
-    // Grant AllKeys afterwards -> Corkscrew..Lantern stay in slots 0..3, keys fill slots 4..12
-    comic2::apply_cheat_command(
-        state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::AllKeys));
+    // Grant AllKeys afterwards -> Corkscrew..Lantern stay in slots 0..3, keys
+    // fill slots 4..12
+    comic2::apply_cheat_command(state, comic2::CheatCommand::grant_item(
+                                           comic2::CheatItemKind::AllKeys));
     {
       comic2::EgaPlanarSurface surf(320, 200);
       surf.clear(0x00U);
@@ -797,7 +826,8 @@ void test_hud_tools_keys_and_corkscrew_pinwheel_observations() {
              "Obs 5: Pinwheel must remain visible in slot 1 after AllKeys");
       for (std::size_t slot = 0; slot < 13U; ++slot) {
         expect(region_has_nonzero_pixel(surf, 8U + slot * 16U, 0xB1U, 16U, 16U),
-               "Obs 5: All 13 bottom inventory slots must render cleanly without overflow");
+               "Obs 5: All 13 bottom inventory slots must render cleanly "
+               "without overflow");
       }
     }
   }
@@ -816,8 +846,8 @@ void test_f6_god_mode_blocks_all_damage_and_death() {
   state.player.shield_power = 5U;
   state.comic_shield = 5U;
 
-  expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::toggle_god_mode()),
+  expect(comic2::apply_cheat_command(state,
+                                     comic2::CheatCommand::toggle_god_mode()),
          "F6 god mode toggle must succeed");
   expect(state.cheats.god_mode, "God mode must be enabled");
 
@@ -878,9 +908,9 @@ void test_f7_pause_and_f8_frame_step_loop_gating() {
   comic2::MemoryFramePresenter presenter;
 
   // Pause via F7
-  expect(comic2::apply_cheat_command(state,
-                                     comic2::CheatCommand::toggle_pause()),
-         "F7 pause must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::toggle_pause()),
+      "F7 pause must succeed");
   expect(state.cheats.paused, "Paused flag must be set");
 
   const auto paused_summary = comic2::run_render_loop(
@@ -907,9 +937,9 @@ void test_f7_pause_and_f8_frame_step_loop_gating() {
   expect(state.cheats.paused, "Game must remain paused after single step");
 
   // Unpause via F7 and verify normal ticking resumes
-  expect(comic2::apply_cheat_command(state,
-                                     comic2::CheatCommand::toggle_pause()),
-         "F7 unpause must succeed");
+  expect(
+      comic2::apply_cheat_command(state, comic2::CheatCommand::toggle_pause()),
+      "F7 unpause must succeed");
   const auto resumed_summary = comic2::run_render_loop(
       state, dispatcher, presenter, 2, std::chrono::milliseconds(0));
   expect(resumed_summary.ticks_processed == 2,
@@ -931,7 +961,8 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   state.player.firepower = 4U;
   state.player.boots_equipped = true;
   state.player.key_count = 3U;
-  state.player.key_mask = static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U));
+  state.player.key_mask =
+      static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U));
   state.cheats.noclip = true;
   state.cheats.god_mode = true;
   state.cheats.tick_counter = 42U;
@@ -971,13 +1002,14 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
          "F9 restore_state must succeed");
   expect(mutated.current_level == 3U && mutated.current_room == 2U,
          "Restored level/room mismatch");
-  expect(mutated.player.x == 128 && mutated.player.y == 80 &&
-             mutated.player.hp == 9U && mutated.player.lives == 5U &&
-             mutated.player.firepower == 4U && mutated.player.boots_equipped &&
-             mutated.player.key_count == 3U &&
-             mutated.player.key_mask ==
-                 static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U)),
-         "Restored player state mismatch");
+  expect(
+      mutated.player.x == 128 && mutated.player.y == 80 &&
+          mutated.player.hp == 9U && mutated.player.lives == 5U &&
+          mutated.player.firepower == 4U && mutated.player.boots_equipped &&
+          mutated.player.key_count == 3U &&
+          mutated.player.key_mask ==
+              static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U)),
+      "Restored player state mismatch");
   expect(mutated.cheats.noclip && mutated.cheats.god_mode &&
              mutated.cheats.tick_counter == 42U,
          "Restored cheat flags/tick mismatch");
@@ -1043,7 +1075,8 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   expect(prompt_state.player.x == 64 && prompt_state.player.y == 48,
          "PositionWarp prompt tile coords (4,3) must warp to (64,48)");
 
-  // F5 GrantItem prompt -> KEYS > submenu -> RED CASTLE KEY + BACKSPACE + ALL KEYS
+  // F5 GrantItem prompt -> KEYS > submenu -> RED CASTLE KEY + BACKSPACE + ALL
+  // KEYS
   send_scancode(0x3FU, 5U);
   expect(prompt_state.cheats.active_prompt ==
              comic2::CheatPromptKind::GrantItem,
@@ -1071,7 +1104,7 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   }
   send_key_prompt(0x1CU); // ENTER -> GrantKey submenu
   expect(key_prompt_state.cheats.active_prompt ==
-             comic2::CheatPromptKind::GrantKey &&
+                 comic2::CheatPromptKind::GrantKey &&
              key_prompt_state.cheats.prompt_selection == 0U,
          "KEYS > must open GrantKey submenu at index 0");
   comic2::render_debug_overlay(prompt_surface, key_prompt_state);
@@ -1089,7 +1122,8 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
              key_prompt_state.unlocked_door_ptrs[0] == 0x026FU,
          "GrantKey selection 4 must grant Red Castle Key (0x026F) only");
 
-  // Re-open GrantKey, test BACKSPACE back to GrantItem, then select ALL KEYS row
+  // Re-open GrantKey, test BACKSPACE back to GrantItem, then select ALL KEYS
+  // row
   send_key_prompt(0x3FU, 5U);
   for (int i = 0; i < 7; ++i) {
     send_key_prompt(0x50U);
@@ -1097,7 +1131,7 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   send_key_prompt(0x1CU); // -> GrantKey
   send_key_prompt(0x0EU); // BACKSPACE -> back to GrantItem index 7
   expect(key_prompt_state.cheats.active_prompt ==
-             comic2::CheatPromptKind::GrantItem &&
+                 comic2::CheatPromptKind::GrantItem &&
              key_prompt_state.cheats.prompt_selection == 7U,
          "Backspace in GrantKey must return to GrantItem at KEYS >");
   send_key_prompt(0x1CU); // -> GrantKey
@@ -1128,7 +1162,8 @@ void test_individual_key_grants_and_hud_rendering() {
     for (std::size_t y = y0; y < y0 + h; ++y) {
       for (std::size_t x = x0; x < x0 + w; ++x) {
         const std::size_t xb = x / 8U;
-        const std::uint8_t mask = static_cast<std::uint8_t>(1U << (7U - (x % 8U)));
+        const std::uint8_t mask =
+            static_cast<std::uint8_t>(1U << (7U - (x % 8U)));
         for (std::size_t p = 0; p < 4U; ++p) {
           if ((surface.get_plane_byte(p, xb, y) & mask) != 0U) {
             return true;
@@ -1159,14 +1194,14 @@ void test_individual_key_grants_and_hud_rendering() {
 
   // Out-of-range key index must fail
   expect(!comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key,
-                                                     11U)),
+             state,
+             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key, 11U)),
          "Key index >= 11 must fail");
 
   // Grant Red Castle Key (index 4 -> SEG_STACK:0xAD56, door 0x026F)
   expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key,
-                                                     4U)),
+             state,
+             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key, 4U)),
          "Grant Red Castle Key must succeed");
   expect(state.player.key_count == 1U && state.player.key_mask == (1U << 4U) &&
              state.unlocked_door_ptrs.size() == 1U &&
@@ -1177,9 +1212,10 @@ void test_individual_key_grants_and_hud_rendering() {
     surf.clear(0x00U);
     comic2::hud_render_overlay(surf, state);
     const auto slot0 = read_slot_bytes(surf, 0U);
-    // 0xAD56 plane 2 row 2 = 0x00, 0xF0 (indices 68, 69); plane 3 row 2 = 0x00, 0x70 (100, 101)
-    expect(slot0[68] == 0x00U && slot0[69] == 0xF0U &&
-               slot0[100] == 0x00U && slot0[101] == 0x70U,
+    // 0xAD56 plane 2 row 2 = 0x00, 0xF0 (indices 68, 69); plane 3 row 2 = 0x00,
+    // 0x70 (100, 101)
+    expect(slot0[68] == 0x00U && slot0[69] == 0xF0U && slot0[100] == 0x00U &&
+               slot0[101] == 0x70U,
            "Slot 0 must render Red Castle Key sprite (0xAD56)");
     expect(!region_has_nonzero_pixel(surf, 24U, 0xB1U, 16U, 16U),
            "Slot 1 must stay empty when only 1 key is held");
@@ -1187,8 +1223,8 @@ void test_individual_key_grants_and_hud_rendering() {
 
   // Re-granting same key must be idempotent
   expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key,
-                                                     4U)),
+             state,
+             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key, 4U)),
          "Re-granting Red Castle Key must succeed idempotently");
   expect(state.player.key_count == 1U && state.player.key_mask == (1U << 4U) &&
              state.unlocked_door_ptrs.size() == 1U,
@@ -1196,16 +1232,17 @@ void test_individual_key_grants_and_hud_rendering() {
 
   // Grant Key Card (5 -> 0x0273) and Teddy Bear (9 -> 0x0283)
   expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key,
-                                                     5U)),
+             state,
+             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key, 5U)),
          "Grant Key Card must succeed");
   expect(comic2::apply_cheat_command(
-             state, comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key,
-                                                     9U)),
+             state,
+             comic2::CheatCommand::grant_item(comic2::CheatItemKind::Key, 9U)),
          "Grant Teddy Bear must succeed");
   expect(state.player.key_count == 3U &&
              state.player.key_mask ==
-                 static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U)) &&
+                 static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) |
+                                            (1U << 9U)) &&
              state.unlocked_door_ptrs.size() == 3U,
          "Granting 3 keys must set count=3 and unlock 3 door lock records");
   {

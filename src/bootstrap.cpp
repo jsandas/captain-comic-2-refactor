@@ -1085,12 +1085,10 @@ void render_bootstrap_frame(IFramePresenter &presenter, RuntimeState &state) {
   presenter.present(frame);
 }
 
-IntegratedLoopSummary
-run_integrated_bootstrap_loop(const std::filesystem::path &root,
-                              IFramePresenter &presenter, int frame_budget,
-                              std::chrono::milliseconds frame_interval,
-                              IAudioBackend *audio_backend, bool debug_mode,
-                              bool debug_audio_log) {
+IntegratedLoopSummary run_integrated_bootstrap_loop(
+    const std::filesystem::path &root, IFramePresenter &presenter,
+    int frame_budget, std::chrono::milliseconds frame_interval,
+    IAudioBackend *audio_backend, bool debug_mode, bool debug_audio_log) {
   auto state = make_default_runtime_state();
   const auto bootstrap = initialize_runtime_scene(state, root);
   state.cheats.debug_enabled =
@@ -1289,7 +1287,8 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
         advance_sound_stream(state.audio.sound, 44100);
       }
 
-      if (did_gameplay_tick && read_bootstrap_bool_env("COMIC2_ORACLE_REPLAY")) {
+      if (did_gameplay_tick &&
+          read_bootstrap_bool_env("COMIC2_ORACLE_REPLAY")) {
         std::vector<InputState> single_frame_inputs(1, state.input);
         RuntimeState oracle_state = state;
         capture_oracle_trace_if_enabled(oracle_state, dispatcher,

@@ -364,13 +364,15 @@ void apply_noclip_movement_tick(RuntimeState &state,
   }
 
   const bool valid_grid = has_valid_room_grid(state.room_grid);
-  player.x = align_player_x_to_grid(cand_x, valid_grid ? &state.room_grid : nullptr);
+  player.x =
+      align_player_x_to_grid(cand_x, valid_grid ? &state.room_grid : nullptr);
   const std::int32_t max_y =
       valid_grid
           ? std::max<std::int32_t>(
                 0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 - 32)
           : std::numeric_limits<std::int16_t>::max();
-  player.y = static_cast<std::int16_t>(std::clamp<std::int32_t>(cand_y, 0, max_y));
+  player.y =
+      static_cast<std::int16_t>(std::clamp<std::int32_t>(cand_y, 0, max_y));
   player.x_vel = 0;
   player.y_vel = 0;
   player.is_airborne = false;
@@ -385,8 +387,10 @@ void apply_noclip_movement_tick(RuntimeState &state,
         static_cast<std::int32_t>(state.room_grid.tile_w) * 16;
     const std::int32_t room_h =
         static_cast<std::int32_t>(state.room_grid.tile_h) * 16;
-    camera_update_x_follow_comic_clamped(state, viewport_width_px(state), room_w);
-    camera_update_y_follow_comic_clamped(state, viewport_height_px(state), room_h);
+    camera_update_x_follow_comic_clamped(state, viewport_width_px(state),
+                                         room_w);
+    camera_update_y_follow_comic_clamped(state, viewport_height_px(state),
+                                         room_h);
   }
   replenish_jump_counter_epilogue(state, motion);
 }

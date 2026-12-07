@@ -1240,9 +1240,9 @@ void queue_audio_event(RuntimeState &state, AudioEvent event) {
     return;
   }
   state.audio.pending_events.push_back(event);
-  const bool force_stop = (event == AudioEvent::StartupChime ||
-                           event == AudioEvent::MenuTheme ||
-                           event == AudioEvent::VictoryFanfare);
+  const bool force_stop =
+      (event == AudioEvent::StartupChime || event == AudioEvent::MenuTheme ||
+       event == AudioEvent::VictoryFanfare);
   const std::uint16_t offset = get_sound_offset_for_event(event);
   const SoundStream stream = make_stream_from_offset(offset);
   const bool accepted = force_stop || !state.audio.sound.is_playing ||

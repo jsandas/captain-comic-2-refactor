@@ -234,10 +234,11 @@ struct PlayerState {
   bool boots_equipped = false;     // Gravity boots (cs:0x0e5c / cs:0x0e64)
   bool lantern_equipped = false;   // Cavern lantern illumination flag
   bool corkscrew_equipped = false; // cs:0x1018 == -1: Corkscrew fireball wave
-  bool pinwheel_equipped = false;  // cs:0x127c == -1: Pinwheel alternating wave phase
-  bool wand_equipped = false;      // ds:0x021f Teleportation / action wand unlock
-  bool jetpack_equipped = false;   // ds:0x021e Jetpack unlock
-  bool pickaxe_equipped = false;   // ds:0x021d Pickaxe unlock
+  bool pinwheel_equipped =
+      false; // cs:0x127c == -1: Pinwheel alternating wave phase
+  bool wand_equipped = false;    // ds:0x021f Teleportation / action wand unlock
+  bool jetpack_equipped = false; // ds:0x021e Jetpack unlock
+  bool pickaxe_equipped = false; // ds:0x021d Pickaxe unlock
   std::uint8_t fireball_wave_toggle = 0; // ds:0x9a9c (toggles 0 <-> 4 per shot)
   bool ice_cleats_equipped =
       false; // cs:0x12d0 == -1: disables Stage 9 ice slide

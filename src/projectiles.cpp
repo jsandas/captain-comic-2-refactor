@@ -11,8 +11,8 @@ namespace comic2 {
 namespace {
 
 // Authentic 8-entry signed Y-delta table at DS:0x9a8c (1000:5d8f..5da4).
-constexpr std::array<std::int16_t, 8> kCorkscrewWaveDeltas = {
-    -8, -4, 4, 8, 8, 4, -4, -8};
+constexpr std::array<std::int16_t, 8> kCorkscrewWaveDeltas = {-8, -4, 4,  8,
+                                                              8,  4,  -4, -8};
 
 } // namespace
 

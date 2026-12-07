@@ -31,19 +31,18 @@ constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
 
 constexpr std::array<CheatItemKind, 12> kPromptItemList = {
-    CheatItemKind::Boots,        CheatItemKind::Lantern,
-    CheatItemKind::Corkscrew,    CheatItemKind::Pinwheel,
-    CheatItemKind::Jetpack,      CheatItemKind::Pickaxe,
-    CheatItemKind::Wand,         CheatItemKind::Key,
-    CheatItemKind::Firepower,    CheatItemKind::FullShield,
-    CheatItemKind::ExtraLife,    CheatItemKind::AllEquipment,
+    CheatItemKind::Boots,     CheatItemKind::Lantern,
+    CheatItemKind::Corkscrew, CheatItemKind::Pinwheel,
+    CheatItemKind::Jetpack,   CheatItemKind::Pickaxe,
+    CheatItemKind::Wand,      CheatItemKind::Key,
+    CheatItemKind::Firepower, CheatItemKind::FullShield,
+    CheatItemKind::ExtraLife, CheatItemKind::AllEquipment,
 };
 
 // All 15 authentic door lock record pointers at DS:0x0253..0x028E.
 constexpr std::array<std::uint16_t, 15> kAuthenticDoorLockPtrs = {
-    0x0253U, 0x0257U, 0x025BU, 0x025FU, 0x0263U,
-    0x0267U, 0x026BU, 0x026FU, 0x0273U, 0x0277U,
-    0x027BU, 0x027FU, 0x0283U, 0x0287U, 0x028BU,
+    0x0253U, 0x0257U, 0x025BU, 0x025FU, 0x0263U, 0x0267U, 0x026BU, 0x026FU,
+    0x0273U, 0x0277U, 0x027BU, 0x027FU, 0x0283U, 0x0287U, 0x028BU,
 };
 
 struct AuthenticKeyDescriptor {
@@ -52,19 +51,20 @@ struct AuthenticKeyDescriptor {
   std::uint16_t lock_ptr_b;
 };
 
-constexpr std::array<AuthenticKeyDescriptor, kAuthenticKeyCount> kAuthenticKeys = {{
-    {"GREEN BASE KEY", 0x0253U, 0x0257U},
-    {"BLUE MINES KEY", 0x0263U, 0x0267U},
-    {"GREEN SKULL KEY", 0x025FU, 0x026BU},
-    {"YELLOW TEMPLE KEY", 0x025BU, 0U},
-    {"RED CASTLE KEY", 0x026FU, 0U},
-    {"KEY CARD", 0x0273U, 0U},
-    {"WHITE SNOW KEY", 0x0277U, 0U},
-    {"YELLOW TIME KEY", 0x027BU, 0U},
-    {"RED CRYSTAL KEY", 0x027FU, 0U},
-    {"TEDDY BEAR", 0x0283U, 0U},
-    {"BLUE TEAM KEY", 0x0287U, 0x028BU},
-}};
+constexpr std::array<AuthenticKeyDescriptor, kAuthenticKeyCount>
+    kAuthenticKeys = {{
+        {"GREEN BASE KEY", 0x0253U, 0x0257U},
+        {"BLUE MINES KEY", 0x0263U, 0x0267U},
+        {"GREEN SKULL KEY", 0x025FU, 0x026BU},
+        {"YELLOW TEMPLE KEY", 0x025BU, 0U},
+        {"RED CASTLE KEY", 0x026FU, 0U},
+        {"KEY CARD", 0x0273U, 0U},
+        {"WHITE SNOW KEY", 0x0277U, 0U},
+        {"YELLOW TIME KEY", 0x027BU, 0U},
+        {"RED CRYSTAL KEY", 0x027FU, 0U},
+        {"TEDDY BEAR", 0x0283U, 0U},
+        {"BLUE TEAM KEY", 0x0287U, 0x028BU},
+    }};
 
 std::uint8_t popcount_key_mask(std::uint16_t mask) noexcept {
   std::uint8_t count = 0U;
@@ -80,7 +80,8 @@ void unlock_door_ptr_unique(RuntimeState &state, std::uint16_t ptr) {
   if (ptr == 0U) {
     return;
   }
-  if (std::find(state.unlocked_door_ptrs.begin(), state.unlocked_door_ptrs.end(),
+  if (std::find(state.unlocked_door_ptrs.begin(),
+                state.unlocked_door_ptrs.end(),
                 ptr) == state.unlocked_door_ptrs.end()) {
     state.unlocked_door_ptrs.push_back(ptr);
   }
@@ -93,9 +94,9 @@ void set_status(RuntimeState &state, std::string message) {
 
 std::optional<std::filesystem::path>
 resolve_level_asset_root(const RuntimeState &state, std::uint16_t level_id) {
-  const std::filesystem::path seed =
-      state.assets_root.empty() ? std::filesystem::current_path()
-                                : state.assets_root;
+  const std::filesystem::path seed = state.assets_root.empty()
+                                         ? std::filesystem::current_path()
+                                         : state.assets_root;
   const auto candidates = detail::build_asset_root_candidates(seed);
   for (const auto &candidate : candidates) {
     const auto tuple = resolve_level_resource_tuple(level_id, candidate);
@@ -117,15 +118,15 @@ void clamp_player_within_room(RuntimeState &state, std::int32_t raw_x,
   const bool has_grid =
       state.room_grid.tile_w > 0U && state.room_grid.tile_h > 0U;
   const std::int32_t max_y =
-      has_grid ? std::max<std::int32_t>(
-                     0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 -
-                            32)
-               : 168;
+      has_grid
+          ? std::max<std::int32_t>(
+                0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 - 32)
+          : 168;
 
-  state.player.x = align_player_x_to_grid(
-      raw_x, has_grid ? &state.room_grid : nullptr);
-  state.player.y = static_cast<std::int16_t>(
-      std::clamp<std::int32_t>(raw_y, 0, max_y));
+  state.player.x =
+      align_player_x_to_grid(raw_x, has_grid ? &state.room_grid : nullptr);
+  state.player.y =
+      static_cast<std::int16_t>(std::clamp<std::int32_t>(raw_y, 0, max_y));
   state.comic_x = state.player.x;
   state.comic_y = state.player.y;
   state.player.x_vel = 0;
@@ -271,7 +272,8 @@ bool apply_grant_item(RuntimeState &state, CheatItemKind item,
     }
     const std::uint16_t bit = static_cast<std::uint16_t>(1U << value);
     const bool already_owned = (state.player.key_mask & bit) != 0U;
-    state.player.key_mask = static_cast<std::uint16_t>(state.player.key_mask | bit);
+    state.player.key_mask =
+        static_cast<std::uint16_t>(state.player.key_mask | bit);
     const std::uint8_t mask_count = popcount_key_mask(state.player.key_mask);
     if (!already_owned) {
       state.player.key_count = std::min<std::uint8_t>(
@@ -306,8 +308,7 @@ bool apply_grant_item(RuntimeState &state, CheatItemKind item,
           std::clamp<std::uint8_t>(state.player.firepower + 1U, 1U, 5U));
     }
     state.progression.firepower_unlocked = true;
-    set_status(state,
-               "FIREPOWER " + std::to_string(state.player.firepower));
+    set_status(state, "FIREPOWER " + std::to_string(state.player.firepower));
     return true;
   }
   case CheatItemKind::FullShield:
@@ -546,7 +547,8 @@ bool apply_cheat_command(RuntimeState &state, const CheatCommand &cmd) {
     return apply_warp_level_room(state, cmd.level, cmd.room);
   case CheatCommandKind::ToggleDebugOverlay:
     state.cheats.overlay_enabled = !state.cheats.overlay_enabled;
-    set_status(state, state.cheats.overlay_enabled ? "OVERLAY ON" : "OVERLAY OFF");
+    set_status(state,
+               state.cheats.overlay_enabled ? "OVERLAY ON" : "OVERLAY OFF");
     return true;
   case CheatCommandKind::WarpPosition: {
     const std::int32_t px = cmd.coords_are_tiles ? cmd.x * 16 : cmd.x;
@@ -576,9 +578,9 @@ bool apply_cheat_command(RuntimeState &state, const CheatCommand &cmd) {
     set_status(state, "STEP 1 TICK");
     return true;
   case CheatCommandKind::DumpState: {
-    const std::filesystem::path target = cmd.snapshot_path.empty()
-                                             ? resolve_default_snapshot_path(state)
-                                             : cmd.snapshot_path;
+    const std::filesystem::path target =
+        cmd.snapshot_path.empty() ? resolve_default_snapshot_path(state)
+                                  : cmd.snapshot_path;
     if (dump_runtime_state_to_file(state, target)) {
       state.cheats.snapshot_path = target;
       set_status(state, "STATE DUMPED");
@@ -588,9 +590,9 @@ bool apply_cheat_command(RuntimeState &state, const CheatCommand &cmd) {
     return false;
   }
   case CheatCommandKind::RestoreState: {
-    const std::filesystem::path target = cmd.snapshot_path.empty()
-                                             ? resolve_default_snapshot_path(state)
-                                             : cmd.snapshot_path;
+    const std::filesystem::path target =
+        cmd.snapshot_path.empty() ? resolve_default_snapshot_path(state)
+                                  : cmd.snapshot_path;
     if (restore_runtime_state_from_file(state, target)) {
       state.cheats.snapshot_path = target;
       set_status(state, "STATE RESTORED");
@@ -612,8 +614,9 @@ std::size_t process_pending_cheat_commands(RuntimeState &state) {
   auto commands = std::move(state.cheats.pending_commands);
   state.cheats.pending_commands.clear();
   return static_cast<std::size_t>(std::count_if(
-      commands.begin(), commands.end(),
-      [&state](const CheatCommand &cmd) { return apply_cheat_command(state, cmd); }));
+      commands.begin(), commands.end(), [&state](const CheatCommand &cmd) {
+        return apply_cheat_command(state, cmd);
+      }));
 }
 
 bool handle_cheat_input(RuntimeState &state, const InputState &input) {
@@ -633,8 +636,8 @@ bool handle_cheat_input(RuntimeState &state, const InputState &input) {
     switch (state.cheats.active_prompt) {
     case CheatPromptKind::LevelRoomWarp: {
       if (sc == 0x0FU || sc == 0x48U || sc == 0x50U) {
-        state.cheats.prompt_field =
-            static_cast<std::uint8_t>(state.cheats.prompt_field == 0U ? 1U : 0U);
+        state.cheats.prompt_field = static_cast<std::uint8_t>(
+            state.cheats.prompt_field == 0U ? 1U : 0U);
       } else if (sc == 0x0EU) {
         std::string &buf = (state.cheats.prompt_field == 0U)
                                ? state.cheats.prompt_buf_a
@@ -660,8 +663,8 @@ bool handle_cheat_input(RuntimeState &state, const InputState &input) {
     }
     case CheatPromptKind::PositionWarp: {
       if (sc == 0x0FU || sc == 0x48U || sc == 0x50U) {
-        state.cheats.prompt_field =
-            static_cast<std::uint8_t>(state.cheats.prompt_field == 0U ? 1U : 0U);
+        state.cheats.prompt_field = static_cast<std::uint8_t>(
+            state.cheats.prompt_field == 0U ? 1U : 0U);
       } else if (sc == 0x14U || sc == 0x39U) { // T or SPACE
         state.cheats.prompt_use_tiles = !state.cheats.prompt_use_tiles;
       } else if (sc == 0x0EU) {
@@ -719,10 +722,9 @@ bool handle_cheat_input(RuntimeState &state, const InputState &input) {
           state.cheats.prompt_selection = 0U;
           return true;
         }
-        const std::uint8_t val =
-            (item == CheatItemKind::Firepower)
-                ? state.cheats.prompt_firepower_value
-                : 0U;
+        const std::uint8_t val = (item == CheatItemKind::Firepower)
+                                     ? state.cheats.prompt_firepower_value
+                                     : 0U;
         state.cheats.active_prompt = CheatPromptKind::None;
         enqueue_cheat_command(state, CheatCommand::grant_item(item, val));
       }
@@ -1167,9 +1169,9 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
     return false;
   }
   const std::string assets_root_str = r.str();
-  restored.assets_root =
-      assets_root_str.empty() ? std::filesystem::path{}
-                              : std::filesystem::path(assets_root_str);
+  restored.assets_root = assets_root_str.empty()
+                             ? std::filesystem::path{}
+                             : std::filesystem::path(assets_root_str);
   restored.room_entry.tile_w = r.u16();
   restored.room_entry.tile_h = r.u16();
   restored.room_entry.rle_data_off = r.u16();

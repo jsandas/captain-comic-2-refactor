@@ -907,8 +907,9 @@ void test_phase16_hud_update_mode_icons_on_bezel() {
            "Uncollected mode icon slot must remain blank on bezel panel");
   }
 
-  // Equip all 3 unlockable HUD tools: Pickaxe (0x77), Jetpack (0x90), Wand (0xA9)
-  // Row 0 (0x5E) is Blastola Cola on FRPAK.001 and must NOT be overwritten.
+  // Equip all 3 unlockable HUD tools: Pickaxe (0x77), Jetpack (0x90), Wand
+  // (0xA9) Row 0 (0x5E) is Blastola Cola on FRPAK.001 and must NOT be
+  // overwritten.
   state.player.pickaxe_equipped = true;
   state.player.jetpack_equipped = true;
   state.player.wand_equipped = true;
