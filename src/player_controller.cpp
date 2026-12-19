@@ -290,9 +290,13 @@ void trigger_mode2_blocked_hint(RuntimeState &state) {
   if (!state.input.up_pressed && !state.input.fire_pressed) {
     return;
   }
-  state.player.overlay_active = true;
-  state.player.overlay_ticks = 8U;
-  state.player.overlay_sprite_frame = no_fuel ? 1U : 2U;
+  if (!state.player.overlay_active || state.player.overlay_ticks == 0U) {
+    state.player.overlay_active = true;
+    state.player.overlay_ticks = 8U;
+    state.player.overlay_sprite_frame = no_fuel ? 1U : 2U;
+    state.player.overlay_required_item_ptr = 0U;
+    queue_audio_event(state, AudioEvent::TimedOverlayStart);
+  }
   state.input.up_pressed = false;
 }
 
@@ -423,6 +427,15 @@ void run_player_frame_prologue(RuntimeState &state) {
   }
   if (player.splash_overlay.timer > 0U) {
     --player.splash_overlay.timer;
+  }
+  if (player.overlay_active && !state.ui.modal_active) {
+    if (player.overlay_ticks > 0U) {
+      --player.overlay_ticks;
+    }
+    if (player.overlay_ticks == 0U) {
+      player.overlay_active = false;
+      player.overlay_required_item_ptr = 0U;
+    }
   }
 }
 
@@ -876,9 +889,14 @@ bool try_enter_doorway(RuntimeState &state) {
                   door->required_item_ptr) != state.unlocked_door_ptrs.end();
     if (!already_unlocked) {
       if (player.key_count == 0U) {
-        player.overlay_active = true;
-        player.overlay_ticks = 8U;
-        player.overlay_sprite_frame = 3U;
+        if (!player.overlay_active || player.overlay_ticks == 0U ||
+            player.overlay_required_item_ptr != door->required_item_ptr) {
+          player.overlay_active = true;
+          player.overlay_ticks = 8U;
+          player.overlay_sprite_frame = 3U;
+          player.overlay_required_item_ptr = door->required_item_ptr;
+          queue_audio_event(state, AudioEvent::TimedOverlayStart);
+        }
         return false;
       }
       --player.key_count;

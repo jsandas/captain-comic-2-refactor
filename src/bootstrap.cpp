@@ -142,7 +142,8 @@ bool should_render_player_sprite(const RuntimeState &state) {
 }
 
 bool should_render_timed_overlay(const RuntimeState &state) {
-  return state.player.overlay_active && state.player.overlay_ticks > 0;
+  return state.player.overlay_active && state.player.overlay_ticks > 0 &&
+         !state.ui.modal_active && (state.player.frame_counter & 1U) != 0U;
 }
 
 namespace {
@@ -668,6 +669,82 @@ bool draw_player_sprite_from_asset(EgaPlanarSurface &frame,
   gfx_rle_blit_masked_or_4plane(frame, clamped_px, clamped_py, sprite);
   return true;
 }
+MaskedSpriteRecord
+make_masked_sprite_from_16x16_image(const Ega4PlaneImage &img) {
+  MaskedSpriteRecord record{};
+  if (img.width_bytes != 2U || img.height_rows != 16U) {
+    return record;
+  }
+  constexpr std::size_t kPlaneBytes = 32U;
+  for (std::size_t p = 0; p < kEgaPlaneCount; ++p) {
+    if (img.planes[p].size() < kPlaneBytes) {
+      return record;
+    }
+  }
+  record.width_pixels = 16U;
+  record.height_rows = 16U;
+  record.image_data_off = static_cast<std::uint16_t>(kPlaneBytes);
+  record.mask_bytes.resize(kPlaneBytes);
+  for (std::size_t p = 0; p < kEgaPlaneCount; ++p) {
+    record.planes[p].assign(img.planes[p].begin(),
+                            img.planes[p].begin() + kPlaneBytes);
+  }
+  for (std::size_t i = 0; i < kPlaneBytes; ++i) {
+    const std::uint8_t union_bits =
+        static_cast<std::uint8_t>(record.planes[0][i] | record.planes[1][i] |
+                                  record.planes[2][i] | record.planes[3][i]);
+    record.mask_bytes[i] = static_cast<std::uint8_t>(~union_bits);
+  }
+  return record;
+}
+
+const MaskedSpriteRecord &get_masked_key_overlay_sprite(std::size_t key_index) {
+  static const std::array<MaskedSpriteRecord, 11> kKeySprites = {{
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(0U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(1U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(2U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(3U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(4U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(5U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(6U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(7U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(8U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(9U)),
+      make_masked_sprite_from_16x16_image(get_hud_key_icon_image(10U)),
+  }};
+  static const MaskedSpriteRecord kEmpty{};
+  if (key_index < kKeySprites.size()) {
+    return kKeySprites[key_index];
+  }
+  return kEmpty;
+}
+
+bool draw_timed_overlay_key_sprite(EgaPlanarSurface &frame,
+                                   const RuntimeState &state,
+                                   std::int32_t x_offset = 0,
+                                   std::int32_t y_offset = 0) {
+  const auto key_index =
+      key_index_for_door_lock_ptr(state.player.overlay_required_item_ptr);
+  if (!key_index.has_value()) {
+    return false;
+  }
+
+  const MaskedSpriteRecord &sprite = get_masked_key_overlay_sprite(*key_index);
+  if (sprite.width_pixels == 0U || sprite.height_rows == 0U) {
+    return false;
+  }
+
+  const auto vp = resolve_playfield_viewport(state, frame);
+  const std::int32_t px = state.player.x - state.camera_x + x_offset;
+  const std::int32_t py = state.player.y - 16 - state.camera_y + y_offset;
+  if (!is_sprite_in_viewport(px, py, 16, 16, vp.x, vp.y, vp.w, vp.h)) {
+    return true;
+  }
+
+  gfx_blit_masked_sprite(frame, px, py, sprite, vp);
+  return true;
+}
+
 bool draw_timed_overlay_sprite_from_asset(EgaPlanarSurface &frame,
                                           const RuntimeState &state,
                                           const Ega4PlaneImage &atlas,
@@ -1040,15 +1117,18 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
   }
 
   // Phase 10.1: draw any timed overlay last before the HUD.
-  if (used_asset_background && should_render_timed_overlay(state)) {
-    if (!draw_timed_overlay_sprite_from_asset(frame, state, *asset, vp_x,
-                                              vp_y)) {
+  if (should_render_timed_overlay(state)) {
+    bool drew_overlay = false;
+    if (state.player.overlay_required_item_ptr != 0U) {
+      drew_overlay = draw_timed_overlay_key_sprite(frame, state, vp_x, vp_y);
+    }
+    if (!drew_overlay && used_asset_background) {
+      drew_overlay = draw_timed_overlay_sprite_from_asset(frame, state, *asset,
+                                                          vp_x, vp_y);
+    }
+    if (!drew_overlay) {
       draw_player_marker(frame, state, vp_x, vp_y);
     }
-  }
-
-  if (!used_asset_background && should_render_timed_overlay(state)) {
-    draw_player_marker(frame, state, vp_x, vp_y);
   }
 
   // Cavern Lantern & Darkness Mechanics (Phase 14 Slice 2 / Gate 14-B)

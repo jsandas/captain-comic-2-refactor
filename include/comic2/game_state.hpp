@@ -204,6 +204,7 @@ struct PlayerState {
   bool overlay_active = false;
   std::uint8_t overlay_ticks = 0;
   std::uint8_t overlay_sprite_frame = 0;
+  std::uint16_t overlay_required_item_ptr = 0;
   std::uint8_t active_mode_effect = 0;
   std::uint8_t mode_effect_ticks = 0;
   SplashOverlayState splash_overlay{};

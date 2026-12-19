@@ -930,6 +930,7 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
   w.b(p.overlay_active);
   w.u8(p.overlay_ticks);
   w.u8(p.overlay_sprite_frame);
+  w.u16(p.overlay_required_item_ptr);
   w.u8(p.active_mode_effect);
   w.u8(p.mode_effect_ticks);
   w.u8(p.splash_overlay.timer);
@@ -1269,6 +1270,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   p.overlay_active = r.b();
   p.overlay_ticks = r.u8();
   p.overlay_sprite_frame = r.u8();
+  p.overlay_required_item_ptr = r.u16();
   p.active_mode_effect = r.u8();
   p.mode_effect_ticks = r.u8();
   p.splash_overlay.timer = r.u8();

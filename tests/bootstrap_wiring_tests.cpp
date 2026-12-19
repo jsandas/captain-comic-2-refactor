@@ -24,6 +24,7 @@
 #include "comic2/renderer.hpp"
 #include "comic2/renderer_validation.hpp"
 #include "comic2/resource_loader.hpp"
+#include "comic2/ui.hpp"
 
 namespace {
 
@@ -748,6 +749,7 @@ void test_render_bootstrap_frame_renders_timed_overlay() {
   state.player.overlay_active = true;
   state.player.overlay_ticks = 6;
   state.player.overlay_sprite_frame = 2;
+  state.player.frame_counter = 1U; // odd tick: visible (1000:2967)
 
   comic2::MemoryFramePresenter presenter;
   comic2::render_bootstrap_frame(presenter, state);
@@ -1495,6 +1497,135 @@ void test_render_bootstrap_frame_preserves_colors_during_active_transition() {
   }
 }
 
+void test_render_bootstrap_frame_renders_locked_door_key_above_player() {
+  auto read_icon_pixel = [](const comic2::Ega4PlaneImage &img, std::size_t x,
+                            std::size_t y) -> std::uint8_t {
+    const std::size_t byte_idx = y * img.width_bytes + (x / 8U);
+    const std::uint8_t bit = static_cast<std::uint8_t>(7U - (x % 8U));
+    std::uint8_t color = 0U;
+    for (std::size_t p = 0; p < 4U; ++p) {
+      if (((img.planes[p][byte_idx] >> bit) & 0x1U) != 0U) {
+        color |= static_cast<std::uint8_t>(1U << p);
+      }
+    }
+    return color;
+  };
+
+  auto check_key_case = [&](std::uint16_t lock_ptr, std::size_t key_idx,
+                            const char *label) {
+    auto state = comic2::make_default_runtime_state();
+    state.player.x = 40;
+    state.player.y = 48;
+    state.player.overlay_active = true;
+    state.player.overlay_ticks = 8U;
+    state.player.overlay_sprite_frame = 3U;
+    state.player.overlay_required_item_ptr = lock_ptr;
+    state.player.frame_counter = 1U; // odd tick: visible (1000:2967)
+
+    auto base_state = state;
+    base_state.player.overlay_active = false;
+    base_state.player.overlay_ticks = 0U;
+    base_state.player.overlay_required_item_ptr = 0U;
+
+    comic2::MemoryFramePresenter base_presenter;
+    comic2::render_bootstrap_frame(base_presenter, base_state);
+    comic2::MemoryFramePresenter key_presenter;
+    comic2::render_bootstrap_frame(key_presenter, state);
+
+    const auto &icon = comic2::get_hud_key_icon_image(key_idx);
+    check(icon.width_bytes == 2U && icon.height_rows == 16U,
+          "expected 16x16 key icon image");
+
+    bool saw_opaque = false;
+    bool saw_transparent = false;
+    for (std::size_t sy = 0; sy < 16U; ++sy) {
+      for (std::size_t sx = 0; sx < 16U; ++sx) {
+        const std::uint8_t expected = read_icon_pixel(icon, sx, sy);
+        const std::uint8_t got =
+            read_color_index(key_presenter.last_frame(), 40U + sx, 32U + sy);
+        const std::uint8_t bg =
+            read_color_index(base_presenter.last_frame(), 40U + sx, 32U + sy);
+        if (expected != 0U) {
+          saw_opaque = true;
+          check(got == expected,
+                (std::string(label) + " opaque pixel must match key sprite")
+                    .c_str());
+        } else {
+          saw_transparent = true;
+          check(got == bg, (std::string(label) +
+                            " transparent pixel must preserve background")
+                               .c_str());
+        }
+      }
+    }
+    check(saw_opaque && saw_transparent,
+          "key icon test must cover both opaque and transparent pixels");
+
+    // Must not draw the red fallback rectangle over the player.
+    for (std::size_t py = 0; py < 16U; ++py) {
+      for (std::size_t px = 0; px < 8U; ++px) {
+        const std::uint8_t got =
+            read_color_index(key_presenter.last_frame(), 40U + px, 48U + py);
+        const std::uint8_t bg =
+            read_color_index(base_presenter.last_frame(), 40U + px, 48U + py);
+        check(got == bg, (std::string(label) +
+                          " must not draw fallback marker over the player")
+                             .c_str());
+      }
+    }
+    // Even frame_counter tick hides the overlay (1000:2967 test [0x962b], 1).
+    auto even_state = state;
+    even_state.player.frame_counter = 2U;
+    comic2::MemoryFramePresenter even_presenter;
+    comic2::render_bootstrap_frame(even_presenter, even_state);
+    for (std::size_t sy = 0; sy < 16U; ++sy) {
+      for (std::size_t sx = 0; sx < 16U; ++sx) {
+        const std::uint8_t got =
+            read_color_index(even_presenter.last_frame(), 40U + sx, 32U + sy);
+        const std::uint8_t bg =
+            read_color_index(base_presenter.last_frame(), 40U + sx, 32U + sy);
+        check(got == bg,
+              (std::string(label) + " must blink off on even frame_counter")
+                  .c_str());
+      }
+    }
+  };
+
+  check_key_case(0x0253U, 0U, "Green Base Key");
+  check_key_case(0x0263U, 1U, "Blue Mines Key");
+
+  // Off-screen top clip (player.y == 0 -> key at y = -16) must not fall back
+  // to drawing a red rectangle over the player.
+  auto clipped_state = comic2::make_default_runtime_state();
+  clipped_state.player.x = 40;
+  clipped_state.player.y = 0;
+  clipped_state.player.overlay_active = true;
+  clipped_state.player.overlay_ticks = 8U;
+  clipped_state.player.overlay_sprite_frame = 3U;
+  clipped_state.player.overlay_required_item_ptr = 0x0253U;
+  clipped_state.player.frame_counter = 1U;
+
+  auto clipped_base = clipped_state;
+  clipped_base.player.overlay_active = false;
+  clipped_base.player.overlay_ticks = 0U;
+  clipped_base.player.overlay_required_item_ptr = 0U;
+
+  comic2::MemoryFramePresenter clipped_base_presenter;
+  comic2::render_bootstrap_frame(clipped_base_presenter, clipped_base);
+  comic2::MemoryFramePresenter clipped_key_presenter;
+  comic2::render_bootstrap_frame(clipped_key_presenter, clipped_state);
+
+  for (std::size_t py = 0; py < 16U; ++py) {
+    for (std::size_t px = 0; px < 8U; ++px) {
+      check(
+          read_color_index(clipped_key_presenter.last_frame(), 40U + px, py) ==
+              read_color_index(clipped_base_presenter.last_frame(), 40U + px,
+                               py),
+          "clipped above-viewport key overlay must not fall back to marker");
+    }
+  }
+}
+
 } // namespace
 
 void run_bootstrap_wiring_tests() {
@@ -1531,4 +1662,5 @@ void run_bootstrap_wiring_tests() {
   test_render_bootstrap_frame_preserves_colors_during_active_transition();
   test_render_loop_drives_live_frontend_lifecycle();
   test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room();
+  test_render_bootstrap_frame_renders_locked_door_key_above_player();
 }

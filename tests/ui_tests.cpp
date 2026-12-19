@@ -1699,6 +1699,49 @@ void test_authentic_game_entry_spawn_checkpoints() {
   std::filesystem::remove_all(temp_dir);
 }
 
+void test_hud_key_icon_and_door_lock_ptr_mapping() {
+  struct MappingCase {
+    std::uint16_t lock_ptr;
+    std::uint8_t expected_key;
+  };
+  constexpr std::array<MappingCase, 15> kCases = {{
+      {0x0253U, 0U},
+      {0x0257U, 0U},
+      {0x0263U, 1U},
+      {0x0267U, 1U},
+      {0x025FU, 2U},
+      {0x026BU, 2U},
+      {0x025BU, 3U},
+      {0x026FU, 4U},
+      {0x0273U, 5U},
+      {0x0277U, 6U},
+      {0x027BU, 7U},
+      {0x027FU, 8U},
+      {0x0283U, 9U},
+      {0x0287U, 10U},
+      {0x028BU, 10U},
+  }};
+  for (const auto &c : kCases) {
+    const auto mapped = comic2::key_index_for_door_lock_ptr(c.lock_ptr);
+    expect(mapped.has_value() && *mapped == c.expected_key,
+           "door lock pointer must map to its authentic key index");
+  }
+  expect(!comic2::key_index_for_door_lock_ptr(0U).has_value() &&
+             !comic2::key_index_for_door_lock_ptr(0x1234U).has_value(),
+         "unknown door lock pointers must return nullopt");
+
+  for (std::size_t i = 0; i < 11U; ++i) {
+    const auto &img = comic2::get_hud_key_icon_image(i);
+    expect(img.width_bytes == 2U && img.height_rows == 16U &&
+               img.planes[0].size() == 32U && img.planes[1].size() == 32U &&
+               img.planes[2].size() == 32U && img.planes[3].size() == 32U,
+           "key icon index 0..10 must return a 16x16 4-plane image");
+  }
+  const auto &oob = comic2::get_hud_key_icon_image(11U);
+  expect(oob.width_bytes == 0U && oob.height_rows == 0U,
+         "out-of-range key icon index must return an empty image");
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -1731,4 +1774,5 @@ void run_ui_tests() {
   test_startup_demo_backstory_and_config_options_screens();
   test_player_slot_load_snaps_unaligned_x_to_8px_grid();
   test_authentic_game_entry_spawn_checkpoints();
+  test_hud_key_icon_and_door_lock_ptr_mapping();
 }

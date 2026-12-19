@@ -32,6 +32,7 @@ enum class AudioEvent {
   IntroOverlay,
   IntroFlashB,
   ItemActivate,
+  TimedOverlayStart,
 };
 
 const char *to_string(AudioEvent event) noexcept;

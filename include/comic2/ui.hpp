@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,15 @@ bool ui_select_world_or_save_slot(RuntimeState &state, std::size_t slot_index);
 void ui_begin_key_rebinding(RuntimeState &state);
 bool ui_submit_key_rebinding_scancode(RuntimeState &state,
                                       std::uint8_t dos_scancode);
+
+// Authentic 16x16 HUD key icon (SEG_STACK) for one of the 11 keys. Returns an
+// empty image for an out-of-range index.
+const Ega4PlaneImage &get_hud_key_icon_image(std::size_t key_index);
+
+// Maps one of the 15 authentic door lock record pointers (DS:0x0253..0x028E)
+// to its authentic key icon index (0..10). Returns nullopt for unknown
+// pointers.
+std::optional<std::uint8_t> key_index_for_door_lock_ptr(std::uint16_t lock_ptr);
 
 bool render_title_screen(EgaPlanarSurface &surface, const RuntimeState &state);
 bool render_startup_demo_and_backstory(EgaPlanarSurface &surface,

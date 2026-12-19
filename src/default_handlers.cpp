@@ -530,6 +530,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.player.overlay_active = false;
   state.player.overlay_ticks = 0;
   state.player.overlay_sprite_frame = 0;
+  state.player.overlay_required_item_ptr = 0U;
   state.player.active_mode_effect = 0;
   state.player.mode_effect_ticks = 0;
   state.player.invuln_ticks = 0;
@@ -622,6 +623,7 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.overlay_active = false;
   state.player.overlay_ticks = 0;
   state.player.overlay_sprite_frame = 0;
+  state.player.overlay_required_item_ptr = 0U;
   state.player.active_mode_effect = 0;
   state.player.mode_effect_ticks = 0;
   state.player.is_physics_active = true;
@@ -752,6 +754,7 @@ void handle_timed_overlay(RuntimeState &state) {
 
   if (state.player.overlay_ticks == 0) {
     state.player.overlay_active = false;
+    state.player.overlay_required_item_ptr = 0U;
   }
 }
 

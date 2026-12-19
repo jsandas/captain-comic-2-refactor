@@ -655,8 +655,45 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
   locked.player.x = 1152;
   locked.player.y = 224;
   locked.input.up_pressed = true;
-  expect(!comic2::try_enter_doorway(locked) && locked.player.overlay_active,
-         "locked doorway without key must block entry and show thought");
+  expect(!comic2::try_enter_doorway(locked) && locked.player.overlay_active &&
+             locked.player.overlay_ticks == 8U &&
+             locked.player.overlay_required_item_ptr == 0x0253U,
+         "locked doorway without key must block entry and record Green Base "
+         "Key lock ptr (0x0253) for 8 ticks");
+  expect(locked.audio.pending_events.size() == 1U &&
+             locked.audio.pending_events.front() ==
+                 comic2::AudioEvent::TimedOverlayStart,
+         "locked doorway without key must queue TimedOverlayStart sound");
+  expect(!comic2::try_enter_doorway(locked) &&
+             locked.audio.pending_events.size() == 1U,
+         "repeating Up on same locked door while overlay is active must not "
+         "enqueue duplicate TimedOverlayStart sound");
+
+  // A different locked doorway records its own required key lock ptr.
+  comic2::RuntimeState temple_locked;
+  temple_locked.current_level = 0U;
+  temple_locked.current_room = 1U;
+  temple_locked.player.x = 80;
+  temple_locked.player.y = 64;
+  temple_locked.input.up_pressed = true;
+  expect(!comic2::try_enter_doorway(temple_locked) &&
+             temple_locked.player.overlay_active &&
+             temple_locked.player.overlay_ticks == 8U &&
+             temple_locked.player.overlay_required_item_ptr == 0x025BU,
+         "Level 0 Rm 1 locked doorway without key must record Yellow Temple "
+         "Key lock ptr (0x025B)");
+
+  // Stepping 8 grounded ticks without Up clears the key overlay.
+  locked.input.up_pressed = false;
+  for (int i = 0; i < 8; ++i) {
+    comic2::apply_grounded_physics_tick(locked, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(!locked.player.overlay_active && locked.player.overlay_ticks == 0U &&
+             locked.player.overlay_required_item_ptr == 0U,
+         "key thought overlay must expire and clear lock ptr after 8 ticks");
+
+  locked.input.up_pressed = true;
   locked.player.key_count = 1U;
   expect(comic2::try_enter_doorway(locked) && locked.player.key_count == 0U &&
              locked.flags.level_transition_pending,

@@ -1047,6 +1047,61 @@ void ui_render_modal_prompt(EgaPlanarSurface &surface,
                                    text_color);
 }
 
+const Ega4PlaneImage &get_hud_key_icon_image(std::size_t key_index) {
+  static const std::array<Ega4PlaneImage, 11> kKeyImages = {{
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[0]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[1]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[2]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[3]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[4]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[5]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[6]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[7]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[8]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[9]),
+      make_16x16_hud_icon_image(kHudInventoryKeyIcons[10]),
+  }};
+  static const Ega4PlaneImage kEmpty{};
+  if (key_index < kKeyImages.size()) {
+    return kKeyImages[key_index];
+  }
+  return kEmpty;
+}
+
+std::optional<std::uint8_t>
+key_index_for_door_lock_ptr(std::uint16_t lock_ptr) {
+  switch (lock_ptr) {
+  case 0x0253U:
+  case 0x0257U:
+    return std::uint8_t{0U}; // Green Base Key
+  case 0x0263U:
+  case 0x0267U:
+    return std::uint8_t{1U}; // Blue Mines Key
+  case 0x025FU:
+  case 0x026BU:
+    return std::uint8_t{2U}; // Green Skull Key
+  case 0x025BU:
+    return std::uint8_t{3U}; // Yellow Temple Key
+  case 0x026FU:
+    return std::uint8_t{4U}; // Red Castle Key
+  case 0x0273U:
+    return std::uint8_t{5U}; // Key Card
+  case 0x0277U:
+    return std::uint8_t{6U}; // White Snow Key
+  case 0x027BU:
+    return std::uint8_t{7U}; // Yellow Time Machine Key
+  case 0x027FU:
+    return std::uint8_t{8U}; // Red Crystal Chamber Key
+  case 0x0283U:
+    return std::uint8_t{9U}; // Teddy Bear
+  case 0x0287U:
+  case 0x028BU:
+    return std::uint8_t{10U}; // Blue Team Key
+  default:
+    return std::nullopt;
+  }
+}
+
 void hud_update_mode_icons(EgaPlanarSurface &surface,
                            const RuntimeState &state) {
   // Authentic coordinates from comic2_standalone.asm (1000:186e..18cb):
@@ -1228,20 +1283,6 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
           make_16x16_hud_icon_image(kHudJumpingBootsIconPlanes);
       static const Ega4PlaneImage kBrokenLanternSlotImg =
           make_16x16_hud_icon_image(kHudBrokenLanternIconPlanes);
-      static const std::array<Ega4PlaneImage, 11> kKeySlotImages = {{
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[0]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[1]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[2]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[3]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[4]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[5]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[6]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[7]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[8]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[9]),
-          make_16x16_hud_icon_image(kHudInventoryKeyIcons[10]),
-      }};
-
       std::array<const Ega4PlaneImage *, 13> slot_imgs{};
       std::size_t slot_count = 0U;
       auto push_slot = [&](const Ega4PlaneImage *img) {
@@ -1263,9 +1304,10 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
       }
       std::size_t pushed_keys = 0U;
       for (std::size_t k = 0;
-           k < kKeySlotImages.size() && slot_count < slot_imgs.size(); ++k) {
+           k < kHudInventoryKeyIcons.size() && slot_count < slot_imgs.size();
+           ++k) {
         if ((state.player.key_mask & (1U << k)) != 0U) {
-          push_slot(&kKeySlotImages[k]);
+          push_slot(&get_hud_key_icon_image(k));
           ++pushed_keys;
         }
       }
@@ -1273,11 +1315,11 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
           static_cast<std::size_t>(state.player.key_count);
       for (std::size_t k = 0;
            pushed_keys < target_keys && slot_count < slot_imgs.size(); ++k) {
-        if (k < kKeySlotImages.size() &&
+        if (k < kHudInventoryKeyIcons.size() &&
             (state.player.key_mask & (1U << k)) != 0U) {
           continue;
         }
-        push_slot(&kKeySlotImages[k % kKeySlotImages.size()]);
+        push_slot(&get_hud_key_icon_image(k % kHudInventoryKeyIcons.size()));
         ++pushed_keys;
       }
 
