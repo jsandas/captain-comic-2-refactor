@@ -276,6 +276,7 @@ struct PendingRoomTransition {
   std::int16_t target_player_x = 0;
   std::optional<std::uint16_t> target_level;
   std::optional<std::int16_t> target_player_y;
+  bool play_level_start_audio = true;
 
   bool operator==(const PendingRoomTransition &) const = default;
 };

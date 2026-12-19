@@ -706,7 +706,9 @@ void handle_level_transition(RuntimeState &state) {
         std::max<std::int32_t>(0, candidate_state.room_grid.tile_h * 16),
         kCameraCenterOffsetY);
     state = std::move(candidate_state);
-    queue_audio_event(state, AudioEvent::LevelStart);
+    if (pending->play_level_start_audio) {
+      queue_audio_event(state, AudioEvent::LevelStart);
+    }
   } else {
     // Without backing room assets (e.g. synthetic/headless tests), start a
     // timed transition that advances and completes across ticks.

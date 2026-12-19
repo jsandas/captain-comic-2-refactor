@@ -8,6 +8,7 @@
 #include "comic2/audio.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/renderer.hpp"
+#include "comic2/ui.hpp"
 
 namespace comic2 {
 
@@ -171,7 +172,6 @@ void run_airborne_physics_body(RuntimeState &state,
             state.player.y_vel + effective_motion.jump_impulse);
       } else if (effective_motion.truncate_jump_on_release) {
         state.player.jump_counter = 0U;
-        queue_audio_event(state, AudioEvent::JumpTruncate);
       }
     }
   }
@@ -310,7 +310,7 @@ void trigger_mode2_blocked_hint(RuntimeState &state) {
   if (!state.input.up_pressed && !state.input.fire_pressed) {
     return;
   }
-  start_timed_overlay_sprite(state, no_fuel ? 1U : 2U, 0U);
+  start_timed_overlay_sprite(state, no_fuel ? 1U : 2U, no_fuel ? 0U : 0x0287U);
   state.input.up_pressed = false;
 }
 
@@ -579,7 +579,7 @@ bool player_check_jump_tile_collision(const RuntimeState &state,
 void handle_water_entry(RuntimeState &state,
                         const TileCollisionConfig &collision) {
   auto &player = state.player;
-  queue_audio_event(state, AudioEvent::LevelStart);
+  queue_audio_event(state, AudioEvent::WaterSplashIn);
 
   // Transform 16x32 hitbox into 32x16 horizontal swimming body (1000:2dd0).
   player.y = static_cast<std::int16_t>(player.y + 16);
@@ -618,7 +618,7 @@ void handle_water_entry(RuntimeState &state,
 
 void handle_water_exit(RuntimeState &state, bool with_jump) {
   auto &player = state.player;
-  queue_audio_event(state, AudioEvent::Jump);
+  queue_audio_event(state, AudioEvent::WaterSplashOut);
 
   // Restore 16x32 upright hitbox from 32x16 swimming body (1000:2e59 / 2ea0).
   player.y = static_cast<std::int16_t>(player.y - 16);
@@ -907,34 +907,61 @@ bool try_enter_doorway(RuntimeState &state) {
                   state.unlocked_door_ptrs.end(),
                   door->required_item_ptr) != state.unlocked_door_ptrs.end();
     if (!already_unlocked) {
-      if (player.key_count == 0U) {
+      if (door->required_item_ptr == 0x0287U) {
         start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
         return false;
       }
-      --player.key_count;
-      state.unlocked_door_ptrs.push_back(door->required_item_ptr);
+      if (player.key_mask != 0U) {
+        const auto req_key =
+            key_index_for_door_lock_ptr(door->required_item_ptr);
+        const bool has_required_key =
+            req_key.has_value() &&
+            (player.key_mask & static_cast<std::uint16_t>(1U << *req_key)) !=
+                0U;
+        if (!has_required_key) {
+          start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
+          return false;
+        }
+        state.unlocked_door_ptrs.push_back(door->required_item_ptr);
+      } else {
+        if (player.key_count == 0U) {
+          start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
+          return false;
+        }
+        --player.key_count;
+        state.unlocked_door_ptrs.push_back(door->required_item_ptr);
+      }
     }
   }
 
   player.door_cooldown = 5U;
   player.x_vel = 0;
   state.input.up_pressed = false;
-  queue_audio_event(state, AudioEvent::DoorOpen);
 
   if (door->target_level == 0xFFFFU) {
+    queue_audio_event(state, AudioEvent::TeleportBeamIn);
     player.pedestal_suppress = true;
     state.pending_room_transition = PendingRoomTransition{
         .target_room = 3U,
         .target_player_x = 0x28,
         .target_level = std::uint16_t{5U},
         .target_player_y = std::int16_t{0x60},
+        .play_level_start_audio = false,
     };
     state.flags.level_transition_pending = true;
   } else if (door->target_level == 0xFFFEU) {
+    queue_audio_event(state, AudioEvent::Teleport);
     state.boss_victory = true;
     state.level_complete = true;
     state.ui.level_complete_modal = true;
   } else {
+    if (door->anim_type == 0U) {
+      queue_audio_event(state, AudioEvent::WaterfallDoor);
+    } else if (door->anim_type == 0xFFU) {
+      queue_audio_event(state, AudioEvent::LevelStart);
+    } else {
+      queue_audio_event(state, AudioEvent::DoorOpen);
+    }
     const auto dst = get_room_doorway_by_index(
         door->target_level, door->target_room, door->target_door_idx);
     const std::int16_t spawn_x =
@@ -947,6 +974,7 @@ bool try_enter_doorway(RuntimeState &state) {
         .target_player_x = spawn_x,
         .target_level = door->target_level,
         .target_player_y = spawn_y,
+        .play_level_start_audio = false,
     };
     state.flags.level_transition_pending = true;
   }
@@ -1017,7 +1045,7 @@ void step_wand_action_lock(RuntimeState &state) {
           evaluate_tile_trigger(state.level_data->touch_trigger, *tile);
       if (replacement.has_value()) {
         allocate_transient_effect(state, /*type=*/1U, *replacement, tx, ty);
-        queue_audio_event(state, AudioEvent::DoorOpen);
+        queue_audio_event(state, AudioEvent::TransientBreak);
       }
     }
   }
@@ -1530,6 +1558,7 @@ void apply_grounded_physics_tick(RuntimeState &state,
           .target_player_x = 0x28,
           .target_level = std::uint16_t{5U},
           .target_player_y = std::int16_t{0x60},
+          .play_level_start_audio = false,
       };
       state.flags.level_transition_pending = true;
       run_epilogue_after_movement(state, motion, collision);

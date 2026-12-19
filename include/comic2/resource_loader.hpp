@@ -76,6 +76,8 @@ const std::vector<MaskedSpriteRecord> &get_embedded_comic_player_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_comic_walk_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_fireball_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_menu_sprites();
+const MaskedSpriteRecord &get_embedded_water_splash_sprite();
+const MaskedSpriteRecord &get_embedded_empty_fuel_sprite();
 
 void load_ui_assets(RuntimeState &state,
                     const std::filesystem::path &asset_root);

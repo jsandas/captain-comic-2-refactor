@@ -818,6 +818,14 @@ private:
 };
 #endif
 
+std::uint8_t get_sound_priority_for_event(AudioEvent event,
+                                          std::uint8_t table_priority) {
+  if (event == AudioEvent::WaterfallDoor) {
+    return 9U;
+  }
+  return table_priority;
+}
+
 } // namespace
 
 std::size_t get_authentic_sound_table_size() {
@@ -879,9 +887,9 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
   case AudioEvent::Death:
     return kSoundOffsetPlayerDeath;
   case AudioEvent::LevelStart:
-    return kSoundOffsetRoomTransition;
+    return kSoundOffsetLevelWave;
   case AudioEvent::DoorOpen:
-    return kSoundOffsetDoorEnter;
+    return kSoundOffsetRevealWipe;
   case AudioEvent::Teleport:
     return kSoundOffsetTeleportWave;
   case AudioEvent::MenuTheme:
@@ -900,13 +908,24 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
     return kSoundOffsetItemActivate;
   case AudioEvent::TimedOverlayStart:
     return kSoundOffsetTimedOverlay;
+  case AudioEvent::WaterSplashIn:
+    return kSoundOffsetRoomTransition;
+  case AudioEvent::WaterSplashOut:
+    return kSoundOffsetLadderClimb;
+  case AudioEvent::WaterfallDoor:
+    return kSoundOffsetRoomTransition;
+  case AudioEvent::TeleportBeamIn:
+    return kSoundOffsetDoorEnter;
+  case AudioEvent::TransientBreak:
+    return kSoundOffsetTransientBreak;
   }
-  return kSoundOffsetRoomTransition;
+  return kSoundOffsetLevelWave;
 }
 
 SoundStream make_stream_for_event(AudioEvent event) {
   SoundStream stream =
       make_stream_from_offset(get_sound_offset_for_event(event));
+  stream.priority = get_sound_priority_for_event(event, stream.priority);
   if (stream.priority == 0U) {
     stream.priority = 1U;
   }
@@ -1235,6 +1254,16 @@ const char *to_string(AudioEvent event) noexcept {
     return "ItemActivate";
   case AudioEvent::TimedOverlayStart:
     return "TimedOverlayStart";
+  case AudioEvent::WaterSplashIn:
+    return "WaterSplashIn";
+  case AudioEvent::WaterSplashOut:
+    return "WaterSplashOut";
+  case AudioEvent::WaterfallDoor:
+    return "WaterfallDoor";
+  case AudioEvent::TeleportBeamIn:
+    return "TeleportBeamIn";
+  case AudioEvent::TransientBreak:
+    return "TransientBreak";
   }
   return "Unknown";
 }
@@ -1249,11 +1278,13 @@ void queue_audio_event(RuntimeState &state, AudioEvent event) {
        event == AudioEvent::VictoryFanfare);
   const std::uint16_t offset = get_sound_offset_for_event(event);
   const SoundStream stream = make_stream_from_offset(offset);
+  const std::uint8_t priority =
+      get_sound_priority_for_event(event, stream.priority);
   const bool accepted = force_stop || !state.audio.sound.is_playing ||
-                        stream.priority >= state.audio.sound.priority;
+                        priority >= state.audio.sound.priority;
   state.audio.event_log.push_back(AudioEventLogEntry{
       .stream_offset = offset,
-      .priority = stream.priority,
+      .priority = priority,
       .event = event,
       .tick = state.cheats.tick_counter,
       .accepted = accepted,
@@ -1266,14 +1297,14 @@ void queue_audio_event(RuntimeState &state, AudioEvent event) {
     std::cerr << "[audio] tick=" << state.cheats.tick_counter
               << " event=" << to_string(event) << " offset=0x" << std::hex
               << std::uppercase << std::setw(4) << std::setfill('0') << offset
-              << std::dec << " prio=" << static_cast<unsigned>(stream.priority)
+              << std::dec << " prio=" << static_cast<unsigned>(priority)
               << " accepted=" << (accepted ? 1 : 0) << "\n";
   }
   if (force_stop) {
     handle_sound_command(state.audio.sound, SoundCommand::Stop, 0U, 0U, 0U);
   }
   handle_sound_command(state.audio.sound, SoundCommand::Play, offset, 0x0000U,
-                       stream.priority);
+                       priority);
 }
 
 void flush_audio_events(RuntimeState &state, IAudioBackend *backend) {
@@ -1320,6 +1351,14 @@ std::unique_ptr<IAudioBackend> make_default_audio_backend() {
   auto null_backend = std::make_unique<NullAudioBackend>();
   null_backend->initialize();
   return null_backend;
+}
+
+std::uint8_t get_sound_priority_for_event(AudioEvent event,
+                                          std::uint8_t table_priority) {
+  if (event == AudioEvent::WaterfallDoor) {
+    return 9U;
+  }
+  return table_priority;
 }
 
 } // namespace comic2

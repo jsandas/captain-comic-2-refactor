@@ -250,13 +250,20 @@ void test_dos_short_hop_peak_9px_and_anti_tunneling_landing() {
   expect(state.player.y == 121 && state.player.y_vel == -2 &&
              state.player.jump_counter == 4,
          "short hop tick 1 mismatch");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events[0] == comic2::AudioEvent::Jump,
+         "jump start must queue AudioEvent::Jump");
 
-  // Tick 2: Jump released -> truncates jc=0, y = 119 (9 px peak), y_vel = +3.
+  // Tick 2: Jump released -> truncates jc=0, y = 119 (9 px peak), y_vel = +3,
+  // with NO JumpTruncate sound (DOS 1000:2a2c is silent).
   state.input.jump_pressed = false;
   comic2::apply_airborne_physics_tick(state, dos_motion, collision);
   expect(state.player.y == 119 && state.player.y_vel == 3 &&
              state.player.jump_counter == 0,
          "short hop tick 2 peak mismatch");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events[0] == comic2::AudioEvent::Jump,
+         "releasing Jump early must not queue AudioEvent::JumpTruncate");
 
   // Tick 3: y advances to 122; +40 probe hits floor at 160 -> lands at 128.
   comic2::apply_airborne_physics_tick(state, dos_motion, collision);
@@ -324,11 +331,14 @@ void test_down_jump_drop_through_and_one_way_platform_latch() {
   const comic2::TileCollisionConfig collision{};
 
   // Tick 1: Down+Jump initiates drop-through (drops past row 4 one-way
-  // platform).
+  // platform) and queues JumpTruncate (DOS 1000:2495).
   comic2::apply_grounded_physics_tick(state, dos_motion, collision);
   expect(state.player.is_airborne && state.player.y == 37 &&
              state.player.drop_through_ticks == 1,
          "drop-through tick 1 should bypass one-way platform");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events[0] == comic2::AudioEvent::JumpTruncate,
+         "Down+Jump drop-through must queue AudioEvent::JumpTruncate");
 
   state.input.down_pressed = false;
   state.input.jump_pressed = false;
@@ -539,6 +549,10 @@ void test_water_entry_swimming_buoyancy_dive_and_exit() {
          "water entry must arm 2-tick splash overlay");
   expect(state.player.active_action_mode == comic2::kActionModeBlaster,
          "water entry must reset active tool to Blaster (0)");
+  expect(!state.audio.pending_events.empty() &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::WaterSplashIn,
+         "water entry must queue AudioEvent::WaterSplashIn");
 
   // Splash timer decrements 2 -> 1 -> 0 across ticks; Dive (+7 cap +4) & Swim.
   // Tick 1: y_vel=0 -> buoyancy(-5, cap -4) -> -4, dive(+7) -> +3.
@@ -579,6 +593,18 @@ void test_water_entry_swimming_buoyancy_dive_and_exit() {
          "water exit must restore 16x32 hitbox (x+8, y-16 from 92 -> 76)");
   expect(state.player.jump_counter == state.player.jump_counter_max,
          "Jump water exit must arm jump_counter = jump_counter_max");
+  expect(!state.audio.pending_events.empty() &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::WaterSplashOut,
+         "Jump water exit must queue AudioEvent::WaterSplashOut");
+
+  // Non-jump surface exit must also queue WaterSplashOut (DOS 1000:2e96).
+  state.audio.pending_events.clear();
+  comic2::handle_water_exit(state, /*with_jump=*/false);
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::WaterSplashOut,
+         "Surface water exit must queue AudioEvent::WaterSplashOut");
 }
 
 void test_four_tool_cycling_and_jetpack_hover_mode() {
@@ -646,8 +672,15 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
              door_state.pending_room_transition.has_value(),
          "Up at doorway must queue pending room transition");
   expect(door_state.pending_room_transition->target_room == 3U &&
-             door_state.player.door_cooldown == 5U,
-         "Level 0 Rm 0 door[0] must target Room 3 and set door_cooldown = 5");
+             door_state.player.door_cooldown == 5U &&
+             !door_state.pending_room_transition->play_level_start_audio,
+         "Level 0 Rm 0 door[0] must target Room 3, set door_cooldown = 5, "
+         "and suppress LevelStart audio");
+  expect(door_state.audio.pending_events.size() == 1U &&
+             door_state.audio.pending_events.front() ==
+                 comic2::AudioEvent::WaterfallDoor,
+         "Level 0 Rm 0 waterfall cave door (anim_type == 0) must queue "
+         "AudioEvent::WaterfallDoor");
 
   // Locked doorway requires key_count > 0.
   comic2::RuntimeState locked;
@@ -769,8 +802,109 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
   locked.input.up_pressed = true;
   locked.player.key_count = 1U;
   expect(comic2::try_enter_doorway(locked) && locked.player.key_count == 0U &&
-             locked.flags.level_transition_pending,
-         "locked doorway with key must consume key and enter");
+             locked.flags.level_transition_pending &&
+             !locked.pending_room_transition->play_level_start_audio &&
+             locked.audio.pending_events.back() == comic2::AudioEvent::DoorOpen,
+         "locked doorway with key must consume key, queue DoorOpen, suppress "
+         "LevelStart, and enter");
+
+  // Holding a WRONG specific key in key_mask must block entry and display the
+  // required key overlay instead of unlocking.
+  comic2::RuntimeState wrong_key;
+  wrong_key.current_level = 0U;
+  wrong_key.current_room = 0U;
+  wrong_key.player.x = 1152;
+  wrong_key.player.y = 224;
+  wrong_key.player.key_count = 1U;
+  wrong_key.player.key_mask =
+      static_cast<std::uint16_t>(1U << 1U); // Blue Mines
+  wrong_key.input.up_pressed = true;
+  expect(!comic2::try_enter_doorway(wrong_key) &&
+             wrong_key.unlocked_door_ptrs.empty() &&
+             wrong_key.player.overlay_active &&
+             wrong_key.player.overlay_required_item_ptr == 0x0253U &&
+             wrong_key.audio.pending_events.size() == 1U &&
+             wrong_key.audio.pending_events.front() ==
+                 comic2::AudioEvent::TimedOverlayStart,
+         "wrong key in key_mask must block locked doorway and show required "
+         "key overlay");
+
+  // Holding the MATCHING specific key (bit 0 Green Base Key) unlocks 0x0253
+  // without decrementing key_count, and leaves paired lock 0x0257 unlockable.
+  wrong_key.player.key_mask = static_cast<std::uint16_t>(1U << 0U);
+  wrong_key.player.overlay_ticks = 0U;
+  wrong_key.player.overlay_active = false;
+  wrong_key.player.overlay_required_item_ptr = 0U;
+  wrong_key.audio.pending_events.clear();
+  expect(comic2::try_enter_doorway(wrong_key) &&
+             wrong_key.player.key_count == 1U &&
+             wrong_key.flags.level_transition_pending &&
+             !wrong_key.pending_room_transition->play_level_start_audio &&
+             wrong_key.audio.pending_events.back() ==
+                 comic2::AudioEvent::DoorOpen,
+         "matching key in key_mask must unlock doorway without decrementing "
+         "key_count");
+  wrong_key.player.door_cooldown = 0U;
+  wrong_key.flags.level_transition_pending = false;
+  wrong_key.pending_room_transition.reset();
+  wrong_key.player.x = 1216;
+  wrong_key.player.y = 128; // L0 R0 D4 (0x0257, paired Green Base Key door)
+  wrong_key.input.up_pressed = true;
+  expect(comic2::try_enter_doorway(wrong_key) &&
+             wrong_key.player.key_count == 1U &&
+             wrong_key.flags.level_transition_pending,
+         "paired door sharing the same key must still unlock via key_mask");
+
+  // Prohibited door (L14 R6 D1, DS:0x0287) stays blocked even with keys held.
+  comic2::RuntimeState prohibited;
+  prohibited.current_level = 14U;
+  prohibited.current_room = 6U;
+  prohibited.player.x = 864;
+  prohibited.player.y = 464;
+  prohibited.player.key_count = 11U;
+  prohibited.player.key_mask = 0x07FFU;
+  prohibited.input.up_pressed = true;
+  expect(!comic2::try_enter_doorway(prohibited) &&
+             prohibited.player.overlay_active &&
+             prohibited.player.overlay_required_item_ptr == 0x0287U,
+         "prohibited door (0x0287) must stay blocked even with all keys in "
+         "key_mask");
+
+  // Instant/portal doorway (L0 R2 D0, anim_type == 0xFF) queues LevelStart.
+  comic2::RuntimeState portal;
+  portal.current_level = 0U;
+  portal.current_room = 2U;
+  portal.player.x = 48;
+  portal.player.y = 112;
+  portal.input.up_pressed = true;
+  expect(comic2::try_enter_doorway(portal) &&
+             portal.pending_room_transition.has_value() &&
+             !portal.pending_room_transition->play_level_start_audio &&
+             portal.audio.pending_events.size() == 1U &&
+             portal.audio.pending_events.front() ==
+                 comic2::AudioEvent::LevelStart,
+         "portal doorway (anim_type == 0xFF) must queue LevelStart and "
+         "suppress duplicate transition audio");
+
+  // Respawn doorway (L10 R0 D0, target_level == 0xFFFF) queues TeleportBeamIn.
+  comic2::RuntimeState respawn_door;
+  respawn_door.current_level = 10U;
+  respawn_door.current_room = 0U;
+  respawn_door.player.x = 32;
+  respawn_door.player.y = 112;
+  if (const auto d = comic2::get_room_doorway_by_index(10U, 0U, 0U)) {
+    respawn_door.player.x = d->x;
+    respawn_door.player.y = d->y;
+  }
+  respawn_door.input.up_pressed = true;
+  expect(comic2::try_enter_doorway(respawn_door) &&
+             respawn_door.pending_room_transition.has_value() &&
+             !respawn_door.pending_room_transition->play_level_start_audio &&
+             respawn_door.audio.pending_events.size() == 1U &&
+             respawn_door.audio.pending_events.front() ==
+                 comic2::AudioEvent::TeleportBeamIn,
+         "respawn doorway (target_level == 0xFFFF) must queue TeleportBeamIn "
+         "and suppress duplicate transition audio");
 
   // 2. Mode 1 (Pickaxe, DS:0x021D -> 1000:30c6) 3-tick lock + transient tile
   // swap (Level 0 touch 26 -> 57).

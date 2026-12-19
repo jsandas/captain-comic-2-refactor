@@ -333,6 +333,55 @@ void test_authentic_56_sound_table_and_continuous_18_2hz_stepping() {
              overlay_stream.words[1] == 0x0005u,
          "TimedOverlayStart stream must match DS:0x96AE (priority 5, divisor "
          "0x2710, duration 5)");
+
+  auto check_event = [](comic2::AudioEvent ev, std::uint16_t expected_off,
+                        std::uint8_t expected_prio, std::uint16_t first_word,
+                        const char *expected_name) {
+    expect(comic2::get_sound_offset_for_event(ev) == expected_off,
+           "event offset mismatch");
+    expect(std::string(comic2::to_string(ev)) == expected_name,
+           "event to_string mismatch");
+    const auto stream = comic2::make_stream_for_event(ev);
+    expect(stream.priority == expected_prio && stream.words.size() >= 2U &&
+               stream.words[0] == first_word,
+           "event stream priority or first note mismatch");
+  };
+  check_event(comic2::AudioEvent::LevelStart, comic2::kSoundOffsetLevelWave, 9U,
+              0x11D1u, "LevelStart");
+  check_event(comic2::AudioEvent::DoorOpen, comic2::kSoundOffsetRevealWipe, 9U,
+              0x0F00u, "DoorOpen");
+  check_event(comic2::AudioEvent::WaterSplashIn,
+              comic2::kSoundOffsetRoomTransition, 5U, 0x0BA7u, "WaterSplashIn");
+  check_event(comic2::AudioEvent::WaterSplashOut,
+              comic2::kSoundOffsetLadderClimb, 5U, 0x174Eu, "WaterSplashOut");
+  check_event(comic2::AudioEvent::WaterfallDoor,
+              comic2::kSoundOffsetRoomTransition, 9U, 0x0BA7u, "WaterfallDoor");
+  check_event(comic2::AudioEvent::TeleportBeamIn, comic2::kSoundOffsetDoorEnter,
+              9U, 0x174Eu, "TeleportBeamIn");
+  check_event(comic2::AudioEvent::TransientBreak,
+              comic2::kSoundOffsetTransientBreak, 5U, 0x33CAu,
+              "TransientBreak");
+
+  // Verify queue_audio_event logs priority 9 for WaterfallDoor and 5 for
+  // WaterSplashIn.
+  comic2::RuntimeState log_state = comic2::make_default_runtime_state();
+  log_state.audio.audio_enabled = true;
+  comic2::queue_audio_event(log_state, comic2::AudioEvent::WaterSplashIn);
+  comic2::queue_audio_event(log_state, comic2::AudioEvent::WaterfallDoor);
+  expect(log_state.audio.event_log.size() == 2U &&
+             log_state.audio.event_log[0].event ==
+                 comic2::AudioEvent::WaterSplashIn &&
+             log_state.audio.event_log[0].priority == 5U &&
+             log_state.audio.event_log[0].stream_offset ==
+                 comic2::kSoundOffsetRoomTransition,
+         "queue_audio_event must log WaterSplashIn with priority 5");
+  expect(log_state.audio.event_log[1].event ==
+                 comic2::AudioEvent::WaterfallDoor &&
+             log_state.audio.event_log[1].priority == 9U &&
+             log_state.audio.event_log[1].stream_offset ==
+                 comic2::kSoundOffsetRoomTransition &&
+             log_state.audio.event_log[1].accepted,
+         "queue_audio_event must log WaterfallDoor with priority 9");
 }
 
 } // namespace

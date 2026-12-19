@@ -783,6 +783,29 @@ const std::vector<MaskedSpriteRecord> &get_embedded_menu_sprites() {
   return kSprites;
 }
 
+const MaskedSpriteRecord &get_embedded_water_splash_sprite() {
+  static const MaskedSpriteRecord kSprite = []() {
+    auto decoded =
+        decode_masked_sprite_sheet(detail::kSegStackWaterSplashSprite);
+    if (decoded.has_value() && !decoded->empty()) {
+      return decoded->front();
+    }
+    return MaskedSpriteRecord{};
+  }();
+  return kSprite;
+}
+
+const MaskedSpriteRecord &get_embedded_empty_fuel_sprite() {
+  static const MaskedSpriteRecord kSprite = []() {
+    auto decoded = decode_masked_sprite_sheet(detail::kSegStackEmptyFuelSprite);
+    if (decoded.has_value() && !decoded->empty()) {
+      return decoded->front();
+    }
+    return MaskedSpriteRecord{};
+  }();
+  return kSprite;
+}
+
 void load_ui_assets(RuntimeState &state,
                     const std::filesystem::path &asset_root) {
   if (state.assets_root.empty()) {

@@ -964,6 +964,13 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   state.player.key_mask =
       static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U));
   state.player.overlay_required_item_ptr = 0x0263U;
+  state.pending_room_transition = comic2::PendingRoomTransition{
+      .target_room = 4U,
+      .target_player_x = 64,
+      .target_level = std::uint16_t{2U},
+      .target_player_y = std::int16_t{32},
+      .play_level_start_audio = false,
+  };
   state.cheats.noclip = true;
   state.cheats.god_mode = true;
   state.cheats.tick_counter = 42U;
@@ -1018,6 +1025,10 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
          "Restored cheat flags/tick mismatch");
   expect(mutated.projectiles.size() == 1U && mutated.projectiles[0].x == 144,
          "Restored projectile state mismatch");
+  expect(mutated.pending_room_transition.has_value() &&
+             mutated.pending_room_transition->target_room == 4U &&
+             !mutated.pending_room_transition->play_level_start_audio,
+         "Restored pending_room_transition.play_level_start_audio mismatch");
   expect(comic2::get_tile_at_pixels(mutated.room_grid, 5 * 16, 7 * 16) == 0x1AU,
          "Restored room tile grid mismatch");
 
