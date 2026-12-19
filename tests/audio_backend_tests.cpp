@@ -318,6 +318,21 @@ void test_authentic_56_sound_table_and_continuous_18_2hz_stepping() {
   expect(std::abs(measured_freq - expected_freq) < 0.6,
          "synthesized title note pitch must match authentic PIT frequency "
          "1193180 / divisor");
+
+  expect(comic2::get_sound_offset_for_event(
+             comic2::AudioEvent::TimedOverlayStart) ==
+             comic2::kSoundOffsetTimedOverlay,
+         "TimedOverlayStart must map to authentic offset DS:0x96AE");
+  expect(std::string(comic2::to_string(
+             comic2::AudioEvent::TimedOverlayStart)) == "TimedOverlayStart",
+         "TimedOverlayStart to_string must return TimedOverlayStart");
+  const auto overlay_stream =
+      comic2::make_stream_for_event(comic2::AudioEvent::TimedOverlayStart);
+  expect(overlay_stream.priority == 5U && overlay_stream.words.size() >= 2U &&
+             overlay_stream.words[0] == 0x2710u &&
+             overlay_stream.words[1] == 0x0005u,
+         "TimedOverlayStart stream must match DS:0x96AE (priority 5, divisor "
+         "0x2710, duration 5)");
 }
 
 } // namespace

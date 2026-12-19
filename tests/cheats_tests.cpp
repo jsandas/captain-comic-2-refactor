@@ -963,6 +963,7 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   state.player.key_count = 3U;
   state.player.key_mask =
       static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U));
+  state.player.overlay_required_item_ptr = 0x0263U;
   state.cheats.noclip = true;
   state.cheats.god_mode = true;
   state.cheats.tick_counter = 42U;
@@ -993,6 +994,7 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   mutated.player.boots_equipped = false;
   mutated.player.key_count = 0U;
   mutated.player.key_mask = 0U;
+  mutated.player.overlay_required_item_ptr = 0U;
   mutated.cheats.noclip = false;
   mutated.cheats.god_mode = false;
   mutated.cheats.tick_counter = 1U;
@@ -1002,14 +1004,15 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
          "F9 restore_state must succeed");
   expect(mutated.current_level == 3U && mutated.current_room == 2U,
          "Restored level/room mismatch");
-  expect(
-      mutated.player.x == 128 && mutated.player.y == 80 &&
-          mutated.player.hp == 9U && mutated.player.lives == 5U &&
-          mutated.player.firepower == 4U && mutated.player.boots_equipped &&
-          mutated.player.key_count == 3U &&
-          mutated.player.key_mask ==
-              static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) | (1U << 9U)),
-      "Restored player state mismatch");
+  expect(mutated.player.x == 128 && mutated.player.y == 80 &&
+             mutated.player.hp == 9U && mutated.player.lives == 5U &&
+             mutated.player.firepower == 4U && mutated.player.boots_equipped &&
+             mutated.player.key_count == 3U &&
+             mutated.player.key_mask ==
+                 static_cast<std::uint16_t>((1U << 4U) | (1U << 5U) |
+                                            (1U << 9U)) &&
+             mutated.player.overlay_required_item_ptr == 0x0263U,
+         "Restored player state mismatch");
   expect(mutated.cheats.noclip && mutated.cheats.god_mode &&
              mutated.cheats.tick_counter == 42U,
          "Restored cheat flags/tick mismatch");
@@ -1030,6 +1033,22 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
          "Corrupt snapshot restore must fail");
   expect(mutated.player.x == 128 && mutated.current_level == 3U,
          "Failed snapshot restore must preserve existing state");
+
+  // Snapshot with obsolete version 3 must be rejected atomically.
+  {
+    std::vector<std::uint8_t> v3_bytes;
+    expect(comic2::serialize_runtime_state_snapshot(state, v3_bytes) &&
+               v3_bytes.size() >= 8U,
+           "Snapshot serialization must succeed for v3 rejection test");
+    v3_bytes[4] = 3U;
+    v3_bytes[5] = 0U;
+    v3_bytes[6] = 0U;
+    v3_bytes[7] = 0U;
+    expect(!comic2::deserialize_runtime_state_snapshot(mutated, v3_bytes),
+           "Obsolete v3 snapshot must be rejected after bump to v4");
+    expect(mutated.player.overlay_required_item_ptr == 0x0263U,
+           "Rejected v3 snapshot must preserve existing state");
+  }
 
   std::filesystem::remove(snap_path, ec);
   std::filesystem::remove(bad_path, ec);

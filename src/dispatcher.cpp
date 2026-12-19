@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "comic2/cheats.hpp"
+#include "comic2/player_controller.hpp"
 #include "comic2/renderer.hpp"
 
 namespace comic2 {
@@ -64,6 +65,7 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
 
   const auto stage = choose_stage(state);
   record_stage(stage);
+  const std::uint8_t prev_frame_counter = state.player.frame_counter;
   bool hook_executed = false;
 
   switch (stage) {
@@ -161,6 +163,15 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
       --state.player.shield_fill_countdown;
       if (state.player.shield_meter_subbars < 12U) {
         ++state.player.shield_meter_subbars;
+      }
+    }
+
+    // 3. Advance frame_counter [DS:0x962b] (1000:2351) and timed overlay
+    // countdown [DS:0x091e] (1000:2953..2965) on non-physics dispatch frames.
+    if (state.player.frame_counter == prev_frame_counter) {
+      ++state.player.frame_counter;
+      if (stage != DispatchStage::TimedOverlay) {
+        step_timed_overlay_countdown(state);
       }
     }
   }

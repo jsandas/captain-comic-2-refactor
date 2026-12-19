@@ -2539,6 +2539,72 @@ void test_shooting_fireball_underwater_keeps_swim_sprite() {
   }
 }
 
+void test_non_physics_dispatch_advances_frame_counter_and_overlay() {
+  const auto dispatcher = comic2::make_default_game_dispatcher();
+
+  // Non-physics stages must advance frame_counter by 1 and decrement
+  // overlay_ticks by 1 when not modal.
+  auto check_stage = [&](auto configure, comic2::DispatchStage expected,
+                         const char *label) {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.is_physics_active = false;
+    state.player.is_airborne = false;
+    state.player.frame_counter = 10U;
+    state.player.overlay_active = true;
+    state.player.overlay_ticks = 5U;
+    state.player.overlay_required_item_ptr = 0x0253U;
+    configure(state);
+    const auto result = dispatcher.run_tick(state);
+    expect(result.stage == expected, label);
+    expect(state.player.frame_counter == 11U,
+           "non-physics dispatch tick must advance frame_counter by 1");
+    expect(state.player.overlay_ticks == 4U && state.player.overlay_active,
+           "non-physics dispatch tick must decrement overlay_ticks by 1");
+
+    // Modal active must freeze overlay_ticks while still advancing
+    // frame_counter.
+    state.ui.modal_active = true;
+    configure(state);
+    (void)dispatcher.run_tick(state);
+    expect(state.player.frame_counter == 12U,
+           "modal dispatch tick must still advance frame_counter by 1");
+    expect(state.player.overlay_ticks == 4U && state.player.overlay_active,
+           "modal dispatch tick must freeze overlay_ticks");
+  };
+
+  check_stage(
+      [](comic2::RuntimeState &s) { s.flags.special_logic1_active = true; },
+      comic2::DispatchStage::SpecialLogic1, "expected SpecialLogic1 stage");
+  check_stage(
+      [](comic2::RuntimeState &s) { s.player.is_animation_active = true; },
+      comic2::DispatchStage::PlayerAnimation, "expected PlayerAnimation stage");
+  check_stage([](comic2::RuntimeState &s) { s.player.is_attack_active = true; },
+              comic2::DispatchStage::AttackAnimation,
+              "expected AttackAnimation stage");
+  check_stage(
+      [](comic2::RuntimeState &s) {
+        s.flags.player_special_state_active = true;
+      },
+      comic2::DispatchStage::PlayerSpecialState,
+      "expected PlayerSpecialState stage");
+
+  // Physics dispatch ticks must NOT double-increment frame_counter or
+  // double-decrement overlay_ticks.
+  comic2::RuntimeState phys = comic2::make_default_runtime_state();
+  phys.player.frame_counter = 10U;
+  phys.player.overlay_active = true;
+  phys.player.overlay_ticks = 5U;
+  phys.player.overlay_required_item_ptr = 0x0253U;
+  phys.player.is_physics_active = true;
+  const auto phys_res = dispatcher.run_tick(phys);
+  expect(phys_res.stage == comic2::DispatchStage::GroundedPhysics,
+         "expected GroundedPhysics stage");
+  expect(phys.player.frame_counter == 11U,
+         "physics dispatch tick must not double-increment frame_counter");
+  expect(phys.player.overlay_ticks == 4U && phys.player.overlay_active,
+         "physics dispatch tick must not double-decrement overlay_ticks");
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2603,4 +2669,5 @@ void run_dispatcher_tests() {
   test_descriptor_animation_cycling();
   test_left_edge_fallback_transition_preserves_8px_alignment();
   test_shooting_fireball_underwater_keeps_swim_sprite();
+  test_non_physics_dispatch_advances_frame_counter_and_overlay();
 }

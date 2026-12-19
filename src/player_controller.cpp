@@ -277,6 +277,26 @@ void run_airborne_physics_body(RuntimeState &state,
   scroll_camera_y_if_valid(state);
 }
 
+void start_timed_overlay_sprite(RuntimeState &state, std::uint8_t sprite_frame,
+                                std::uint16_t required_item_ptr) {
+  auto &player = state.player;
+  // Match DOS ent_destroy (1000:3610..3629): refuse to start, replace, or
+  // replay sound while [0x91e] != 0.
+  if (player.overlay_ticks != 0U) {
+    return;
+  }
+  player.overlay_active = true;
+  player.overlay_ticks = 8U;
+  player.overlay_sprite_frame = sprite_frame;
+  player.overlay_required_item_ptr = required_item_ptr;
+  queue_audio_event(state, AudioEvent::TimedOverlayStart);
+}
+
+struct TimedOverlayTickGuard {
+  RuntimeState &state;
+  ~TimedOverlayTickGuard() { step_timed_overlay_countdown(state); }
+};
+
 void trigger_mode2_blocked_hint(RuntimeState &state) {
   if (state.player.is_swimming ||
       state.player.active_action_mode != kActionModeJetpack) {
@@ -290,9 +310,7 @@ void trigger_mode2_blocked_hint(RuntimeState &state) {
   if (!state.input.up_pressed && !state.input.fire_pressed) {
     return;
   }
-  state.player.overlay_active = true;
-  state.player.overlay_ticks = 8U;
-  state.player.overlay_sprite_frame = no_fuel ? 1U : 2U;
+  start_timed_overlay_sprite(state, no_fuel ? 1U : 2U, 0U);
   state.input.up_pressed = false;
 }
 
@@ -423,6 +441,20 @@ void run_player_frame_prologue(RuntimeState &state) {
   }
   if (player.splash_overlay.timer > 0U) {
     --player.splash_overlay.timer;
+  }
+}
+
+void step_timed_overlay_countdown(RuntimeState &state) {
+  auto &player = state.player;
+  // Match DOS 1000:2953..2965: decrement [0x91e] after gameplay (before
+  // render) on every non-modal frame.
+  if (player.overlay_ticks == 0U || state.ui.modal_active) {
+    return;
+  }
+  --player.overlay_ticks;
+  if (player.overlay_ticks == 0U) {
+    player.overlay_active = false;
+    player.overlay_required_item_ptr = 0U;
   }
 }
 
@@ -876,9 +908,7 @@ bool try_enter_doorway(RuntimeState &state) {
                   door->required_item_ptr) != state.unlocked_door_ptrs.end();
     if (!already_unlocked) {
       if (player.key_count == 0U) {
-        player.overlay_active = true;
-        player.overlay_ticks = 8U;
-        player.overlay_sprite_frame = 3U;
+        start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
         return false;
       }
       --player.key_count;
@@ -1332,6 +1362,7 @@ void apply_grounded_physics_tick(RuntimeState &state,
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
+  TimedOverlayTickGuard overlay_guard{state};
 
   if (state.cheats.debug_enabled && state.cheats.noclip) {
     apply_noclip_movement_tick(state, effective_motion);
@@ -1522,6 +1553,7 @@ void apply_airborne_physics_tick(RuntimeState &state,
   const PlayerMotionConfig effective_motion =
       get_effective_motion_config(state, motion);
   run_player_frame_prologue(state);
+  TimedOverlayTickGuard overlay_guard{state};
 
   if (state.cheats.debug_enabled && state.cheats.noclip) {
     apply_noclip_movement_tick(state, effective_motion);

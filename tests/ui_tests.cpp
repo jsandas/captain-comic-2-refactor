@@ -1699,6 +1699,79 @@ void test_authentic_game_entry_spawn_checkpoints() {
   std::filesystem::remove_all(temp_dir);
 }
 
+void test_hud_key_icon_and_door_lock_ptr_mapping() {
+  struct MappingCase {
+    std::uint16_t lock_ptr;
+    std::uint8_t expected_key;
+  };
+  constexpr std::array<MappingCase, 14> kCases = {{
+      {0x0253U, 0U},
+      {0x0257U, 0U},
+      {0x0263U, 1U},
+      {0x0267U, 1U},
+      {0x025FU, 2U},
+      {0x026BU, 2U},
+      {0x025BU, 3U},
+      {0x026FU, 4U},
+      {0x0273U, 5U},
+      {0x0277U, 6U},
+      {0x027BU, 7U},
+      {0x027FU, 8U},
+      {0x0283U, 9U},
+      {0x028BU, 10U},
+  }};
+  for (const auto &c : kCases) {
+    const auto mapped = comic2::key_index_for_door_lock_ptr(c.lock_ptr);
+    expect(mapped.has_value() && *mapped == c.expected_key,
+           "door lock pointer must map to its authentic key index");
+    expect(comic2::get_door_lock_overlay_image(c.lock_ptr) ==
+               comic2::get_hud_key_icon_image(c.expected_key),
+           "door lock overlay image must match key icon image");
+  }
+  expect(!comic2::key_index_for_door_lock_ptr(0x0287U).has_value(),
+         "DS:0x0287 must not map to Blue Team Key (10)");
+  expect(!comic2::key_index_for_door_lock_ptr(0U).has_value() &&
+             !comic2::key_index_for_door_lock_ptr(0x1234U).has_value(),
+         "unknown door lock pointers must return nullopt");
+
+  const auto &prohibited = comic2::get_door_lock_overlay_image(0x0287U);
+  expect(prohibited.width_bytes == 2U && prohibited.height_rows == 16U &&
+             prohibited.planes[0].size() == 32U &&
+             prohibited.planes[1].size() == 32U &&
+             prohibited.planes[2].size() == 32U &&
+             prohibited.planes[3].size() == 32U,
+         "DS:0x0287 must return a 16x16 4-plane overlay image");
+  expect(!(prohibited == comic2::get_hud_key_icon_image(10U)),
+         "DS:0x0287 prohibited icon must be distinct from Blue Team Key");
+  bool saw_red_pixel = false;
+  for (std::size_t i = 0; i < 32U; ++i) {
+    expect(prohibited.planes[0][i] == 0U && prohibited.planes[1][i] == 0U &&
+               prohibited.planes[2][i] == prohibited.planes[3][i],
+           "DS:0x0287 prohibited icon must use authentic bright red (0x0C)");
+    if (prohibited.planes[2][i] != 0U) {
+      saw_red_pixel = true;
+    }
+  }
+  expect(saw_red_pixel, "DS:0x0287 prohibited icon must contain red pixels");
+
+  const auto &bad0 = comic2::get_door_lock_overlay_image(0U);
+  const auto &bad1 = comic2::get_door_lock_overlay_image(0x1234U);
+  expect(bad0.width_bytes == 0U && bad0.height_rows == 0U &&
+             bad1.width_bytes == 0U && bad1.height_rows == 0U,
+         "unknown door lock pointers must return an empty overlay image");
+
+  for (std::size_t i = 0; i < 11U; ++i) {
+    const auto &img = comic2::get_hud_key_icon_image(i);
+    expect(img.width_bytes == 2U && img.height_rows == 16U &&
+               img.planes[0].size() == 32U && img.planes[1].size() == 32U &&
+               img.planes[2].size() == 32U && img.planes[3].size() == 32U,
+           "key icon index 0..10 must return a 16x16 4-plane image");
+  }
+  const auto &oob = comic2::get_hud_key_icon_image(11U);
+  expect(oob.width_bytes == 0U && oob.height_rows == 0U,
+         "out-of-range key icon index must return an empty image");
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -1731,4 +1804,5 @@ void run_ui_tests() {
   test_startup_demo_backstory_and_config_options_screens();
   test_player_slot_load_snaps_unaligned_x_to_8px_grid();
   test_authentic_game_entry_spawn_checkpoints();
+  test_hud_key_icon_and_door_lock_ptr_mapping();
 }

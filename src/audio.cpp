@@ -898,6 +898,8 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
     return kSoundOffsetIntroFlashB;
   case AudioEvent::ItemActivate:
     return kSoundOffsetItemActivate;
+  case AudioEvent::TimedOverlayStart:
+    return kSoundOffsetTimedOverlay;
   }
   return kSoundOffsetRoomTransition;
 }
@@ -1231,6 +1233,8 @@ const char *to_string(AudioEvent event) noexcept {
     return "IntroFlashB";
   case AudioEvent::ItemActivate:
     return "ItemActivate";
+  case AudioEvent::TimedOverlayStart:
+    return "TimedOverlayStart";
   }
   return "Unknown";
 }
