@@ -53,10 +53,16 @@ bool ui_submit_key_rebinding_scancode(RuntimeState &state,
 // empty image for an out-of-range index.
 const Ega4PlaneImage &get_hud_key_icon_image(std::size_t key_index);
 
-// Maps one of the 15 authentic door lock record pointers (DS:0x0253..0x028E)
-// to its authentic key icon index (0..10). Returns nullopt for unknown
-// pointers.
+// Maps the 14 authentic key-bearing door lock record pointers
+// (DS:0x0253..0x0283, 0x028B) to their authentic key icon index (0..10).
+// Returns nullopt for DS:0x0287 (which displays the prohibited/no-entry icon
+// SEG_STACK:0xB7B6) and unknown pointers.
 std::optional<std::uint8_t> key_index_for_door_lock_ptr(std::uint16_t lock_ptr);
+
+// Authentic 16x16 overlay sprite (SEG_STACK) for any of the 15 door lock
+// record pointers (SEG_STACK:0xB7B6 for DS:0x0287, key icons 0..10 for the
+// remaining 14). Returns an empty image for unknown pointers.
+const Ega4PlaneImage &get_door_lock_overlay_image(std::uint16_t lock_ptr);
 
 bool render_title_screen(EgaPlanarSurface &surface, const RuntimeState &state);
 bool render_startup_demo_and_backstory(EgaPlanarSurface &surface,

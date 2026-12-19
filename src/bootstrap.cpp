@@ -698,7 +698,10 @@ make_masked_sprite_from_16x16_image(const Ega4PlaneImage &img) {
   return record;
 }
 
-const MaskedSpriteRecord &get_masked_key_overlay_sprite(std::size_t key_index) {
+const MaskedSpriteRecord &
+get_masked_door_lock_overlay_sprite(std::uint16_t lock_ptr) {
+  static const MaskedSpriteRecord kProhibitedSprite =
+      make_masked_sprite_from_16x16_image(get_door_lock_overlay_image(0x0287U));
   static const std::array<MaskedSpriteRecord, 11> kKeySprites = {{
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(0U)),
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(1U)),
@@ -713,8 +716,12 @@ const MaskedSpriteRecord &get_masked_key_overlay_sprite(std::size_t key_index) {
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(10U)),
   }};
   static const MaskedSpriteRecord kEmpty{};
-  if (key_index < kKeySprites.size()) {
-    return kKeySprites[key_index];
+  if (lock_ptr == 0x0287U) {
+    return kProhibitedSprite;
+  }
+  const auto key_index = key_index_for_door_lock_ptr(lock_ptr);
+  if (key_index.has_value() && *key_index < kKeySprites.size()) {
+    return kKeySprites[*key_index];
   }
   return kEmpty;
 }
@@ -723,13 +730,8 @@ bool draw_timed_overlay_key_sprite(EgaPlanarSurface &frame,
                                    const RuntimeState &state,
                                    std::int32_t x_offset = 0,
                                    std::int32_t y_offset = 0) {
-  const auto key_index =
-      key_index_for_door_lock_ptr(state.player.overlay_required_item_ptr);
-  if (!key_index.has_value()) {
-    return false;
-  }
-
-  const MaskedSpriteRecord &sprite = get_masked_key_overlay_sprite(*key_index);
+  const MaskedSpriteRecord &sprite = get_masked_door_lock_overlay_sprite(
+      state.player.overlay_required_item_ptr);
   if (sprite.width_pixels == 0U || sprite.height_rows == 0U) {
     return false;
   }

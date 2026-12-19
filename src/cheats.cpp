@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::uint8_t kStatusMessageTicks = 20U;
 constexpr std::array<char, 4> kSnapshotMagic = {'C', '2', 'S', 'N'};
-constexpr std::uint32_t kSnapshotVersion = 3U;
+constexpr std::uint32_t kSnapshotVersion = 4U;
 constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
 

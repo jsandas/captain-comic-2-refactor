@@ -1511,8 +1511,7 @@ void test_render_bootstrap_frame_renders_locked_door_key_above_player() {
     return color;
   };
 
-  auto check_key_case = [&](std::uint16_t lock_ptr, std::size_t key_idx,
-                            const char *label) {
+  auto check_key_case = [&](std::uint16_t lock_ptr, const char *label) {
     auto state = comic2::make_default_runtime_state();
     state.player.x = 40;
     state.player.y = 48;
@@ -1532,9 +1531,9 @@ void test_render_bootstrap_frame_renders_locked_door_key_above_player() {
     comic2::MemoryFramePresenter key_presenter;
     comic2::render_bootstrap_frame(key_presenter, state);
 
-    const auto &icon = comic2::get_hud_key_icon_image(key_idx);
+    const auto &icon = comic2::get_door_lock_overlay_image(lock_ptr);
     check(icon.width_bytes == 2U && icon.height_rows == 16U,
-          "expected 16x16 key icon image");
+          "expected 16x16 door lock overlay image");
 
     bool saw_opaque = false;
     bool saw_transparent = false;
@@ -1591,8 +1590,9 @@ void test_render_bootstrap_frame_renders_locked_door_key_above_player() {
     }
   };
 
-  check_key_case(0x0253U, 0U, "Green Base Key");
-  check_key_case(0x0263U, 1U, "Blue Mines Key");
+  check_key_case(0x0253U, "Green Base Key");
+  check_key_case(0x0263U, "Blue Mines Key");
+  check_key_case(0x0287U, "Prohibited Icon (DS:0x0287)");
 
   // Off-screen top clip (player.y == 0 -> key at y = -16) must not fall back
   // to drawing a red rectangle over the player.

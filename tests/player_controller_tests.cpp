@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/bootstrap.hpp"
 #include "comic2/default_handlers.hpp"
 #include "comic2/dispatcher.hpp"
 #include "comic2/entity_runtime.hpp"
@@ -669,6 +670,47 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
          "repeating Up on same locked door while overlay is active must not "
          "enqueue duplicate TimedOverlayStart sound");
 
+  // Unconditional ent_destroy guard (1000:3610..3615): pressing a DIFFERENT
+  // locked door while [0x91e] != 0 must be completely ignored (no sound, no
+  // sprite replacement, no countdown reset).
+  locked.current_room = 1U;
+  locked.player.x = 80;
+  locked.player.y = 64;
+  locked.player.overlay_ticks = 4U;
+  expect(!comic2::try_enter_doorway(locked) &&
+             locked.player.overlay_ticks == 4U &&
+             locked.player.overlay_required_item_ptr == 0x0253U &&
+             locked.audio.pending_events.size() == 1U,
+         "different locked door while overlay countdown is active must not "
+         "replace sprite, reset ticks, or replay sound");
+
+  // Mode-2 blocked hint while overlay countdown is active is also ignored.
+  locked.player.active_action_mode = comic2::kActionModeJetpack;
+  locked.player.fuel = 0U;
+  locked.input.up_pressed = true;
+  comic2::apply_grounded_physics_tick(locked, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(locked.player.overlay_ticks == 3U &&
+             locked.player.overlay_required_item_ptr == 0x0253U &&
+             locked.audio.pending_events.size() == 1U,
+         "mode-2 blocked hint must not replace active door key overlay or "
+         "replay sound");
+  locked.player.active_action_mode = comic2::kActionModeBlaster;
+  locked.player.fuel = 25U;
+
+  // Restore Room 0 locked door and step remaining 3 ticks to expiry.
+  locked.current_room = 0U;
+  locked.player.x = 1152;
+  locked.player.y = 224;
+  locked.input.up_pressed = false;
+  for (int i = 0; i < 3; ++i) {
+    comic2::apply_grounded_physics_tick(locked, comic2::PlayerMotionConfig{},
+                                        comic2::TileCollisionConfig{});
+  }
+  expect(!locked.player.overlay_active && locked.player.overlay_ticks == 0U &&
+             locked.player.overlay_required_item_ptr == 0U,
+         "key thought overlay must expire and clear lock ptr after countdown");
+
   // A different locked doorway records its own required key lock ptr.
   comic2::RuntimeState temple_locked;
   temple_locked.current_level = 0U;
@@ -683,15 +725,46 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
          "Level 0 Rm 1 locked doorway without key must record Yellow Temple "
          "Key lock ptr (0x025B)");
 
-  // Stepping 8 grounded ticks without Up clears the key overlay.
-  locked.input.up_pressed = false;
-  for (int i = 0; i < 8; ++i) {
-    comic2::apply_grounded_physics_tick(locked, comic2::PlayerMotionConfig{},
-                                        comic2::TileCollisionConfig{});
-  }
-  expect(!locked.player.overlay_active && locked.player.overlay_ticks == 0U &&
-             locked.player.overlay_required_item_ptr == 0U,
-         "key thought overlay must expire and clear lock ptr after 8 ticks");
+  // Verify end-of-tick countdown + odd-frame blink parity matches DOS
+  // 1000:2953..297c across both starting parities.
+  auto run_parity_case = [](std::uint8_t start_fc, int expected_visible,
+                            const char *label) {
+    comic2::RuntimeState s;
+    s.current_level = 0U;
+    s.current_room = 0U;
+    s.player.x = 1152;
+    s.player.y = 224;
+    s.player.frame_counter = start_fc;
+    s.input.up_pressed = true;
+    int visible_frames = 0;
+    for (int tick = 0; tick < 8; ++tick) {
+      if (tick == 1) {
+        s.input.up_pressed = false;
+      }
+      comic2::apply_grounded_physics_tick(s, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+      if (tick == 0) {
+        expect(s.player.overlay_ticks == 7U,
+               "end-of-tick decrement must leave overlay_ticks == 7 after "
+               "trigger frame");
+      }
+      if (comic2::should_render_timed_overlay(s)) {
+        ++visible_frames;
+      }
+    }
+    expect(visible_frames == expected_visible && !s.player.overlay_active &&
+               s.player.overlay_ticks == 0U &&
+               s.player.overlay_required_item_ptr == 0U,
+           label);
+  };
+  // start_fc=0 -> tick 0 prologue makes fc=1 (odd): visible on ticks 0,2,4,6
+  run_parity_case(0U, 4,
+                  "odd trigger frame must show 4 visible blink frames and "
+                  "expire on tick 7");
+  // start_fc=1 -> tick 0 prologue makes fc=2 (even): visible on ticks 1,3,5
+  run_parity_case(1U, 3,
+                  "even trigger frame must show 3 visible blink frames and "
+                  "expire on tick 7");
 
   locked.input.up_pressed = true;
   locked.player.key_count = 1U;

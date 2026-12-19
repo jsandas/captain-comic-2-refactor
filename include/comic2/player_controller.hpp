@@ -113,6 +113,7 @@ bool player_check_jump_tile_collision(
     const TileCollisionConfig &collision,
     const PlayerMotionConfig &motion = make_original_dos_motion_config());
 void run_player_frame_prologue(RuntimeState &state);
+void step_timed_overlay_countdown(RuntimeState &state);
 void replenish_jump_counter_epilogue(RuntimeState &state,
                                      const PlayerMotionConfig &motion);
 bool move_left_step_grounded(RuntimeState &state,
