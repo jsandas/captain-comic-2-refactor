@@ -701,7 +701,8 @@ make_masked_sprite_from_16x16_image(const Ega4PlaneImage &img) {
 const MaskedSpriteRecord &
 get_masked_door_lock_overlay_sprite(std::uint16_t lock_ptr) {
   static const MaskedSpriteRecord kProhibitedSprite =
-      make_masked_sprite_from_16x16_image(get_door_lock_overlay_image(0x0287U));
+      make_masked_sprite_from_16x16_image(
+          get_door_lock_overlay_image(kProhibitedLockPtr));
   static const std::array<MaskedSpriteRecord, 11> kKeySprites = {{
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(0U)),
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(1U)),
@@ -716,7 +717,10 @@ get_masked_door_lock_overlay_sprite(std::uint16_t lock_ptr) {
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(10U)),
   }};
   static const MaskedSpriteRecord kEmpty{};
-  if (lock_ptr == 0x0287U) {
+  if (lock_ptr == kEmptyFuelHintPtr) {
+    return get_embedded_empty_fuel_sprite();
+  }
+  if (lock_ptr == kProhibitedLockPtr) {
     return kProhibitedSprite;
   }
   const auto key_index = key_index_for_door_lock_ptr(lock_ptr);
@@ -730,12 +734,8 @@ bool draw_timed_overlay_key_sprite(EgaPlanarSurface &frame,
                                    const RuntimeState &state,
                                    std::int32_t x_offset = 0,
                                    std::int32_t y_offset = 0) {
-  const MaskedSpriteRecord &sprite =
-      (state.player.overlay_required_item_ptr == 0U &&
-       state.player.overlay_sprite_frame == 1U)
-          ? get_embedded_empty_fuel_sprite()
-          : get_masked_door_lock_overlay_sprite(
-                state.player.overlay_required_item_ptr);
+  const MaskedSpriteRecord &sprite = get_masked_door_lock_overlay_sprite(
+      state.player.overlay_required_item_ptr);
   if (sprite.width_pixels == 0U || sprite.height_rows == 0U) {
     return false;
   }
@@ -1127,8 +1127,7 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
   // Phase 10.1: draw any timed overlay last before the HUD.
   if (should_render_timed_overlay(state)) {
     bool drew_overlay = false;
-    if (state.player.overlay_required_item_ptr != 0U ||
-        state.player.overlay_sprite_frame == 1U) {
+    if (state.player.overlay_required_item_ptr != 0U) {
       drew_overlay = draw_timed_overlay_key_sprite(frame, state, vp_x, vp_y);
     }
     if (!drew_overlay && used_asset_background) {

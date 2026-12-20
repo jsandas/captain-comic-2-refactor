@@ -1683,7 +1683,7 @@ void test_render_bootstrap_frame_renders_water_splash_and_empty_fuel_sprites() {
         "water splash sprite must render colors 0x0F, 0x09, 0x01 and "
         "transparent pixels");
 
-  // Empty-fuel hint (overlay_sprite_frame == 1, required_item_ptr == 0) must
+  // Empty-fuel hint (required_item_ptr == kEmptyFuelHintPtr) must
   // render SEG_STACK:0xAABE 16px above the player without fallback marker.
   const auto &empty_fuel = comic2::get_embedded_empty_fuel_sprite();
   check(empty_fuel.width_pixels == 16U && empty_fuel.height_rows == 16U &&
@@ -1699,7 +1699,7 @@ void test_render_bootstrap_frame_renders_water_splash_and_empty_fuel_sprites() {
   fuel_state.player.overlay_active = true;
   fuel_state.player.overlay_ticks = 8U;
   fuel_state.player.overlay_sprite_frame = 1U;
-  fuel_state.player.overlay_required_item_ptr = 0U;
+  fuel_state.player.overlay_required_item_ptr = comic2::kEmptyFuelHintPtr;
 
   comic2::MemoryFramePresenter fuel_base_presenter;
   comic2::render_bootstrap_frame(fuel_base_presenter, fuel_base);

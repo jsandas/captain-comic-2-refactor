@@ -1121,7 +1121,7 @@ key_index_for_door_lock_ptr(std::uint16_t lock_ptr) {
 }
 
 const Ega4PlaneImage &get_door_lock_overlay_image(std::uint16_t lock_ptr) {
-  if (lock_ptr == 0x0287U) {
+  if (lock_ptr == kProhibitedLockPtr) {
     static const Ega4PlaneImage kProhibited =
         make_16x16_hud_icon_image(kHudProhibitedIconPlanes);
     return kProhibited;

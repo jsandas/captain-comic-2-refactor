@@ -857,6 +857,7 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
     w.b(state.pending_room_transition->target_player_y.has_value());
     w.i16(state.pending_room_transition->target_player_y.value_or(0));
     w.b(state.pending_room_transition->play_level_start_audio);
+    w.b(state.pending_room_transition->play_arrival_door_audio);
   }
 
   w.u16(state.room_grid.tile_w);
@@ -1193,6 +1194,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
       pending.target_player_y = tgt_y;
     }
     pending.play_level_start_audio = r.b();
+    pending.play_arrival_door_audio = r.b();
     restored.pending_room_transition = pending;
   } else {
     restored.pending_room_transition.reset();

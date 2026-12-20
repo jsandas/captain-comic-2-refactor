@@ -310,7 +310,8 @@ void trigger_mode2_blocked_hint(RuntimeState &state) {
   if (!state.input.up_pressed && !state.input.fire_pressed) {
     return;
   }
-  start_timed_overlay_sprite(state, no_fuel ? 1U : 2U, no_fuel ? 0U : 0x0287U);
+  start_timed_overlay_sprite(state, no_fuel ? 1U : 2U,
+                             no_fuel ? kEmptyFuelHintPtr : kProhibitedLockPtr);
   state.input.up_pressed = false;
 }
 
@@ -907,30 +908,22 @@ bool try_enter_doorway(RuntimeState &state) {
                   state.unlocked_door_ptrs.end(),
                   door->required_item_ptr) != state.unlocked_door_ptrs.end();
     if (!already_unlocked) {
-      if (door->required_item_ptr == 0x0287U) {
+      if (door->required_item_ptr == kProhibitedLockPtr) {
         start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
         return false;
       }
-      if (player.key_mask != 0U) {
-        const auto req_key =
-            key_index_for_door_lock_ptr(door->required_item_ptr);
-        const bool has_required_key =
-            req_key.has_value() &&
-            (player.key_mask & static_cast<std::uint16_t>(1U << *req_key)) !=
-                0U;
-        if (!has_required_key) {
-          start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
-          return false;
-        }
-        state.unlocked_door_ptrs.push_back(door->required_item_ptr);
-      } else {
-        if (player.key_count == 0U) {
-          start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
-          return false;
-        }
-        --player.key_count;
-        state.unlocked_door_ptrs.push_back(door->required_item_ptr);
+      // DOS 1000:250b..2535 opens a locked doorway only when the key item
+      // it references has been collected (key_mask here); keys are never
+      // consumed and there is no generic key counter.
+      const auto req_key = key_index_for_door_lock_ptr(door->required_item_ptr);
+      const bool has_required_key =
+          req_key.has_value() &&
+          (player.key_mask & static_cast<std::uint16_t>(1U << *req_key)) != 0U;
+      if (!has_required_key) {
+        start_timed_overlay_sprite(state, 3U, door->required_item_ptr);
+        return false;
       }
+      state.unlocked_door_ptrs.push_back(door->required_item_ptr);
     }
   }
 
@@ -950,17 +943,22 @@ bool try_enter_doorway(RuntimeState &state) {
     };
     state.flags.level_transition_pending = true;
   } else if (door->target_level == 0xFFFEU) {
-    queue_audio_event(state, AudioEvent::Teleport);
+    // DOS 1000:2157 jumps straight to game_victory_sequence (level music
+    // only); no teleport SFX is played.
     state.boss_victory = true;
     state.level_complete = true;
     state.ui.level_complete_modal = true;
   } else {
+    // DOS plays snd_play_hit before the room load and snd_play_blast after
+    // it (1000:2121 / 21a6) for ordinary doors; both use stream 0x973C.
+    bool arrival_sound = false;
     if (door->anim_type == 0U) {
       queue_audio_event(state, AudioEvent::WaterfallDoor);
     } else if (door->anim_type == 0xFFU) {
       queue_audio_event(state, AudioEvent::LevelStart);
     } else {
       queue_audio_event(state, AudioEvent::DoorOpen);
+      arrival_sound = true;
     }
     const auto dst = get_room_doorway_by_index(
         door->target_level, door->target_room, door->target_door_idx);
@@ -975,6 +973,7 @@ bool try_enter_doorway(RuntimeState &state) {
         .target_level = door->target_level,
         .target_player_y = spawn_y,
         .play_level_start_audio = false,
+        .play_arrival_door_audio = arrival_sound,
     };
     state.flags.level_transition_pending = true;
   }

@@ -709,6 +709,9 @@ void handle_level_transition(RuntimeState &state) {
     if (pending->play_level_start_audio) {
       queue_audio_event(state, AudioEvent::LevelStart);
     }
+    if (pending->play_arrival_door_audio) {
+      queue_audio_event(state, AudioEvent::DoorOpen);
+    }
   } else {
     // Without backing room assets (e.g. synthetic/headless tests), start a
     // timed transition that advances and completes across ticks.

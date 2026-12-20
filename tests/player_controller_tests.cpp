@@ -800,12 +800,12 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
                   "expire on tick 7");
 
   locked.input.up_pressed = true;
-  locked.player.key_count = 1U;
-  expect(comic2::try_enter_doorway(locked) && locked.player.key_count == 0U &&
+  locked.player.key_mask = static_cast<std::uint16_t>(1U << 0U);
+  expect(comic2::try_enter_doorway(locked) &&
              locked.flags.level_transition_pending &&
              !locked.pending_room_transition->play_level_start_audio &&
              locked.audio.pending_events.back() == comic2::AudioEvent::DoorOpen,
-         "locked doorway with key must consume key, queue DoorOpen, suppress "
+         "locked doorway with key must queue DoorOpen, suppress "
          "LevelStart, and enter");
 
   // Holding a WRONG specific key in key_mask must block entry and display the
