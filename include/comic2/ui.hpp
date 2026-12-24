@@ -53,6 +53,15 @@ bool ui_submit_key_rebinding_scancode(RuntimeState &state,
 // empty image for an out-of-range index.
 const Ega4PlaneImage &get_hud_key_icon_image(std::size_t key_index);
 
+// DS lock record pointer whose sprite is the prohibited/no-entry icon
+// (SEG_STACK:0xB7B6). Never opens (blocked doorways, level-14 jetpack hint).
+inline constexpr std::uint16_t kProhibitedLockPtr = 0x0287U;
+
+// Overlay sprite id for the empty-fuel jetpack hint. This is the authentic
+// SEG_STACK sprite pointer DOS passes to ent_destroy (1000:23b3), not a DS
+// lock record; it shares the timed-overlay sprite id field with lock ptrs.
+inline constexpr std::uint16_t kEmptyFuelHintPtr = 0xAABEU;
+
 // Maps the 14 authentic key-bearing door lock record pointers
 // (DS:0x0253..0x0283, 0x028B) to their authentic key icon index (0..10).
 // Returns nullopt for DS:0x0287 (which displays the prohibited/no-entry icon

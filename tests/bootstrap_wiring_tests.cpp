@@ -1626,6 +1626,122 @@ void test_render_bootstrap_frame_renders_locked_door_key_above_player() {
   }
 }
 
+void test_render_bootstrap_frame_renders_water_splash_and_empty_fuel_sprites() {
+  const auto &splash = comic2::get_embedded_water_splash_sprite();
+  check(splash.width_pixels == 40U && splash.height_rows == 16U &&
+            splash.mask_bytes.size() == 80U,
+        "embedded water splash sprite must decode to 40x16 with 80 mask bytes");
+
+  auto splash_base = comic2::make_default_runtime_state();
+  splash_base.player.x = 80;
+  splash_base.player.y = 64;
+  splash_base.player.splash_overlay.timer = 0U;
+
+  auto splash_active = splash_base;
+  splash_active.player.splash_overlay.x = 60;
+  splash_active.player.splash_overlay.y = 40;
+  splash_active.player.splash_overlay.timer = 2U;
+
+  comic2::MemoryFramePresenter splash_base_presenter;
+  comic2::render_bootstrap_frame(splash_base_presenter, splash_base);
+  comic2::MemoryFramePresenter splash_active_presenter;
+  comic2::render_bootstrap_frame(splash_active_presenter, splash_active);
+
+  bool saw_0f = false;
+  bool saw_09 = false;
+  bool saw_01 = false;
+  bool saw_transparent = false;
+  for (std::size_t sy = 0; sy < 16U; ++sy) {
+    for (std::size_t sx = 0; sx < 40U; ++sx) {
+      const std::size_t byte_idx = sy * 5U + (sx / 8U);
+      const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+      const bool transparent =
+          ((splash.mask_bytes[byte_idx] >> bit) & 0x1U) != 0U;
+      std::uint8_t expected = 0U;
+      for (std::size_t p = 0; p < 4U; ++p) {
+        if (((splash.planes[p][byte_idx] >> bit) & 0x1U) != 0U) {
+          expected |= static_cast<std::uint8_t>(1U << p);
+        }
+      }
+      const std::uint8_t got = read_color_index(
+          splash_active_presenter.last_frame(), 60U + sx, 40U + sy);
+      const std::uint8_t bg = read_color_index(
+          splash_base_presenter.last_frame(), 60U + sx, 40U + sy);
+      if (transparent && expected == 0U) {
+        saw_transparent = true;
+        check(got == bg, "transparent splash pixel must preserve background");
+      } else {
+        check(got == expected,
+              "opaque splash pixel must match SEG_STACK:0x48D6");
+        saw_0f = saw_0f || (expected == 0x0FU);
+        saw_09 = saw_09 || (expected == 0x09U);
+        saw_01 = saw_01 || (expected == 0x01U);
+      }
+    }
+  }
+  check(saw_0f && saw_09 && saw_01 && saw_transparent,
+        "water splash sprite must render colors 0x0F, 0x09, 0x01 and "
+        "transparent pixels");
+
+  // Empty-fuel hint (required_item_ptr == kEmptyFuelHintPtr) must
+  // render SEG_STACK:0xAABE 16px above the player without fallback marker.
+  const auto &empty_fuel = comic2::get_embedded_empty_fuel_sprite();
+  check(empty_fuel.width_pixels == 16U && empty_fuel.height_rows == 16U &&
+            empty_fuel.mask_bytes.size() == 32U,
+        "embedded empty fuel sprite must decode to 16x16 with 32 mask bytes");
+
+  auto fuel_base = comic2::make_default_runtime_state();
+  fuel_base.player.x = 40;
+  fuel_base.player.y = 48;
+  fuel_base.player.frame_counter = 1U;
+
+  auto fuel_state = fuel_base;
+  fuel_state.player.overlay_active = true;
+  fuel_state.player.overlay_ticks = 8U;
+  fuel_state.player.overlay_sprite_frame = 1U;
+  fuel_state.player.overlay_required_item_ptr = comic2::kEmptyFuelHintPtr;
+
+  comic2::MemoryFramePresenter fuel_base_presenter;
+  comic2::render_bootstrap_frame(fuel_base_presenter, fuel_base);
+  comic2::MemoryFramePresenter fuel_presenter;
+  comic2::render_bootstrap_frame(fuel_presenter, fuel_state);
+
+  bool saw_fuel_opaque = false;
+  for (std::size_t sy = 0; sy < 16U; ++sy) {
+    for (std::size_t sx = 0; sx < 16U; ++sx) {
+      const std::size_t byte_idx = sy * 2U + (sx / 8U);
+      const std::uint8_t bit = static_cast<std::uint8_t>(7U - (sx % 8U));
+      std::uint8_t expected = 0U;
+      for (std::size_t p = 0; p < 4U; ++p) {
+        if (((empty_fuel.planes[p][byte_idx] >> bit) & 0x1U) != 0U) {
+          expected |= static_cast<std::uint8_t>(1U << p);
+        }
+      }
+      const std::uint8_t got =
+          read_color_index(fuel_presenter.last_frame(), 40U + sx, 32U + sy);
+      const std::uint8_t bg = read_color_index(fuel_base_presenter.last_frame(),
+                                               40U + sx, 32U + sy);
+      if (expected != 0U) {
+        saw_fuel_opaque = true;
+        check(got == expected,
+              "empty fuel overlay opaque pixel must match SEG_STACK:0xAABE");
+      } else {
+        check(got == bg,
+              "empty fuel overlay transparent pixel must preserve background");
+      }
+    }
+  }
+  check(saw_fuel_opaque, "empty fuel sprite test must cover opaque pixels");
+  for (std::size_t py = 0; py < 16U; ++py) {
+    for (std::size_t px = 0; px < 8U; ++px) {
+      check(read_color_index(fuel_presenter.last_frame(), 40U + px, 48U + py) ==
+                read_color_index(fuel_base_presenter.last_frame(), 40U + px,
+                                 48U + py),
+            "empty fuel overlay must not draw fallback marker over the player");
+    }
+  }
+}
+
 } // namespace
 
 void run_bootstrap_wiring_tests() {
@@ -1663,4 +1779,5 @@ void run_bootstrap_wiring_tests() {
   test_render_loop_drives_live_frontend_lifecycle();
   test_render_bootstrap_frame_renders_fireball_in_scrolled_open_air_room();
   test_render_bootstrap_frame_renders_locked_door_key_above_player();
+  test_render_bootstrap_frame_renders_water_splash_and_empty_fuel_sprites();
 }

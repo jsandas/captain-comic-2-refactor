@@ -701,7 +701,8 @@ make_masked_sprite_from_16x16_image(const Ega4PlaneImage &img) {
 const MaskedSpriteRecord &
 get_masked_door_lock_overlay_sprite(std::uint16_t lock_ptr) {
   static const MaskedSpriteRecord kProhibitedSprite =
-      make_masked_sprite_from_16x16_image(get_door_lock_overlay_image(0x0287U));
+      make_masked_sprite_from_16x16_image(
+          get_door_lock_overlay_image(kProhibitedLockPtr));
   static const std::array<MaskedSpriteRecord, 11> kKeySprites = {{
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(0U)),
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(1U)),
@@ -716,7 +717,10 @@ get_masked_door_lock_overlay_sprite(std::uint16_t lock_ptr) {
       make_masked_sprite_from_16x16_image(get_hud_key_icon_image(10U)),
   }};
   static const MaskedSpriteRecord kEmpty{};
-  if (lock_ptr == 0x0287U) {
+  if (lock_ptr == kEmptyFuelHintPtr) {
+    return get_embedded_empty_fuel_sprite();
+  }
+  if (lock_ptr == kProhibitedLockPtr) {
     return kProhibitedSprite;
   }
   const auto key_index = key_index_for_door_lock_ptr(lock_ptr);
@@ -739,7 +743,10 @@ bool draw_timed_overlay_key_sprite(EgaPlanarSurface &frame,
   const auto vp = resolve_playfield_viewport(state, frame);
   const std::int32_t px = state.player.x - state.camera_x + x_offset;
   const std::int32_t py = state.player.y - 16 - state.camera_y + y_offset;
-  if (!is_sprite_in_viewport(px, py, 16, 16, vp.x, vp.y, vp.w, vp.h)) {
+  if (!is_sprite_in_viewport(px, py,
+                             static_cast<std::int32_t>(sprite.width_pixels),
+                             static_cast<std::int32_t>(sprite.height_rows),
+                             vp.x, vp.y, vp.w, vp.h)) {
     return true;
   }
 
@@ -1098,22 +1105,21 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     }
   }
 
-  // Render water splash overlay (ds:0x089e..0x08a2) when active.
+  // Render authentic 40x16 masked water splash overlay (SEG_STACK:0x48D6,
+  // ds:0x089e..0x08a2) when active (1000:2902..2919).
   if (state.player.splash_overlay.timer > 0U) {
-    const std::int32_t sx =
-        vp_x + (state.player.splash_overlay.x - state.camera_x);
-    const std::int32_t sy =
-        vp_y + (state.player.splash_overlay.y - state.camera_y);
-    for (std::int32_t dy = 0; dy < 4; ++dy) {
-      for (std::int32_t dx = 0; dx < 8; ++dx) {
-        if (((dx + dy) & 1) == 0) {
-          const std::int32_t px = sx + dx * 2;
-          const std::int32_t py = sy + dy * 2;
-          if (px >= vp_x && px < vp_x + vp_w && py >= vp_y &&
-              py < vp_y + vp_h) {
-            set_pixel(frame, px, py, 0x0BU);
-          }
-        }
+    const auto &splash = get_embedded_water_splash_sprite();
+    if (splash.width_pixels > 0U && splash.height_rows > 0U) {
+      const auto vp = resolve_playfield_viewport(state, frame);
+      const std::int32_t sx =
+          state.player.splash_overlay.x - state.camera_x + vp_x;
+      const std::int32_t sy =
+          state.player.splash_overlay.y - state.camera_y + vp_y;
+      if (is_sprite_in_viewport(sx, sy,
+                                static_cast<std::int32_t>(splash.width_pixels),
+                                static_cast<std::int32_t>(splash.height_rows),
+                                vp.x, vp.y, vp.w, vp.h)) {
+        gfx_blit_masked_sprite(frame, sx, sy, splash, vp);
       }
     }
   }

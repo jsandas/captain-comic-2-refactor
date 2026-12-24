@@ -1298,6 +1298,26 @@ void test_level_transition_loads_room_tilemap() {
          "level transition should load the new room tile width");
   expect(state.room_grid.tile_h == 3,
          "level transition should load the new room tile height");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.front() ==
+                 comic2::AudioEvent::LevelStart,
+         "edge room transition (play_level_start_audio == true) must queue "
+         "AudioEvent::LevelStart");
+
+  // Doorway transitions set play_level_start_audio = false so they do not
+  // overwrite the doorway sound with LevelStart.
+  state.audio.pending_events.clear();
+  state.flags.level_transition_pending = true;
+  state.pending_room_transition =
+      comic2::PendingRoomTransition{.target_room = 0,
+                                    .target_player_x = 0,
+                                    .target_level = std::nullopt,
+                                    .target_player_y = std::nullopt,
+                                    .play_level_start_audio = false};
+  (void)dispatcher.run_tick(state);
+  expect(state.audio.pending_events.empty(),
+         "doorway transition (play_level_start_audio == false) must not queue "
+         "AudioEvent::LevelStart");
   expect(state.room_grid.row_pointers == std::vector<std::uint16_t>{0, 4, 8},
          "level transition should build the row pointer table");
 }

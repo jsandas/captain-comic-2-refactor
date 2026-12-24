@@ -33,6 +33,11 @@ enum class AudioEvent {
   IntroFlashB,
   ItemActivate,
   TimedOverlayStart,
+  WaterSplashIn,
+  WaterSplashOut,
+  WaterfallDoor,
+  TeleportBeamIn,
+  TransientBreak,
 };
 
 const char *to_string(AudioEvent event) noexcept;
