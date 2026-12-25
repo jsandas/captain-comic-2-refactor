@@ -1089,19 +1089,71 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
   draw_room_event_anchor_sprite(frame, state, vp_x, vp_y);
 
   // Phase 10.1: draw the player above projectiles.
+  // During death_freeze_ticks (1000:27BA..27F4):
+  //   ticks 9..2: draw dematerialize frame (9 - ticks) % 4
+  //   tick 1: hide Comic before checkpoint respawn.
   if (should_render_player_sprite(state)) {
-    bool drew_player = false;
-    if (has_valid_player_sprite_sheet(state)) {
-      const std::size_t sprite_index = select_player_sprite_frame(state);
-      drew_player =
-          draw_level_sprite_record(frame, state, sprite_index, vp_x, vp_y);
+    if (state.player.death_freeze_ticks > 1U) {
+      const auto &demat_sprites =
+          state.player.is_swimming ? get_embedded_dematerialize_swim_sprites()
+                                   : get_embedded_dematerialize_stand_sprites();
+      if (!demat_sprites.empty()) {
+        const std::size_t frame_idx =
+            (state.player.death_freeze_ticks <= 9U
+                 ? static_cast<std::size_t>(9U -
+                                            state.player.death_freeze_ticks)
+                 : 0U) %
+            demat_sprites.size();
+        const auto &sprite = demat_sprites[frame_idx];
+        const auto vp = resolve_playfield_viewport(state, frame);
+        const std::int32_t px = state.player.x - state.camera_x + vp_x;
+        const std::int32_t py = state.player.y - state.camera_y + vp_y;
+        if (is_sprite_in_viewport(
+                px, py, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, px, py, sprite, vp);
+        }
+      }
+    } else if (state.player.death_freeze_ticks == 0U) {
+      bool drew_player = false;
+      if (has_valid_player_sprite_sheet(state)) {
+        const std::size_t sprite_index = select_player_sprite_frame(state);
+        drew_player =
+            draw_level_sprite_record(frame, state, sprite_index, vp_x, vp_y);
+      }
+      if (!drew_player && used_asset_background) {
+        drew_player =
+            draw_player_sprite_from_asset(frame, state, *asset, vp_x, vp_y);
+      }
+      if (!drew_player) {
+        draw_player_marker(frame, state, vp_x, vp_y);
+      }
     }
-    if (!drew_player && used_asset_background) {
-      drew_player =
-          draw_player_sprite_from_asset(frame, state, *asset, vp_x, vp_y);
-    }
-    if (!drew_player) {
-      draw_player_marker(frame, state, vp_x, vp_y);
+  }
+
+  // Render authentic 16x16 explosion/transient puff sprites (types 1..3,
+  // SEG_STACK:0x6A30..0x7006) when active (1000:31EB..326C).
+  {
+    const auto &puffs = get_embedded_explosion_puff_sprites();
+    if (puffs.size() >= 9U) {
+      const auto vp = resolve_playfield_viewport(state, frame);
+      for (const auto &eff : state.transient_tile_effects) {
+        if (eff.type < 1U || eff.type > 3U || eff.frame >= 3U) {
+          continue;
+        }
+        const std::size_t idx =
+            static_cast<std::size_t>(eff.type - 1U) * 3U + eff.frame;
+        const auto &sprite = puffs[idx];
+        const std::int32_t sx = eff.x - state.camera_x + vp_x;
+        const std::int32_t sy = eff.y - state.camera_y + vp_y;
+        if (is_sprite_in_viewport(
+                sx, sy, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
+        }
+      }
     }
   }
 
@@ -1206,6 +1258,7 @@ IntegratedLoopSummary run_integrated_bootstrap_loop(
     camera_update_y_follow_comic_clamped(
         state, vp_h,
         static_cast<std::int32_t>(state.room_grid.tile_h) * kTileSizePixels);
+    ent_build_room_monster_slots_for_viewport(state);
   }
   if (state.ui.persistence_dir.empty()) {
     state.ui.persistence_dir =

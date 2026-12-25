@@ -2875,6 +2875,19 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
             load_room_tilemap_from_asset_root(state, state.assets_root,
                                               state.current_level,
                                               state.current_room);
+            const std::int32_t vp_w =
+                state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
+            const std::int32_t vp_h =
+                state.bezel_frame.has_value() ? kPlayfieldHeight : 200;
+            camera_update_x_follow_comic_clamped(
+                state, vp_w,
+                static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
+                kCameraCenterOffsetX);
+            camera_update_y_follow_comic_clamped(
+                state, vp_h,
+                static_cast<std::int32_t>(state.room_grid.tile_h) * 16,
+                kCameraCenterOffsetY);
+            ent_build_room_monster_slots_for_viewport(state);
           }
           if (state.bezel_frame.has_value()) {
             // Display FRPAK.001 game UI + HUD for 1 tick first (1000:16F9..18DF

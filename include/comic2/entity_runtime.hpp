@@ -103,7 +103,18 @@ void ent_copy_descriptor_to_runtime_slot(const MappedObject12 &descriptor,
                                          std::uint16_t behavior_ptr,
                                          std::uint16_t &activation_toggle);
 
-void ent_deactivate_runtime_slot(RuntimeEntitySlot32 &slot);
+void ent_deactivate_and_reset_descriptor(RuntimeState &state,
+                                         RuntimeEntitySlot32 &slot);
+void ent_normalize_runtime_y_magnitudes(RuntimeState &state);
+void ent_copy_archetype_to_runtime_slot(RuntimeState &state,
+                                        std::size_t desc_idx,
+                                        RuntimeEntitySlot32 &slot);
+void ent_build_room_monster_slots_for_viewport(RuntimeState &state);
+void spawn_monster_explosion_puffs(RuntimeState &state, std::uint8_t puff_type,
+                                   std::int16_t x, std::int16_t y,
+                                   std::uint16_t w, std::uint16_t h);
+void spawn_boss_impact_spark(RuntimeState &state, std::int16_t proj_x,
+                             std::int16_t proj_y);
 
 bool collides_with_projectile(const RuntimeEntitySlot32 &slot,
                               const ProjectileState &projectile);

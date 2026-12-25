@@ -26,9 +26,26 @@ struct RoomEntitySpawnDef {
   std::uint16_t sprite_index = 0;
   std::uint16_t param_a = 0;
   std::uint16_t param_b = 0;
+  std::uint16_t desc_addr = 0;
 
   bool operator==(const RoomEntitySpawnDef &) const = default;
 };
+
+struct MonsterArchetypeDef {
+  std::uint16_t cs_ptr = 0;
+  std::uint16_t hitbox_w = 16;
+  std::uint16_t hitbox_h = 16;
+  std::uint16_t type_flags = 0;
+  std::uint16_t behavior_id = 0;
+  std::uint16_t idle_frames = 0;
+  std::uint16_t move_frames = 0;
+  std::vector<std::uint16_t> left_sprite_offsets;
+  std::vector<std::uint16_t> right_sprite_offsets;
+
+  bool operator==(const MonsterArchetypeDef &) const = default;
+};
+
+const MonsterArchetypeDef *find_monster_archetype(std::uint16_t cs_ptr);
 
 struct RoomDoorwayDef {
   std::int16_t x = 0;                  // +0x00

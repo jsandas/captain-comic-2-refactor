@@ -409,6 +409,7 @@ struct RuntimeState {
   std::vector<std::uint16_t> unlocked_door_ptrs; // unlocked door lock records
   std::vector<Ega4PlaneImage> level_tileset;
   std::vector<MaskedSpriteRecord> level_sprites;
+  std::vector<std::uint16_t> level_sprite_offsets;
   std::vector<std::uint8_t> level_script_bytes;
   std::vector<std::uint8_t> room_resource_bytes;
   std::vector<std::uint8_t> level_metadata_bytes;
@@ -456,6 +457,12 @@ struct RuntimeState {
   std::vector<MappedObject12> mapped_objects;
   std::vector<ActiveEntity8> active_entities;
   std::vector<RuntimeEntitySlot32> runtime_slots;
+  std::vector<RoomMonsterDescriptor> room_monsters; // List C (ds:0x06F8)
+  std::array<std::uint8_t, 15> stage_boss_alive = {
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}; // ds:0x0229..0x0237
+  std::uint8_t current_room_boss_alive = 1;         // ds:0x9A23
+  std::uint8_t boss_hp = 0;                         // ds:0x9A22
+  std::uint8_t active_monster_count = 0;            // ds:0x9A24
   EntityActivationState activation_state;
   std::uint16_t activation_toggle = 1;
 

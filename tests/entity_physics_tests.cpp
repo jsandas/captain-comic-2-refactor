@@ -353,8 +353,8 @@ void test_authentic_physics_probe_helpers() {
   slot.param_b = 4;
   const bool hit_y = comic2::ent_move_y_with_probe_and_bounce(state, slot);
   expect(hit_y, "floor collision must bounce");
-  expect(slot.y == 64 && slot.param_b == -4,
-         "bounced y snapped and velocity negated");
+  expect(slot.y == 60 && slot.param_b == -4,
+         "1000:5B7B bounce negates velocity without snapping y");
 
   // 6. ent_set_horizontal_chase_direction_to_comic
   state.comic_x = 80;
@@ -496,6 +496,119 @@ void test_monster_bouncer_subtypes_7b_to_7f() {
   }
 }
 
+void test_tall_probe_and_water_range_and_fixed_ai_behaviors() {
+  // 1. Tall monster (hitbox_h = 24) blocked by upper-row wall (1000:5C27).
+  {
+    auto g = make_grid();
+    g.tile_data[3 * 16 + 8] = 0xFF; // clear lower row
+    g.tile_data[2 * 16 + 8] = 0x01; // block ONLY upper row (y 32..47)
+    auto ctx = make_ctx(g);
+    comic2::RuntimeEntitySlot32 s{};
+    s.hitbox_w = 16;
+    s.hitbox_h = 24;
+    s.x = 112;
+    s.y = 32; // lower probe_y = 32+24-8 = 48 (row 3 open); upper = 32 (row 2
+              // solid)
+    expect(comic2::ent_probe_x_collision_strict(ctx, s, 128),
+           "tall monster must be blocked by upper-body wall tile (5BF7)");
+    s.hitbox_h = 16;
+    s.y = 40; // single probe at y=48 (row 3 open)
+    expect(!comic2::ent_probe_x_collision_strict(ctx, s, 128),
+           "short monster should only probe lower row");
+  }
+
+  // 2. Water-range bounds (threshold_range) in 5C3E and 5B7B/5CA1.
+  {
+    auto g = make_grid();
+    g.tile_data[3 * 16 + 8] = 0x10; // above threshold_range (0x08)
+    g.tile_data[5 * 16 + 2] = 0x10; // floor above threshold_range
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.room_grid = g;
+    state.grid = &state.room_grid;
+    state.threshold_up = 1;
+    state.threshold_down = 1;
+    state.threshold_range = 8;
+    state.camera_x = 0;
+    state.camera_y = 0;
+    comic2::RuntimeEntitySlot32 s{};
+    s.hitbox_w = 16;
+    s.hitbox_h = 16;
+    s.x = 112;
+    s.y = 48;
+    expect(comic2::ent_probe_x_collision_range(state, s, 8),
+           "5C3E must treat tiles > threshold_range as solid");
+    s.x = 32;
+    s.y = 64;
+    s.param_b = 4;
+    expect(comic2::ent_move_y_with_probe_and_bounce(state, s) &&
+               s.param_b == -4 && s.y == 64,
+           "5B7B/5CA1 must bounce off tiles > threshold_range without snap");
+  }
+
+  // 3. 1000:5CCF returns abs(dx) and sets dir_toggle = 2 when slot.x ==
+  // comic_x.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.comic_x = 100;
+    comic2::RuntimeEntitySlot32 s{};
+    s.x = 100;
+    expect(comic2::ent_set_horizontal_chase_direction_to_comic(state, s) == 0 &&
+               s.dir_toggle == 2U,
+           "5CCF must return 0 and face left when slot.x == comic_x");
+  }
+
+  // 4. Fixed AI handlers: Beh 6 turn-only tick, Beh 21 edge push & vy clamp,
+  //    Beh 22 phase 1->2 transition.
+  {
+    auto g = make_grid();
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.room_grid = g;
+    state.grid = &state.room_grid;
+    state.threshold_up = 1;
+    state.threshold_down = 1;
+    state.camera_x = 0;
+    state.camera_y = 0;
+
+    // Beh 6 turn-only tick
+    comic2::RuntimeEntitySlot32 b6{};
+    b6.hitbox_w = 16;
+    b6.hitbox_h = 16;
+    b6.x = 100;
+    b6.y = 40;
+    b6.dir_toggle = 1; // facing right while comic is left
+    state.comic_x = 60;
+    state.comic_y = 40;
+    comic2::ent_execute_authentic_asm_behavior(state, b6, 6);
+    expect(b6.dir_toggle == 2U && b6.x == 100,
+           "Beh 6 must only turn without moving X when facing changes");
+
+    // Beh 21: clamp param_b >= 2 down to 1 when not blocked.
+    comic2::RuntimeEntitySlot32 b21{};
+    b21.hitbox_w = 16;
+    b21.hitbox_h = 16;
+    b21.x = 100;
+    b21.y = 40;
+    b21.param_b = 5;
+    comic2::ent_execute_authentic_asm_behavior(state, b21, 21);
+    expect(b21.param_b == 2,
+           "Beh 21 clamps param_b>=2 to 1 before 5A99 increments to 2");
+
+    // Beh 22: Phase 1 -> 2 when comic is opposite original dir and >= 32px.
+    comic2::RuntimeEntitySlot32 b22{};
+    b22.hitbox_w = 16;
+    b22.hitbox_h = 16;
+    b22.x = 100;
+    b22.y = 40;
+    b22.dir_toggle = 1;
+    b22.unknown_1c = 1;
+    state.comic_x = 40;
+    state.comic_y = 64;
+    comic2::ent_execute_authentic_asm_behavior(state, b22, 22);
+    expect(b22.unknown_1c == 2U && b22.dir_toggle == 1U,
+           "Beh 22 must enter phase 2 while preserving orig_dir");
+  }
+}
+
 } // namespace
 
 void run_entity_physics_tests() {
@@ -509,4 +622,5 @@ void run_entity_physics_tests() {
   test_move_y_threshold_range_fallback();
   test_authentic_physics_probe_helpers();
   test_monster_bouncer_subtypes_7b_to_7f();
+  test_tall_probe_and_water_range_and_fixed_ai_behaviors();
 }

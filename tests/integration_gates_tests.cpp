@@ -2713,20 +2713,37 @@ void test_gate_16d_continuous_pit_sound_streams() {
   expect(driver.tick() == 0x12E0u, "Gate 16-D: tick 7 must output 0x12E0");
   expect(driver.tick() == 0x12E0u, "Gate 16-D: tick 8 must output 0x12E0");
 
-  // Preempt mid-stream with higher-priority BossDamage (DS:0x9A3D, prio 8)
-  const auto boss_hit =
-      comic2::make_stream_for_event(comic2::AudioEvent::BossDamage);
-  driver.play(boss_hit, boss_hit.priority);
+  // Preempt mid-stream with higher-priority Hit (DS:0x9A3D, prio 8, 1000:4DD5)
+  const auto player_hit =
+      comic2::make_stream_for_event(comic2::AudioEvent::Hit);
+  driver.play(player_hit, player_hit.priority);
   expect(driver.current_priority() == 8U,
-         "Gate 16-D: BossDamage must preempt MainMenuTheme with priority 8");
+         "Gate 16-D: Hit must preempt MainMenuTheme with priority 8");
   expect(driver.tick() == 0x3000u && driver.tick() == 0x3000u,
-         "Gate 16-D: BossDamage note 0 must hold 0x3000 for 2 ticks");
+         "Gate 16-D: Hit note 0 must hold 0x3000 for 2 ticks");
   expect(driver.tick() == 0x3800u && driver.tick() == 0x3800u,
-         "Gate 16-D: BossDamage note 1 must hold 0x3800 for 2 ticks");
+         "Gate 16-D: Hit note 1 must hold 0x3800 for 2 ticks");
   expect(driver.tick() == 0x4000u && driver.tick() == 0x4000u,
-         "Gate 16-D: BossDamage note 2 must hold 0x4000 for 2 ticks");
+         "Gate 16-D: Hit note 2 must hold 0x4000 for 2 ticks");
   expect(driver.tick() == 0U && !driver.is_playing(),
-         "Gate 16-D: BossDamage stream must terminate cleanly after 6 ticks");
+         "Gate 16-D: Hit stream must terminate cleanly after 6 ticks");
+
+  expect(comic2::get_sound_offset_for_event(comic2::AudioEvent::Hit) == 0x9A3Du,
+         "Gate 16-D: Hit must map to DS:0x9A3D");
+  expect(comic2::get_sound_offset_for_event(
+             comic2::AudioEvent::PlayerDematerialize) == 0x9A4Du,
+         "Gate 16-D: PlayerDematerialize must map to DS:0x9A4D");
+  expect(comic2::get_sound_offset_for_event(comic2::AudioEvent::Death) ==
+             0x969Au,
+         "Gate 16-D: Death must map to DS:0x969A");
+  expect(comic2::get_sound_offset_for_event(comic2::AudioEvent::EnemyHit) ==
+                 0x9A31u &&
+             comic2::get_sound_offset_for_event(
+                 comic2::AudioEvent::BossDamage) == 0x9A31u,
+         "Gate 16-D: EnemyHit and BossDamage must map to DS:0x9A31");
+  expect(comic2::get_sound_offset_for_event(comic2::AudioEvent::EnemyDefeat) ==
+             0x9A25u,
+         "Gate 16-D: EnemyDefeat must map to DS:0x9A25");
 
   // 2. Verify continuous ~18.2 Hz PIT stream advancement across game frames in
   // run_render_loop (2 PIT ticks per frame).
@@ -2881,16 +2898,14 @@ void test_gate_16e_all_15_levels_catalog_and_room_verification() {
         expect(static_cast<std::size_t>(tile_id) < state.level_tileset.size(),
                "Gate 16-E: all room tile IDs must be within tileset bounds");
       }
-      expect(!state.mapped_objects.empty() &&
-                 state.active_entities.size() == state.mapped_objects.size(),
-             "Gate 16-E: room must populate valid MappedObject12 entity "
-             "spawns");
-      for (const auto &obj : state.mapped_objects) {
-        expect(obj.state_flags != 0U && obj.state_flags <= 33U &&
-                   obj.state_flags != comic2::kBehaviorGem &&
-                   obj.state_flags != comic2::kBehaviorPowerup,
-               "Gate 16-E: synthesized MappedObject12 must carry a non-zero "
-               "active behavior state");
+      expect(state.active_entities.size() == state.mapped_objects.size(),
+             "Gate 16-E: active_entities must match mapped_objects");
+      for (const auto &m : state.room_monsters) {
+        const auto *arch = comic2::find_monster_archetype(m.archetype_ptr);
+        expect(arch != nullptr && arch->behavior_id != 0U &&
+                   arch->behavior_id <= 33U,
+               "Gate 16-E: every List C room monster must resolve to a valid "
+               "MonsterArchetypeDef with behavior_id 1..33");
       }
 
       if (tuple->has_script()) {
@@ -3057,6 +3072,7 @@ void test_gate_16e_end_to_end_live_frontend_playthrough() {
   reloaded.ui.room_event_modal_active = false;
   reloaded.ui.room_event_consumed = true;
   reloaded.transition_state.player_frozen = false;
+  reloaded.room_monsters.clear();
   reloaded.runtime_slots.assign(1U, comic2::RuntimeEntitySlot32{});
   auto &boss = reloaded.runtime_slots[0];
   boss.hitbox_w = 16;

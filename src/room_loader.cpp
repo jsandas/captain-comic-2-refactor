@@ -30,18 +30,46 @@ std::uint16_t read_u16(std::span<const std::uint8_t> bytes, std::size_t off) {
   return static_cast<std::uint16_t>(bytes[off] | (bytes[off + 1] << 8));
 }
 
+void populate_room_monsters_from_level_data(RuntimeState &state) {
+  state.room_monsters.clear();
+  if (state.level_data == nullptr ||
+      state.current_room >= state.level_data->active_enemies.size()) {
+    return;
+  }
+  const auto &enemies = state.level_data->active_enemies[state.current_room];
+  state.room_monsters.reserve(enemies.size());
+  for (const auto &enemy : enemies) {
+    RoomMonsterDescriptor desc{};
+    desc.orig_x = enemy.x;
+    desc.orig_y = enemy.y;
+    desc.archetype_ptr = enemy.flags;
+    desc.state_word = enemy.sprite_index;
+    desc.cur_x = enemy.x;
+    desc.cur_y = enemy.y;
+    desc.desc_addr = enemy.desc_addr;
+    state.room_monsters.push_back(desc);
+  }
+}
+
 void hydrate_entity_runtime_for_room(RuntimeState &state) {
   state.active_entities.clear();
   state.runtime_slots.clear();
   state.activation_state = EntityActivationState{};
 
-  if (state.mapped_objects.empty()) {
+  if (!state.mapped_objects.empty()) {
+    ent_build_room_entity_list(state.mapped_objects, state.current_room,
+                               state.current_level, state.active_entities,
+                               state.activation_state);
+  }
+
+  if (!state.room_monsters.empty()) {
+    ent_build_room_monster_slots_for_viewport(state);
     return;
   }
 
-  ent_build_room_entity_list(state.mapped_objects, state.current_room,
-                             state.current_level, state.active_entities,
-                             state.activation_state);
+  if (state.mapped_objects.empty()) {
+    return;
+  }
 
   const EntityViewportBounds viewport{};
   ent_build_runtime_slots_for_viewport(
@@ -122,14 +150,17 @@ bool try_load_level_tileset_for_root(RuntimeState &state,
   state.has_loaded_tile_thresholds = true;
 
   state.level_sprites.clear();
+  state.level_sprite_offsets.clear();
   if (!tuple->sprite_sheet_filename.empty()) {
     const auto sprite_path = root / tuple->sprite_sheet_filename;
     if (const auto sprite_bytes = load_file_bytes(sprite_path);
         sprite_bytes.has_value()) {
-      if (const auto decoded_sprites = decode_masked_sprite_sheet(
-              std::span<const std::uint8_t>(*sprite_bytes));
+      std::vector<std::uint16_t> offsets;
+      if (const auto decoded_sprites = decode_masked_sprite_sheet_with_offsets(
+              std::span<const std::uint8_t>(*sprite_bytes), offsets);
           decoded_sprites.has_value() && !decoded_sprites->empty()) {
         state.level_sprites = *decoded_sprites;
+        state.level_sprite_offsets = std::move(offsets);
       }
     }
   }
@@ -491,69 +522,36 @@ resolve_synthesized_entity_behavior_state(std::uint16_t descriptor_ptr) {
 std::vector<MappedObject12>
 build_mapped_objects_from_level_data(const LevelRuntimeData *level_data,
                                      std::uint16_t level, std::uint16_t room) {
+  (void)level_data;
   std::vector<MappedObject12> objects;
-  if (level_data == nullptr) {
-    return objects;
-  }
 
-  if (room < level_data->active_enemies.size()) {
-    for (const auto &enemy : level_data->active_enemies[room]) {
-      MappedObject12 obj{};
-      obj.room_x = room;
-      obj.room_y = level;
-      obj.descriptor_ptr = enemy.flags != 0U ? enemy.flags : 0x8000U;
-      obj.state_flags =
-          resolve_synthesized_entity_behavior_state(obj.descriptor_ptr);
-      obj.world_x = static_cast<std::uint16_t>(enemy.x);
-      obj.world_y = static_cast<std::uint16_t>(enemy.y);
-      objects.push_back(obj);
-    }
-  }
-
-  if (objects.empty() && room < level_data->special_entities.size()) {
-    for (const auto &special : level_data->special_entities[room]) {
-      if (special.x == 0 && special.y == 0 && special.flags == 0) {
-        continue;
-      }
-      MappedObject12 obj{};
-      obj.room_x = room;
-      obj.room_y = level;
-      obj.descriptor_ptr = special.flags != 0U ? special.flags : 0x8000U;
-      obj.state_flags =
-          resolve_synthesized_entity_behavior_state(obj.descriptor_ptr);
-      obj.world_x = static_cast<std::uint16_t>(special.x);
-      obj.world_y = static_cast<std::uint16_t>(special.y);
-      objects.push_back(obj);
-    }
-  }
-
-  if (objects.empty()) {
-    // Authentic static mapped object entries from CS:0x0AF0 (GAME.000) for
-    // rooms whose items live exclusively in the global mapped object table.
-    if (level == 1U && room == 7U) {
-      const std::uint16_t state_flags =
-          resolve_synthesized_entity_behavior_state(0x9E04U);
-      objects.push_back(MappedObject12{.room_x = room,
-                                       .room_y = level,
-                                       .descriptor_ptr = 0x9E04U,
-                                       .state_flags = state_flags,
-                                       .world_x = 96U,
-                                       .world_y = 128U});
-      objects.push_back(MappedObject12{.room_x = room,
-                                       .room_y = level,
-                                       .descriptor_ptr = 0x9E04U,
-                                       .state_flags = state_flags,
-                                       .world_x = 96U,
-                                       .world_y = 48U});
-    } else if (level == 9U && room == 1U) {
-      objects.push_back(MappedObject12{
-          .room_x = room,
-          .room_y = level,
-          .descriptor_ptr = 0xB286U,
-          .state_flags = resolve_synthesized_entity_behavior_state(0xB286U),
-          .world_x = 1952U,
-          .world_y = 32U});
-    }
+  // Authentic static mapped object entries from CS:0x0AF0 (GAME.000) for
+  // rooms whose items live exclusively in the global mapped object table.
+  // Enemies (List C) live in state.room_monsters; doorways (List A) are NOT
+  // entities.
+  if (level == 1U && room == 7U) {
+    const std::uint16_t state_flags =
+        resolve_synthesized_entity_behavior_state(0x9E04U);
+    objects.push_back(MappedObject12{.room_x = room,
+                                     .room_y = level,
+                                     .descriptor_ptr = 0x9E04U,
+                                     .state_flags = state_flags,
+                                     .world_x = 96U,
+                                     .world_y = 128U});
+    objects.push_back(MappedObject12{.room_x = room,
+                                     .room_y = level,
+                                     .descriptor_ptr = 0x9E04U,
+                                     .state_flags = state_flags,
+                                     .world_x = 96U,
+                                     .world_y = 48U});
+  } else if (level == 9U && room == 1U) {
+    objects.push_back(MappedObject12{
+        .room_x = room,
+        .room_y = level,
+        .descriptor_ptr = 0xB286U,
+        .state_flags = resolve_synthesized_entity_behavior_state(0xB286U),
+        .world_x = 1952U,
+        .world_y = 32U});
   }
 
   return objects;
@@ -649,9 +647,11 @@ bool load_room_tilemap_from_resource_buffer(RuntimeState &state,
     const auto mapped_objects = decode_room_mapped_objects(decoded.bytes);
     state.mapped_objects =
         mapped_objects.value_or(std::vector<MappedObject12>{});
+    state.room_monsters.clear();
   } else {
     state.mapped_objects =
         build_mapped_objects_from_level_data(state.level_data, level, room);
+    populate_room_monsters_from_level_data(state);
   }
   hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);
@@ -715,9 +715,11 @@ bool load_room_tilemap_from_resource_file(
     const auto mapped_objects = decode_room_mapped_objects(decoded.bytes);
     state.mapped_objects =
         mapped_objects.value_or(std::vector<MappedObject12>{});
+    state.room_monsters.clear();
   } else {
     state.mapped_objects =
         build_mapped_objects_from_level_data(state.level_data, level, room);
+    populate_room_monsters_from_level_data(state);
   }
   hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);

@@ -17,6 +17,7 @@ enum class AudioEvent {
   Hit,
   Pickup,
   Death,
+  PlayerDematerialize,
   LevelStart,
   DoorOpen,
   Teleport,
@@ -78,8 +79,9 @@ constexpr std::uint16_t kSoundOffsetSpecialRoomItem = 0x99A4u;
 constexpr std::uint16_t kSoundOffsetSpecialEvent = 0x99ECu;
 constexpr std::uint16_t kSoundOffsetEnemyDefeat = 0x9A25u;
 constexpr std::uint16_t kSoundOffsetEnemyHit = 0x9A31u;
-constexpr std::uint16_t kSoundOffsetBossDamage = 0x9A3Du;
-constexpr std::uint16_t kSoundOffsetPlayerHurt = 0x9A4Du;
+constexpr std::uint16_t kSoundOffsetBossDamage = 0x9A31u;
+constexpr std::uint16_t kSoundOffsetPlayerHurt = 0x9A3Du;
+constexpr std::uint16_t kSoundOffsetPlayerDematerialize = 0x9A4Du;
 constexpr std::uint16_t kSoundOffsetPlayerShoot = 0x9A80u;
 constexpr std::uint16_t kSoundOffsetMainMenuTheme = 0x9D3Fu;
 constexpr std::uint16_t kSoundOffsetModalPromptBeep = 0xAAC0u;

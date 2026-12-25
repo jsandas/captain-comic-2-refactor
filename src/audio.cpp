@@ -203,12 +203,14 @@ get_authentic_sound_table() {
               0x9A31u,
               2u,
               {0x1000u, 0x0001u, 0x0800u, 0x0001u, 0x0000u, 0x0000u}},
-          // [24] DS:0x9A3D (data_0:0x2144D) - BossDamage (priority 8)
+          // [24] DS:0x9A3D (data_0:0x2144D) - PlayerHurt (priority 8,
+          // 1000:4DD5)
           SoundTableRecord{0x9A3Du,
                            8u,
                            {0x3000u, 0x0002u, 0x3800u, 0x0002u, 0x4000u,
                             0x0002u, 0x0000u, 0x0000u}},
-          // [25] DS:0x9A4D (data_0:0x2145D) - PlayerHurt (priority 9)
+          // [25] DS:0x9A4D (data_0:0x2145D) - PlayerDematerialize (priority 9,
+          // 1000:4E05 / 1000:38F5)
           SoundTableRecord{0x9A4Du, 9u, {0x3000u, 0x0001u, 0x3800u, 0x0001u,
                                          0x4000u, 0x0001u, 0x0800u, 0x0001u,
                                          0x1000u, 0x0001u, 0x1800u, 0x0001u,
@@ -874,6 +876,8 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
     return kSoundOffsetPlayerShoot;
   case AudioEvent::Hit:
     return kSoundOffsetPlayerHurt;
+  case AudioEvent::PlayerDematerialize:
+    return kSoundOffsetPlayerDematerialize;
   case AudioEvent::EnemyHit:
     return kSoundOffsetEnemyHit;
   case AudioEvent::EnemyDefeat:
@@ -1222,6 +1226,8 @@ const char *to_string(AudioEvent event) noexcept {
     return "Pickup";
   case AudioEvent::Death:
     return "Death";
+  case AudioEvent::PlayerDematerialize:
+    return "PlayerDematerialize";
   case AudioEvent::LevelStart:
     return "LevelStart";
   case AudioEvent::DoorOpen:

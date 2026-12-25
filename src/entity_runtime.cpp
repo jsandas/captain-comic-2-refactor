@@ -8,13 +8,12 @@
 #include "comic2/audio.hpp"
 #include "comic2/entity_physics.hpp"
 #include "comic2/game_state.hpp"
+#include "comic2/level_data.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
 
 namespace {
-constexpr std::int16_t kPlayerHitboxWidth = 16;
-constexpr std::int16_t kPlayerHitboxHeight = 32;
 constexpr std::uint8_t kInvulnerabilityTicks = 12;
 [[maybe_unused]] constexpr std::uint16_t kBehaviorChaseValue = kBehaviorChase;
 [[maybe_unused]] constexpr std::uint16_t kBehaviorBounceValue = kBehaviorBounce;
@@ -134,32 +133,69 @@ const std::array<BehaviorFn, 8> kBehaviorTable = {
 
 bool collides_with_player(const RuntimeEntitySlot32 &slot,
                           const RuntimeState &state) {
-  const std::int16_t player_w =
-      state.player.is_swimming ? 32 : kPlayerHitboxWidth;
-  const std::int16_t player_h =
-      state.player.is_swimming ? 16 : kPlayerHitboxHeight;
-  const std::int16_t player_left = state.player.x;
-  const std::int16_t player_top = state.player.y;
-  const std::int16_t player_right =
-      static_cast<std::int16_t>(player_left + player_w);
-  const std::int16_t player_bottom =
-      static_cast<std::int16_t>(player_top + player_h);
+  // Exact DOS player hitbox insets (1000:5031..508F):
+  // Standing: [x+1, x+15) x [y+2, y+32)
+  // Swimming: [x+2, x+30) x [y+1, y+15)
+  const std::int16_t player_left = static_cast<std::int16_t>(
+      state.player.x + (state.player.is_swimming ? 2 : 1));
+  const std::int16_t player_right = static_cast<std::int16_t>(
+      state.player.x + (state.player.is_swimming ? 30 : 15));
+  const std::int16_t player_top = static_cast<std::int16_t>(
+      state.player.y + (state.player.is_swimming ? 1 : 2));
+  const std::int16_t player_bottom = static_cast<std::int16_t>(
+      state.player.y + (state.player.is_swimming ? 15 : 32));
 
   const std::int16_t slot_w = slot.hitbox_w > 0 ? slot.hitbox_w : 16;
   const std::int16_t slot_h = slot.hitbox_h > 0 ? slot.hitbox_h : 16;
   const std::int16_t slot_left = slot.x;
   const std::int16_t slot_top = slot.y;
-  const std::int16_t slot_right = slot_left + slot_w;
-  const std::int16_t slot_bottom = slot_top + slot_h;
+  const std::int16_t slot_right = static_cast<std::int16_t>(slot_left + slot_w);
+  const std::int16_t slot_bottom = static_cast<std::int16_t>(slot_top + slot_h);
 
   return (slot_right > player_left) && (slot_left < player_right) &&
          (slot_bottom > player_top) && (slot_top < player_bottom);
 }
 
+bool is_monster_in_viewport(std::int16_t x, std::int16_t y, std::uint16_t w,
+                            std::uint16_t h, std::int16_t cam_x,
+                            std::int16_t cam_y) {
+  // Exact DOS viewport intersection (1000:4A20..4A41, 4B92..4BB3, 4F4C..4F6D):
+  // x >= cam_x && x + w <= cam_x + 0xD0 && y < cam_y + 0xA0 && y + h > cam_y
+  const std::int16_t view_right =
+      static_cast<std::int16_t>(cam_x + kEntityViewportWidth);
+  const std::int16_t view_bottom =
+      static_cast<std::int16_t>(cam_y + kEntityViewportHeight);
+  return x >= cam_x && static_cast<std::int32_t>(x) + w <= view_right &&
+         y<view_bottom &&static_cast<std::int32_t>(y) + h> cam_y;
+}
+
+RoomMonsterDescriptor *find_slot_descriptor(RuntimeState &state,
+                                            const RuntimeEntitySlot32 &slot) {
+  if (slot.mapped_object_ptr == 0U || slot.mapped_object_ptr == 0xFFFFU) {
+    return nullptr;
+  }
+  const std::size_t idx = static_cast<std::size_t>(slot.mapped_object_ptr - 1U);
+  if (idx >= state.room_monsters.size()) {
+    return nullptr;
+  }
+  return &state.room_monsters[idx];
+}
+
+void dec_active_monster_count(RuntimeState &state) {
+  if (state.active_monster_count > 0U) {
+    --state.active_monster_count;
+  }
+}
+
+bool is_authentic_monster_slot(const RuntimeState &,
+                               const RuntimeEntitySlot32 &slot) {
+  return slot.unknown_0c != 0U;
+}
+
 } // namespace
 
 bool is_runtime_slot_active(const RuntimeEntitySlot32 &slot) {
-  return slot.mapped_object_ptr != 0;
+  return slot.behavior_state != 0U || slot.mapped_object_ptr != 0U;
 }
 
 void deactivate_runtime_slot(RuntimeEntitySlot32 &slot) {
@@ -168,8 +204,172 @@ void deactivate_runtime_slot(RuntimeEntitySlot32 &slot) {
   slot.type_flags = 0;
 }
 
-void ent_deactivate_runtime_slot(RuntimeEntitySlot32 &slot) {
-  deactivate_runtime_slot(slot);
+void ent_deactivate_and_reset_descriptor(RuntimeState &state,
+                                         RuntimeEntitySlot32 &slot) {
+  // 1000:4C06..4C24
+  slot.behavior_state = 0U;
+  if (auto *desc = find_slot_descriptor(state, slot); desc != nullptr) {
+    desc->state_word =
+        static_cast<std::uint16_t>((desc->state_word & 0xFF00U) | 0x0002U);
+    desc->cur_x = desc->orig_x;
+    desc->cur_y = desc->orig_y;
+  }
+  slot.mapped_object_ptr = 0U;
+}
+
+void ent_normalize_runtime_y_magnitudes(RuntimeState &state) {
+  // 1000:48D4..48EC: convert negative Y values in active room entities back
+  // to positive magnitudes so boss reward items become visible.
+  for (auto &ent : state.active_entities) {
+    if (ent.y < 0) {
+      ent.y = static_cast<std::int16_t>(-ent.y);
+    }
+  }
+  for (auto &obj : state.mapped_objects) {
+    if (obj.room_x == state.current_room && obj.room_y == state.current_level &&
+        static_cast<std::int16_t>(obj.world_y) < 0) {
+      obj.world_y =
+          static_cast<std::uint16_t>(-static_cast<std::int16_t>(obj.world_y));
+    }
+  }
+}
+
+void spawn_monster_explosion_puffs(RuntimeState &state, std::uint8_t puff_type,
+                                   std::int16_t x, std::int16_t y,
+                                   std::uint16_t w, std::uint16_t h) {
+  // 1000:4C2B..4C81 (type 2, fireball kill) & 1000:4D79..4DCF (type 3, contact)
+  std::int16_t rem_h = static_cast<std::int16_t>(h);
+  std::int16_t cur_y = y;
+  const std::int16_t puff_x =
+      static_cast<std::int16_t>(x + (static_cast<std::int16_t>(w) - 16) / 2);
+
+  while (true) {
+    auto it = std::find_if(
+        state.transient_tile_effects.begin(),
+        state.transient_tile_effects.end(),
+        [](const TransientTileEffect &eff) { return eff.type == 0U; });
+    if (it == state.transient_tile_effects.end()) {
+      break;
+    }
+    it->type = puff_type;
+    it->replacement_tile = 0U;
+    it->frame = 0U;
+    it->x = puff_x;
+    it->y = cur_y;
+
+    if (rem_h <= 16) {
+      break;
+    }
+    rem_h = static_cast<std::int16_t>(rem_h - 16);
+    cur_y = static_cast<std::int16_t>(cur_y + rem_h);
+    if (rem_h > 16) {
+      rem_h = 16;
+    }
+  }
+}
+
+void spawn_boss_impact_spark(RuntimeState &state, std::int16_t proj_x,
+                             std::int16_t proj_y) {
+  // 1000:4CC3..4CF2
+  auto it = std::find_if(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [](const TransientTileEffect &eff) { return eff.type == 0U; });
+  if (it == state.transient_tile_effects.end()) {
+    return;
+  }
+  it->type = 2U;
+  it->replacement_tile = 0U;
+  it->frame = 2U;
+  it->x = static_cast<std::int16_t>(proj_x - 4);
+  it->y = static_cast<std::int16_t>(proj_y - 4);
+}
+
+void ent_copy_archetype_to_runtime_slot(RuntimeState &state,
+                                        std::size_t desc_idx,
+                                        RuntimeEntitySlot32 &slot) {
+  // 1000:4A70..4AE2
+  if (desc_idx >= state.room_monsters.size()) {
+    return;
+  }
+  auto &desc = state.room_monsters[desc_idx];
+  const auto *arch = find_monster_archetype(desc.archetype_ptr);
+  if (arch == nullptr) {
+    return;
+  }
+
+  slot.hitbox_w = arch->hitbox_w;
+  slot.hitbox_h = arch->hitbox_h;
+  slot.type_flags = arch->type_flags;
+  slot.behavior_state = arch->behavior_id;
+  slot.anim_span = arch->idle_frames;
+  slot.anim_period = arch->move_frames;
+  slot.unknown_0c = desc.archetype_ptr;
+  slot.unknown_0e = desc.desc_addr;
+  slot.x = desc.cur_x;
+  slot.y = desc.cur_y;
+  slot.param_a = 0;
+  slot.param_b = 0;
+  slot.anim_tick = 0U;
+  slot.unknown_1c = 0U;
+  slot.mapped_object_ptr = static_cast<std::uint16_t>(desc_idx + 1U);
+  slot.dir_toggle = state.activation_toggle;
+  state.activation_toggle ^= 3U;
+  if (state.activation_toggle != 1U && state.activation_toggle != 2U) {
+    state.activation_toggle = 1U;
+  }
+  desc.state_word =
+      static_cast<std::uint16_t>((desc.state_word & 0xFF00U) | 0x0001U);
+
+  if (((slot.type_flags >> 8U) & 0xFFU) == 1U) {
+    if (state.current_room_boss_alive != 1U) {
+      slot.x = -1;
+    } else if (state.boss_hp == 0U) {
+      state.boss_hp = static_cast<std::uint8_t>(slot.type_flags & 0xFFU);
+    }
+  }
+  ++state.active_monster_count;
+}
+
+void ent_build_room_monster_slots_for_viewport(RuntimeState &state) {
+  // 1000:49AD..4A6F
+  state.boss_hp = 0U;
+  state.active_monster_count = 0U;
+  state.current_room_boss_alive =
+      (state.current_level < state.stage_boss_alive.size())
+          ? state.stage_boss_alive[state.current_level]
+          : 0U;
+  if (state.current_room_boss_alive != 1U) {
+    ent_normalize_runtime_y_magnitudes(state);
+  }
+
+  for (auto &desc : state.room_monsters) {
+    desc.state_word = static_cast<std::uint16_t>(desc.state_word & 0xFF00U);
+    desc.cur_x = desc.orig_x;
+    desc.cur_y = desc.orig_y;
+  }
+
+  state.runtime_slots.assign(6, RuntimeEntitySlot32{});
+  const std::int16_t cam_x = static_cast<std::int16_t>(state.camera_x);
+  const std::int16_t cam_y = static_cast<std::int16_t>(state.camera_y);
+
+  std::size_t slot_index = 0U;
+  for (std::size_t desc_idx = 0U;
+       desc_idx < state.room_monsters.size() && slot_index < 6U; ++desc_idx) {
+    const auto &desc = state.room_monsters[desc_idx];
+    const auto *arch = find_monster_archetype(desc.archetype_ptr);
+    if (arch == nullptr) {
+      continue;
+    }
+    if (is_monster_in_viewport(desc.cur_x, desc.cur_y, arch->hitbox_w,
+                               arch->hitbox_h, cam_x, cam_y)) {
+      ent_copy_archetype_to_runtime_slot(state, desc_idx,
+                                         state.runtime_slots[slot_index]);
+      ++slot_index;
+    }
+  }
+
+  state.activation_state.first_active_slot = 0U;
+  state.activation_state.active_count = static_cast<std::uint8_t>(slot_index);
 }
 
 void prune_inactive_runtime_slots(std::vector<RuntimeEntitySlot32> &slots) {
@@ -576,13 +776,18 @@ void ent_execute_authentic_asm_behavior(GameState &state,
   case 4: { // 1000:51F9 - Behavior 4: Timid Follower
     const bool landed = ent_apply_gravity_and_move_y(state, slot);
     if (!landed || slot.param_b != 0) {
+      const std::uint16_t saved_dir = slot.dir_toggle;
       ent_move_x_and_bounce(ctx, slot, 4);
+      slot.dir_toggle = saved_dir;
     } else {
       const std::int16_t dx = static_cast<std::int16_t>(slot.x - state.comic_x);
       if (dx > 0) {
         slot.dir_toggle = 2;
         if (!state.player.facing_right) {
-          if (ent_move_x_and_bounce(ctx, slot, 4)) {
+          const std::uint16_t saved_dir = slot.dir_toggle;
+          const bool hit = ent_move_x_and_bounce(ctx, slot, 4);
+          slot.dir_toggle = saved_dir;
+          if (hit) {
             slot.param_b = -9;
           }
         } else {
@@ -591,7 +796,10 @@ void ent_execute_authentic_asm_behavior(GameState &state,
       } else if (dx < 0) {
         slot.dir_toggle = 1;
         if (state.player.facing_right) {
-          if (ent_move_x_and_bounce(ctx, slot, 4)) {
+          const std::uint16_t saved_dir = slot.dir_toggle;
+          const bool hit = ent_move_x_and_bounce(ctx, slot, 4);
+          slot.dir_toggle = saved_dir;
+          if (hit) {
             slot.param_b = -9;
           }
         } else {
@@ -613,15 +821,23 @@ void ent_execute_authentic_asm_behavior(GameState &state,
   }
   case 6: { // 1000:5273 - Behavior 6: Flying Homing Chaser
     std::int16_t vy = 2;
-    if (state.comic_y < slot.y)
+    if (state.comic_y < slot.y) {
       vy = -2;
+    }
     if (state.comic_y != slot.y) {
       slot.param_b = vy;
       ent_move_y_with_probe_and_bounce(state, slot);
     }
     if (slot.x != state.comic_x) {
-      slot.dir_toggle = (slot.x > state.comic_x) ? 2 : 1;
+      const std::uint16_t target_dir = (slot.x > state.comic_x) ? 2U : 1U;
+      if (slot.dir_toggle != target_dir) {
+        // 1000:529C..52B1: turn-only tick when facing changes.
+        slot.dir_toggle = target_dir;
+        return;
+      }
+      const std::uint16_t saved_dir = slot.dir_toggle;
       ent_move_x_with_range_probe_and_bounce(state, slot, 4);
+      slot.dir_toggle = saved_dir;
     }
     break;
   }
@@ -656,10 +872,12 @@ void ent_execute_authentic_asm_behavior(GameState &state,
       slot.param_b = 0;
       return;
     }
-    if (timer > 1 && slot.y <= state.comic_y) {
+    if (timer > 1 && slot.y < state.comic_y) {
       slot.param_b = 7;
       ent_apply_gravity_and_move_y(state, slot);
       --slot.unknown_1c;
+    } else if (timer > 1 && slot.y == state.comic_y) {
+      // 1000:5378: jz 53AE (skip vertical dive, proceed to horizontal chase)
     } else {
       slot.param_b = -9;
       const bool landed = ent_apply_gravity_and_move_y(state, slot);
@@ -677,17 +895,22 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     break;
   }
   case 10: { // 1000:53E9 - Behavior 10: Ghost Phaser
+    // Temporarily disable solid tile thresholds (0xFFFF) per 1000:53F1..53F7.
+    EntityPhysicsContext ghost_ctx = ctx;
+    ghost_ctx.threshold_up = -1;
+    ghost_ctx.threshold_down = -1;
     const std::int16_t dy = static_cast<std::int16_t>(slot.y - state.comic_y);
-    if (dy > 1) {
-      slot.param_b = -3;
-    } else if (dy < 0) {
+    if (dy < 0) {
       slot.param_b = 1;
+      ent_apply_gravity_and_move_y(ghost_ctx, slot);
+    } else if (dy > 1) {
+      slot.param_b = -3;
+      ent_apply_gravity_and_move_y(ghost_ctx, slot);
     }
-    slot.y = static_cast<std::int16_t>(slot.y + slot.param_b);
-    ent_set_horizontal_chase_direction_to_comic(state, slot);
-    if (slot.x != state.comic_x) {
-      const std::int16_t dx = (slot.dir_toggle == 1) ? 4 : -4;
-      slot.x = static_cast<std::int16_t>(slot.x + dx);
+    const std::int16_t abs_dx =
+        ent_set_horizontal_chase_direction_to_comic(state, slot);
+    if (abs_dx != 0) {
+      ent_move_x_and_bounce(ghost_ctx, slot, 4);
     }
     break;
   }
@@ -785,11 +1008,16 @@ void ent_execute_authentic_asm_behavior(GameState &state,
   case 18: { // 1000:55DA - Behavior 18: Wall Jumping Runner
     const bool landed = ent_apply_gravity_and_move_y(state, slot);
     if (!landed || slot.param_b != 0) {
+      const std::uint16_t saved_dir = slot.dir_toggle;
       ent_move_x_and_bounce(ctx, slot, 4);
+      slot.dir_toggle = saved_dir;
     } else {
-      ent_set_horizontal_chase_direction_to_comic(state, slot);
-      if (slot.x != state.comic_x) {
+      const std::int16_t abs_dx =
+          ent_set_horizontal_chase_direction_to_comic(state, slot);
+      if (abs_dx != 0) {
+        const std::uint16_t saved_dir = slot.dir_toggle;
         const bool blocked = ent_move_x_and_bounce(ctx, slot, 4);
+        slot.dir_toggle = saved_dir;
         if (blocked) {
           slot.param_b = -9;
         }
@@ -811,7 +1039,7 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     }
     slot.param_a = 0;
     if (slot.unknown_1c == 2) {
-      ent_deactivate_runtime_slot(slot);
+      ent_deactivate_and_reset_descriptor(state, slot);
       return;
     }
     ++slot.param_b;
@@ -823,7 +1051,7 @@ void ent_execute_authentic_asm_behavior(GameState &state,
   case 20: { // 1000:566A - Behavior 20: Spike Drop Trap 2
     slot.param_a = 0;
     if (slot.unknown_1c == 2) {
-      ent_deactivate_runtime_slot(slot);
+      ent_deactivate_and_reset_descriptor(state, slot);
       return;
     }
     ++slot.param_b;
@@ -836,15 +1064,17 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     slot.dir_toggle = 2;
     const bool hit = ent_move_x_and_bounce(ctx, slot, 8);
     if (hit) {
-      if (slot.x - state.camera_x > 8) {
-        slot.x -= 8;
+      // 1000:56A2: cmp ax, 8; jg skip (push left when within 8px of camera_x)
+      if (slot.x - static_cast<std::int16_t>(state.camera_x) <= 8) {
+        slot.x = static_cast<std::int16_t>(slot.x - 8);
       }
       slot.param_b = -9;
     } else {
       if ((slot.x & 4) != 0) {
-        slot.param_b -= 3;
+        slot.param_b = static_cast<std::int16_t>(slot.param_b - 3);
       }
-      if (slot.param_b < 2) {
+      // 1000:56C2: cmp [si+16h], 2; jl skip (clamp >= 2 back to 1)
+      if (slot.param_b >= 2) {
         slot.param_b = 1;
       }
     }
@@ -866,11 +1096,14 @@ void ent_execute_authentic_asm_behavior(GameState &state,
         slot.param_b = -5;
         ent_apply_gravity_and_move_y(state, slot);
       }
-      const std::uint16_t prev_dir = slot.dir_toggle;
+      // 1000:5715..5738: preserve original facing across chase check.
+      const std::uint16_t orig_dir = slot.dir_toggle;
       ent_move_x_and_bounce(ctx, slot, 8);
-      ent_set_horizontal_chase_direction_to_comic(state, slot);
-      if (slot.dir_toggle != prev_dir &&
-          std::abs(slot.x - state.comic_x) >= 32) {
+      const std::int16_t dist =
+          ent_set_horizontal_chase_direction_to_comic(state, slot);
+      const std::uint16_t chase_dir = slot.dir_toggle;
+      slot.dir_toggle = orig_dir;
+      if (chase_dir != orig_dir && dist >= 32) {
         slot.unknown_1c = 2;
       }
     } else {
@@ -881,8 +1114,9 @@ void ent_execute_authentic_asm_behavior(GameState &state,
         slot.param_b = -9;
         ent_apply_gravity_and_move_y(state, slot);
       }
-      ent_set_horizontal_chase_direction_to_comic(state, slot);
-      if (std::abs(slot.x - state.comic_x) >= 8) {
+      const std::int16_t dist =
+          ent_set_horizontal_chase_direction_to_comic(state, slot);
+      if (dist >= 8) {
         ent_move_x_and_bounce(ctx, slot, 8);
       }
     }
@@ -891,20 +1125,25 @@ void ent_execute_authentic_asm_behavior(GameState &state,
   case 23: { // 1000:576D - Behavior 23: Fast Rammer
     const bool landed = ent_apply_gravity_and_move_y(state, slot);
     if (!landed || slot.param_b != 0) {
+      const std::uint16_t saved_dir = slot.dir_toggle;
       ent_move_x_and_bounce(ctx, slot, 8);
+      slot.dir_toggle = saved_dir;
     } else {
-      ent_set_horizontal_chase_direction_to_comic(state, slot);
-      if (slot.x != state.comic_x) {
-        if (std::abs(slot.x - state.comic_x) <= 32) {
+      const std::int16_t dist =
+          ent_set_horizontal_chase_direction_to_comic(state, slot);
+      if (dist != 0) {
+        const std::uint16_t comic_dir = state.player.facing_right ? 1U : 2U;
+        if (slot.dir_toggle == comic_dir) {
           slot.param_b = -8;
         }
+        const std::uint16_t saved_dir = slot.dir_toggle;
         const bool blocked = ent_move_x_and_bounce(ctx, slot, 8);
+        slot.dir_toggle = saved_dir;
         if (blocked) {
           slot.param_b = -9;
         }
-      } else {
-        slot.param_a = 0;
       }
+      slot.param_a = 0; // 1000:57BC
     }
     break;
   }
@@ -918,8 +1157,13 @@ void ent_execute_authentic_asm_behavior(GameState &state,
       }
       slot.unknown_1c = 1;
     }
+    // 1000:57F8..5808: thresholds disabled + inc vy +
+    // ent_apply_gravity_and_move_y yields +2/tick gravity clamped to 12.
+    EntityPhysicsContext ghost_ctx = ctx;
+    ghost_ctx.threshold_up = -1;
+    ghost_ctx.threshold_down = -1;
     ++slot.param_b;
-    slot.y = static_cast<std::int16_t>(slot.y + slot.param_b);
+    ent_apply_gravity_and_move_y(ghost_ctx, slot);
     break;
   }
   case 25: { // 1000:5814 - Behavior 25: Inverted Ceiling Crawler
@@ -940,12 +1184,47 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     ent_move_x_and_bounce(ctx, slot, 4);
     break;
   }
-  case 27: { // 1000:5852 - Behavior 27: Boss Walker
-    handle_boss_behavior(state, slot);
+  case 27: { // 1000:5852 - Behavior 27: Stage 13 Scripted Walker
+    if (static_cast<std::int16_t>(slot.unknown_1c) < 1) {
+      if (!ent_apply_gravity_and_move_y(ctx, slot)) {
+        slot.dir_toggle = 1;
+        slot.param_a = 4;
+        ent_move_x_and_bounce(ctx, slot, 6);
+      } else {
+        slot.param_a = 0;
+      }
+    } else if (slot.unknown_1c != 32) {
+      ++slot.unknown_1c;
+      slot.dir_toggle = 2;
+      slot.param_a = 4;
+      if (slot.unknown_1c <= 16) {
+        ent_move_x_and_bounce(ctx, slot, 4);
+      }
+    } else {
+      slot.param_a = 0;
+      slot.param_b = -17;
+      ent_apply_gravity_and_move_y(ctx, slot);
+    }
     break;
   }
-  case 28: { // 1000:58AD - Behavior 28: Boss Swooper
-    handle_boss_behavior(state, slot);
+  case 28: { // 1000:58AD - Behavior 28: Stage 13 Scripted Swooper
+    if (static_cast<std::int16_t>(slot.unknown_1c) < 1) {
+      slot.param_b = 0;
+      slot.param_a = 0;
+    } else if (slot.unknown_1c != 32) {
+      ++slot.unknown_1c;
+      slot.param_b = -2;
+      ent_move_y_and_bounce(ctx, slot);
+      slot.dir_toggle = 1;
+      slot.param_a = 4;
+      ent_move_x_and_bounce(ctx, slot, 4);
+    } else {
+      slot.dir_toggle = 1;
+      slot.param_a = 4;
+      if (ent_move_x_and_bounce(ctx, slot, 12)) {
+        ent_deactivate_and_reset_descriptor(state, slot);
+      }
+    }
     break;
   }
   case 29: { // 1000:5901 - Behavior 29: Leftward Dart
@@ -953,15 +1232,15 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     slot.param_b = 0;
     slot.param_a = 4;
     if (ent_move_x_and_bounce(ctx, slot, 4)) {
-      ent_deactivate_runtime_slot(slot);
+      ent_deactivate_and_reset_descriptor(state, slot);
     }
     break;
   }
   case 30: { // 1000:5920 - Behavior 30: Torpedo Sprinter
     slot.param_a = 0;
     slot.param_b = 0;
-    ent_set_horizontal_chase_direction_to_comic(state, slot);
-    const std::int16_t dx = std::abs(slot.x - state.comic_x);
+    const std::int16_t dx =
+        ent_set_horizontal_chase_direction_to_comic(state, slot);
     if (slot.unknown_1c == 1 || dx <= 16) {
       slot.unknown_1c = 1;
       if (dx <= 48) {
@@ -969,7 +1248,7 @@ void ent_execute_authentic_asm_behavior(GameState &state,
         slot.param_b = 0;
         slot.param_a = 8;
         if (ent_move_x_and_bounce(ctx, slot, 8)) {
-          ent_deactivate_runtime_slot(slot);
+          ent_deactivate_and_reset_descriptor(state, slot);
         }
         return;
       }
@@ -990,7 +1269,7 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     }
     slot.param_a = 0;
     if (slot.unknown_1c == 2) {
-      ent_deactivate_runtime_slot(slot);
+      ent_deactivate_and_reset_descriptor(state, slot);
       return;
     }
     ++slot.param_b;
@@ -999,48 +1278,45 @@ void ent_execute_authentic_asm_behavior(GameState &state,
     }
     break;
   }
-  case 32: { // 1000:59C1 - Behavior 32: Left Swoop Diver
-    slot.dir_toggle = 2;
-    if (slot.unknown_1c != 2) {
-      slot.unknown_1c = 1;
-      if (ent_move_x_and_bounce(ctx, slot, 12)) {
-        ent_deactivate_runtime_slot(slot);
-        return;
-      }
-      slot.param_b = 12;
-      if (ent_apply_gravity_and_move_y(state, slot)) {
-        slot.unknown_1c = 2;
-        slot.param_b = 0;
-        slot.param_a = 0;
-      }
-    } else {
-      ent_deactivate_runtime_slot(slot);
-    }
-    break;
-  }
+  case 32:   // 1000:59C1 - Behavior 32: Left Swoop Diver
   case 33: { // 1000:59C9 - Behavior 33: Right Swoop Diver
-    if (slot.unknown_1c == 0) {
-      const std::int16_t dx = state.comic_x - slot.x;
-      if (dx < 0 || dx >= 72) {
-        slot.param_b = 1;
-        return;
+    if (asm_handler_index == 32) {
+      slot.dir_toggle = 2;
+    } else {
+      if (slot.unknown_1c == 0) {
+        const std::int16_t dx =
+            static_cast<std::int16_t>(state.comic_x - slot.x);
+        if (dx < 72) {
+          slot.param_b = 1;
+          return;
+        }
       }
+      slot.dir_toggle = 1;
     }
-    slot.dir_toggle = 1;
-    if (slot.unknown_1c != 2) {
-      slot.unknown_1c = 1;
-      if (ent_move_x_and_bounce(ctx, slot, 12)) {
-        ent_deactivate_runtime_slot(slot);
-        return;
-      }
-      slot.param_b = 12;
-      if (ent_apply_gravity_and_move_y(state, slot)) {
-        slot.unknown_1c = 2;
-        slot.param_b = 0;
-        slot.param_a = 0;
+    if (slot.unknown_1c == 2) {
+      ent_deactivate_and_reset_descriptor(state, slot);
+      return;
+    }
+    slot.unknown_1c = 1;
+    const std::uint16_t saved_dir = slot.dir_toggle;
+    if (ent_move_x_and_bounce(ctx, slot, 12)) {
+      ent_deactivate_and_reset_descriptor(state, slot);
+      return;
+    }
+    ent_set_horizontal_chase_direction_to_comic(state, slot);
+    if (saved_dir == slot.dir_toggle) {
+      slot.param_b = 4;
+      const std::int16_t dy = static_cast<std::int16_t>(state.comic_y - slot.y);
+      if (dy >= 0) {
+        slot.param_b = (dy < 12) ? dy : 12;
       }
     } else {
-      ent_deactivate_runtime_slot(slot);
+      slot.param_b = 12;
+    }
+    if (ent_apply_gravity_and_move_y(ctx, slot)) {
+      slot.unknown_1c = 2;
+      slot.param_b = 0;
+      slot.param_a = 0;
     }
     break;
   }
@@ -1056,23 +1332,139 @@ void ent_update_object_behaviors(GameState &state) {
   state.comic_shield = state.player.shield_power;
   state.comic_invulnerability_ticks = state.player.invuln_ticks;
 
-  EntityPhysicsContext ctx;
-  ctx.grid = state.grid != nullptr ? state.grid : &state.room_grid;
-  ctx.threshold_up =
-      state.tile_hazard_bounds[0] != 0
-          ? static_cast<std::int16_t>(state.tile_hazard_bounds[0])
-          : (state.threshold_up != -1 ? state.threshold_up : 1);
-  ctx.threshold_down =
-      state.tile_hazard_bounds[1] != 0
-          ? static_cast<std::int16_t>(state.tile_hazard_bounds[1])
-          : (state.threshold_down != -1 ? state.threshold_down : 1);
-  ctx.threshold_range = state.threshold_range;
-  ctx.camera_x = static_cast<std::int16_t>(state.camera_x);
-  ctx.camera_y = static_cast<std::int16_t>(state.camera_y);
-
+  const auto ctx = make_physics_context(state);
   state.threshold_up = ctx.threshold_up;
   state.threshold_down = ctx.threshold_down;
 
+  const std::int16_t cam_x = static_cast<std::int16_t>(state.camera_x);
+  const std::int16_t cam_y = static_cast<std::int16_t>(state.camera_y);
+
+  if (!state.room_monsters.empty()) {
+    if (state.runtime_slots.size() < 6U) {
+      state.runtime_slots.resize(6U, RuntimeEntitySlot32{});
+    }
+
+    auto tick_and_cull_slot = [&](RuntimeEntitySlot32 &slot) {
+      if (!state.ui.modal_active && slot.behavior_state >= 1U &&
+          slot.behavior_state <= 33U) {
+        ent_execute_authentic_asm_behavior(state, slot, slot.behavior_state);
+      }
+      if (slot.behavior_state == 0U) {
+        slot.mapped_object_ptr = 0U;
+        dec_active_monster_count(state);
+        return;
+      }
+      if (!is_monster_in_viewport(slot.x, slot.y, slot.hitbox_w, slot.hitbox_h,
+                                  cam_x, cam_y)) {
+        const std::uint16_t beh = slot.behavior_state;
+        slot.behavior_state = 0U;
+        if (auto *desc = find_slot_descriptor(state, slot); desc != nullptr) {
+          if ((desc->state_word & 0xFF00U) != 0U) {
+            desc->state_word =
+                static_cast<std::uint16_t>(desc->state_word & 0xFF00U);
+          } else if (beh == 19U || beh == 20U || beh == 21U || beh == 24U) {
+            desc->cur_x = desc->orig_x;
+            desc->cur_y = desc->orig_y;
+            desc->state_word = static_cast<std::uint16_t>(
+                (desc->state_word & 0xFF00U) | 0x0002U);
+          } else if (beh == 27U || beh == 28U) {
+            desc->cur_x = desc->orig_x;
+            desc->cur_y = desc->orig_y;
+            desc->state_word = static_cast<std::uint16_t>(
+                (desc->state_word & 0xFF00U) | 0x0001U);
+          } else {
+            desc->cur_x = slot.x;
+            desc->cur_y = slot.y;
+            desc->state_word =
+                static_cast<std::uint16_t>(desc->state_word & 0xFF00U);
+          }
+        }
+        slot.mapped_object_ptr = 0U;
+        dec_active_monster_count(state);
+        return;
+      }
+      advance_entity_animation_tick(slot);
+    };
+
+    // 1000:4B25..4C05: walk the 6 runtime slots and room descriptors with a
+    // shared cursor so empty slots pull newly scrolled-in monsters and
+    // remaining descriptors still have their offscreen state reset.
+    std::size_t desc_idx = 0U;
+    auto try_fill_slot = [&](RuntimeEntitySlot32 *slot) -> bool {
+      while (desc_idx < state.room_monsters.size()) {
+        const std::size_t cur_idx = desc_idx++;
+        auto &desc = state.room_monsters[cur_idx];
+        const bool is_spawner = (desc.state_word & 0x0700U) != 0U;
+        if (is_spawner) {
+          const std::uint8_t hi =
+              static_cast<std::uint8_t>((desc.state_word >> 8U) & 0xFFU);
+          if (hi != 1U) {
+            desc.state_word = static_cast<std::uint16_t>(
+                (static_cast<std::uint16_t>(hi - 1U) << 8U) |
+                (desc.state_word & 0xFFU));
+          }
+        } else if (desc.state_word == 1U) {
+          continue;
+        }
+
+        const auto *arch = find_monster_archetype(desc.archetype_ptr);
+        if (arch == nullptr) {
+          continue;
+        }
+        if (!is_monster_in_viewport(desc.cur_x, desc.cur_y, arch->hitbox_w,
+                                    arch->hitbox_h, cam_x, cam_y)) {
+          desc.state_word =
+              static_cast<std::uint16_t>(desc.state_word & 0xFF00U);
+          continue;
+        }
+
+        if (!is_spawner) {
+          if ((desc.state_word & 0xFFU) != 0U) {
+            continue;
+          }
+        } else {
+          const std::uint8_t hi =
+              static_cast<std::uint8_t>((desc.state_word >> 8U) & 0xFFU);
+          if (hi != 1U || state.current_room_boss_alive != 1U ||
+              state.active_monster_count >= 5U) {
+            continue;
+          }
+          desc.state_word = 0x0600U;
+        }
+
+        if (slot == nullptr) {
+          desc.state_word =
+              static_cast<std::uint16_t>((desc.state_word & 0xFF00U) | 0x0002U);
+          continue;
+        }
+        ent_copy_archetype_to_runtime_slot(state, cur_idx, *slot);
+        return true;
+      }
+      return false;
+    };
+
+    for (std::size_t i = 0U; i < 6U; ++i) {
+      auto &slot = state.runtime_slots[i];
+      if (slot.behavior_state == 0U && slot.mapped_object_ptr == 0U) {
+        if (try_fill_slot(&slot)) {
+          tick_and_cull_slot(slot);
+        }
+      } else {
+        tick_and_cull_slot(slot);
+      }
+    }
+    // Finish scanning remaining descriptors with no free slot (1000:4B50).
+    try_fill_slot(nullptr);
+
+    state.player.x = state.comic_x;
+    state.player.y = state.comic_y;
+    state.player.hp = state.comic_hp;
+    state.player.shield_power = state.comic_shield;
+    state.player.invuln_ticks = state.comic_invulnerability_ticks;
+    return;
+  }
+
+  // Fallback path for synthetic unit tests (no room_monsters list).
   for (auto &slot : state.runtime_slots) {
     if (!is_runtime_slot_active(slot)) {
       continue;
@@ -1087,7 +1479,9 @@ void ent_update_object_behaviors(GameState &state) {
       }
     }
 
-    if (behavior == kBehaviorBoss || behavior == 27 || behavior == 28) {
+    if (slot.unknown_0c != 0U && behavior >= 1U && behavior <= 33U) {
+      ent_execute_authentic_asm_behavior(state, slot, behavior);
+    } else if (behavior == kBehaviorBoss) {
       handle_boss_behavior(state, slot);
     } else if (behavior == kBehaviorShoot) {
       apply_shoot_behavior(slot, state, ctx);
@@ -1162,33 +1556,80 @@ ProjectileCombatResult apply_projectile_entity_collisions(RuntimeState &state) {
         continue;
       }
 
-      // Hit detected: projectile is consumed
+      const std::uint8_t type_hi =
+          static_cast<std::uint8_t>((slot.type_flags >> 8U) & 0xFFU);
+
+      // 1000:500E..5023: fireballs pass straight through invulnerable (0x8000)
+      // and solid/spring bouncers (0x7B, 0x7C) without being consumed.
+      if ((slot.type_flags & kEntityInvulnerable) != 0U || type_hi == 0x7BU ||
+          type_hi == 0x7CU) {
+        continue;
+      }
+
+      // Hit detected: projectile is consumed.
       projectile.active = false;
       ++result.projectiles_hit;
 
-      if ((slot.type_flags & kEntityInvulnerable) != 0) {
+      // Authentic DOS boss hit (1000:5013 -> 1000:4CC1).
+      if (type_hi == 0x01U) {
+        spawn_boss_impact_spark(state, projectile.x, projectile.y);
+        if (state.boss_hp <= 1U) {
+          ++result.entities_damaged;
+          ++result.entities_defeated;
+          if (state.current_level < state.stage_boss_alive.size()) {
+            state.stage_boss_alive[state.current_level] = 0U;
+          }
+          state.current_room_boss_alive = 0U;
+          state.boss_hp = 0U;
+          const std::int16_t bx = slot.x;
+          const std::int16_t by = slot.y;
+          const std::uint16_t bw = slot.hitbox_w;
+          const std::uint16_t bh = slot.hitbox_h;
+          if (auto *desc = find_slot_descriptor(state, slot); desc != nullptr) {
+            desc->state_word = static_cast<std::uint16_t>(
+                (desc->state_word & 0xFF00U) | 0x0002U);
+            desc->cur_x = desc->orig_x;
+            desc->cur_y = desc->orig_y;
+          }
+          for (auto &other : state.runtime_slots) {
+            other.behavior_state = 0U;
+            other.mapped_object_ptr = 0U;
+          }
+          state.active_monster_count = 0U;
+          if (state.player.lives < 99U) {
+            ++state.player.lives;
+          }
+          queue_audio_event(state, AudioEvent::ExtraLife);
+          ent_normalize_runtime_y_magnitudes(state);
+          state.player.score =
+              static_cast<std::uint16_t>(state.player.score + 500U);
+          spawn_monster_explosion_puffs(state, 2U, bx, by, bw, bh);
+          queue_audio_event(state, AudioEvent::EnemyDefeat);
+        } else {
+          --state.boss_hp;
+          ++result.entities_damaged;
+          queue_audio_event(state, AudioEvent::EnemyHit);
+        }
         break;
       }
 
-      const bool is_boss =
-          (behavior == kBehaviorBoss || slot.behavior_state == 8 ||
-           slot.behavior_state == 27 || slot.behavior_state == 28);
-      if (is_boss) {
+      // Legacy synthetic boss test path (behavior == kBehaviorBoss, not
+      // authentic room monster).
+      if (!is_authentic_monster_slot(state, slot) &&
+          (behavior == kBehaviorBoss || slot.behavior_state == 8U ||
+           slot.behavior_state == 27U || slot.behavior_state == 28U)) {
         const std::uint8_t boss_invuln =
             static_cast<std::uint8_t>((slot.unknown_1c >> 8) & 0xFF);
         if (boss_invuln > 0) {
           break;
         }
-
         if (slot.unknown_0e == 0) {
           slot.unknown_0e = kDefaultBossHP;
         }
-
         --slot.unknown_0e;
         slot.unknown_1c =
             (slot.unknown_1c & 0x00FF) |
             (static_cast<std::uint16_t>(kBossInvulnerabilityTicks) << 8);
-
         if (slot.unknown_0e > 0) {
           ++result.entities_damaged;
           state.player.score =
@@ -1205,58 +1646,60 @@ ProjectileCombatResult apply_projectile_entity_collisions(RuntimeState &state) {
               static_cast<std::uint8_t>(state.progression.flags | 0x80U);
           state.level_complete = true;
           state.ui.level_complete_modal = true;
-          if (slot.mapped_object_ptr < state.mapped_objects.size()) {
-            state.mapped_objects[slot.mapped_object_ptr].state_flags = 2;
-          }
           deactivate_runtime_slot(slot);
         }
         break;
       }
 
-      // Multi-hit durability if param_b > 1
-      if (slot.param_b > 1) {
-        --slot.param_b;
-        if (projectile.x_vel > 0) {
-          slot.x += 4;
-        } else if (projectile.x_vel < 0) {
-          slot.x -= 4;
+      // 1000:4C25..4CBE: Normal monsters always die in 1 fireball hit (do NOT
+      // treat falling velocity param_b > 1 as extra HP).
+      ++result.entities_damaged;
+      ++result.entities_defeated;
+      spawn_monster_explosion_puffs(state, 2U, slot.x, slot.y,
+                                    slot.hitbox_w > 0 ? slot.hitbox_w : 16U,
+                                    slot.hitbox_h > 0 ? slot.hitbox_h : 16U);
+      queue_audio_event(state, AudioEvent::EnemyDefeat);
+
+      std::uint8_t score_dmg =
+          static_cast<std::uint8_t>(slot.type_flags & 0xFFU);
+      if (score_dmg <= 9U) {
+        if (score_dmg == 0U) {
+          score_dmg = 1U;
         }
-        slot.anim_tick = 1;
-        queue_audio_event(state, AudioEvent::EnemyHit);
-        ++result.entities_damaged;
-      } else {
-        // Lethal hit
-        ++result.entities_damaged;
-        ++result.entities_defeated;
         state.player.score =
-            static_cast<std::uint16_t>(state.player.score + 100U);
-        queue_audio_event(state, AudioEvent::EnemyDefeat);
+            static_cast<std::uint16_t>(state.player.score + score_dmg);
+      }
 
-        if (slot.mapped_object_ptr < state.mapped_objects.size()) {
-          state.mapped_objects[slot.mapped_object_ptr].state_flags = 2;
-        }
+      if (auto *desc = find_slot_descriptor(state, slot); desc != nullptr) {
+        desc->state_word =
+            static_cast<std::uint16_t>((desc->state_word & 0xFF00U) | 0x0002U);
+        desc->cur_x = desc->orig_x;
+        desc->cur_y = desc->orig_y;
+      }
 
-        if ((slot.type_flags & kEntityDropPowerup) != 0) {
-          slot.behavior_state = kBehaviorPowerup;
-          slot.hitbox_w = 8;
-          slot.hitbox_h = 8;
-          slot.mapped_object_ptr = 0xFFFF;
-          slot.type_flags = 0;
-          slot.param_a = 0;
-          slot.param_b = 0;
-          ++result.items_dropped;
-        } else if ((slot.type_flags & kEntityDropGem) != 0) {
-          slot.behavior_state = kBehaviorGem;
-          slot.hitbox_w = 8;
-          slot.hitbox_h = 8;
-          slot.mapped_object_ptr = 0xFFFF;
-          slot.type_flags = 0;
-          slot.param_a = 0;
-          slot.param_b = 0;
-          ++result.items_dropped;
-        } else {
-          deactivate_runtime_slot(slot);
-        }
+      if (!is_authentic_monster_slot(state, slot) &&
+          (slot.type_flags & kEntityDropPowerup) != 0) {
+        slot.behavior_state = kBehaviorPowerup;
+        slot.hitbox_w = 8;
+        slot.hitbox_h = 8;
+        slot.mapped_object_ptr = 0xFFFF;
+        slot.type_flags = 0;
+        slot.param_a = 0;
+        slot.param_b = 0;
+        ++result.items_dropped;
+      } else if (!is_authentic_monster_slot(state, slot) &&
+                 (slot.type_flags & kEntityDropGem) != 0) {
+        slot.behavior_state = kBehaviorGem;
+        slot.hitbox_w = 8;
+        slot.hitbox_h = 8;
+        slot.mapped_object_ptr = 0xFFFF;
+        slot.type_flags = 0;
+        slot.param_a = 0;
+        slot.param_b = 0;
+        ++result.items_dropped;
+      } else {
+        deactivate_runtime_slot(slot);
+        dec_active_monster_count(state);
       }
       break;
     }
@@ -1317,7 +1760,9 @@ bool spawn_item_drop(RuntimeState &state, std::int16_t x, std::int16_t y,
 
 void apply_entity_combat(RuntimeState &state) {
   apply_projectile_entity_collisions(state);
-  update_enemy_projectiles(state);
+  if (state.room_monsters.empty()) {
+    update_enemy_projectiles(state);
+  }
 
   const bool mode_invulnerability_active =
       state.player.active_mode_effect == 0x02U &&
@@ -1344,8 +1789,9 @@ void apply_entity_combat(RuntimeState &state) {
       continue;
     }
 
+    const bool authentic = is_authentic_monster_slot(state, slot);
     const auto behavior = slot.behavior_state & 0x000F;
-    if (behavior == kBehaviorGem) {
+    if (!authentic && behavior == kBehaviorGem) {
       ++state.player.gems;
       state.player.score =
           static_cast<std::uint16_t>(state.player.score + 100U);
@@ -1353,7 +1799,7 @@ void apply_entity_combat(RuntimeState &state) {
       deactivate_runtime_slot(slot);
       continue;
     }
-    if (behavior == kBehaviorPowerup) {
+    if (!authentic && behavior == kBehaviorPowerup) {
       state.player.firepower = static_cast<std::uint8_t>(
           std::min<std::uint8_t>(state.player.firepower + 1, 8));
       state.player.score = static_cast<std::uint16_t>(state.player.score + 50U);
@@ -1362,6 +1808,81 @@ void apply_entity_combat(RuntimeState &state) {
       continue;
     }
 
+    const std::uint8_t dmg = static_cast<std::uint8_t>(slot.type_flags & 0xFFU);
+    const std::uint8_t type_hi =
+        static_cast<std::uint8_t>((slot.type_flags >> 8U) & 0xFFU);
+
+    if (authentic) {
+      // 1000:4D41..4D64: non-damaging entities (NPCs and bouncers/springs).
+      if (dmg == 0U) {
+        if (type_hi == 0x80U) {
+          // Friendly NPC (1000:6806): harmless, record descriptor for dialogue.
+          if (!state.player.is_airborne && !state.ui.modal_active &&
+              !state.player.is_hover_active) {
+            state.last_interacted_descriptor = slot.unknown_0e;
+          }
+        } else if (!state.player.is_swimming &&
+                   !state.player.pickaxe_action_active &&
+                   !state.player.wand_action_active) {
+          apply_monster_bouncer_contact(state, slot);
+        }
+        continue;
+      }
+
+      // 1000:4D65..4E28: hostile monster or boss contact.
+      if (state.player.death_freeze_ticks > 0U ||
+          (state.cheats.debug_enabled && state.cheats.god_mode) ||
+          mode_invulnerability_active) {
+        continue;
+      }
+
+      // Normal monsters (type_hi != 1) explode on contact (1000:4D73..4DCF).
+      if (type_hi != 1U) {
+        spawn_monster_explosion_puffs(state, 3U, slot.x, slot.y,
+                                      slot.hitbox_w > 0 ? slot.hitbox_w : 16U,
+                                      slot.hitbox_h > 0 ? slot.hitbox_h : 16U);
+        slot.behavior_state = 0U;
+        slot.mapped_object_ptr = 0U;
+        dec_active_monster_count(state);
+      }
+
+      // Always play DS:0x9A3D (PlayerHurt, prio 8) on damaging contact.
+      queue_audio_event(state, AudioEvent::Hit);
+
+      // Drain shield_fill_countdown [0x8ED] first, then shield_meter_subbars
+      // [0x8EB] (1000:4DDC..4E15).
+      std::uint8_t rem = dmg;
+      if (state.player.shield_fill_countdown >= rem) {
+        state.player.shield_fill_countdown =
+            static_cast<std::uint8_t>(state.player.shield_fill_countdown - rem);
+        rem = 0U;
+      } else {
+        rem =
+            static_cast<std::uint8_t>(rem - state.player.shield_fill_countdown);
+        state.player.shield_fill_countdown = 0U;
+      }
+
+      while (rem > 0U) {
+        if (state.player.shield_meter_subbars == 0U) {
+          state.player.death_freeze_ticks = 10U;
+          queue_audio_event(state, AudioEvent::PlayerDematerialize);
+          break;
+        }
+        --state.player.shield_meter_subbars;
+        --rem;
+      }
+
+      // Keep player.hp synced (>0 while dematerializing so UI doesn't jump to
+      // GameOver before the 10-tick animation completes).
+      state.player.hp = (state.player.death_freeze_ticks > 0U &&
+                         state.player.shield_meter_subbars == 0U)
+                            ? 1U
+                            : state.player.shield_meter_subbars;
+      state.comic_hp = state.player.hp;
+      continue;
+    }
+
+    // Synthetic unit test path (non-archetype slot).
     if (apply_monster_bouncer_contact(state, slot)) {
       continue;
     }

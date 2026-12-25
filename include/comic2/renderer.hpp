@@ -202,6 +202,10 @@ inline void blit_char(EgaPlanarSurface &surface, std::int32_t x, std::int32_t y,
 void blit_string(EgaPlanarSurface &surface, std::int32_t x, std::int32_t y,
                  const char *text, std::uint8_t color_index);
 
+std::size_t
+map_runtime_entity_slot_to_sprite_index(const RuntimeState &state,
+                                        const RuntimeEntitySlot32 &slot);
+
 void draw_runtime_entity_sprites(EgaPlanarSurface &frame,
                                  const RuntimeState &state,
                                  std::int32_t x_offset = 0,

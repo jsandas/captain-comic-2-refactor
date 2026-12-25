@@ -258,9 +258,42 @@ bool is_valid_masked_sprite_record(const MaskedSpriteRecord &record) {
                      });
 }
 
+} // namespace
+
 std::size_t
 map_runtime_entity_slot_to_sprite_index(const RuntimeState &state,
                                         const RuntimeEntitySlot32 &slot) {
+  // Authentic archetype sprite table lookup (1000:5090..50E4): resolve exact
+  // byte offset from arch->left/right_sprite_offsets in
+  // state.level_sprite_offsets.
+  if (const auto *arch = find_monster_archetype(slot.unknown_0c);
+      arch != nullptr && !state.level_sprite_offsets.empty()) {
+    const auto &tbl = (slot.dir_toggle == 2U) ? arch->left_sprite_offsets
+                                              : arch->right_sprite_offsets;
+    if (!tbl.empty()) {
+      std::size_t frame_idx = 0U;
+      if ((slot.param_a != 0 || slot.param_b != 0) && arch->move_frames > 0U) {
+        frame_idx = static_cast<std::size_t>(arch->idle_frames) +
+                    (static_cast<std::size_t>(slot.anim_tick) %
+                     static_cast<std::size_t>(arch->move_frames));
+      } else if (arch->idle_frames > 0U) {
+        frame_idx = static_cast<std::size_t>(slot.anim_tick) %
+                    static_cast<std::size_t>(arch->idle_frames);
+      }
+      if (frame_idx >= tbl.size()) {
+        frame_idx = frame_idx % tbl.size();
+      }
+      const std::uint16_t target_offset = tbl[frame_idx];
+      const auto it =
+          std::find(state.level_sprite_offsets.begin(),
+                    state.level_sprite_offsets.end(), target_offset);
+      if (it != state.level_sprite_offsets.end()) {
+        return static_cast<std::size_t>(
+            std::distance(state.level_sprite_offsets.begin(), it));
+      }
+    }
+  }
+
   std::vector<std::size_t> candidates;
   candidates.reserve(state.level_sprites.size());
   for (std::size_t i = 0; i < state.level_sprites.size(); ++i) {
@@ -293,6 +326,8 @@ map_runtime_entity_slot_to_sprite_index(const RuntimeState &state,
   const std::size_t base_idx = static_cast<std::size_t>(mixed);
   return candidates[(base_idx + dir_offset + frame_offset) % candidates.size()];
 }
+
+namespace {
 
 bool try_draw_level_sprite_record(EgaPlanarSurface &frame,
                                   const RuntimeState &state,

@@ -309,7 +309,9 @@ decode_level_tileset(std::span<const std::uint8_t> payload) {
 }
 
 std::optional<std::vector<MaskedSpriteRecord>>
-decode_masked_sprite_sheet(std::span<const std::uint8_t> payload) {
+decode_masked_sprite_sheet_with_offsets(std::span<const std::uint8_t> payload,
+                                        std::vector<std::uint16_t> &offsets) {
+  offsets.clear();
   if (payload.empty()) {
     return std::vector<MaskedSpriteRecord>{};
   }
@@ -363,6 +365,7 @@ decode_masked_sprite_sheet(std::span<const std::uint8_t> payload) {
               plane_begin + static_cast<std::ptrdiff_t>(mask_byte_count);
           sprite.planes[plane].assign(plane_begin, plane_end);
         }
+        offsets.push_back(static_cast<std::uint16_t>(offset));
         sprites.push_back(sprite);
         offset += opaque_record_size;
         continue;
@@ -386,11 +389,18 @@ decode_masked_sprite_sheet(std::span<const std::uint8_t> payload) {
       sprite.planes[plane].assign(plane_begin, plane_end);
     }
 
+    offsets.push_back(static_cast<std::uint16_t>(offset));
     sprites.push_back(sprite);
     offset += record_size;
   }
 
   return sprites;
+}
+
+std::optional<std::vector<MaskedSpriteRecord>>
+decode_masked_sprite_sheet(std::span<const std::uint8_t> payload) {
+  std::vector<std::uint16_t> unused_offsets;
+  return decode_masked_sprite_sheet_with_offsets(payload, unused_offsets);
 }
 
 std::optional<Ega4PlaneImage>
@@ -804,6 +814,35 @@ const MaskedSpriteRecord &get_embedded_empty_fuel_sprite() {
     return MaskedSpriteRecord{};
   }();
   return kSprite;
+}
+
+const std::vector<MaskedSpriteRecord> &get_embedded_explosion_puff_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    auto decoded =
+        decode_masked_sprite_sheet(detail::kSegStackExplosionPuffSprites);
+    return decoded.value_or(std::vector<MaskedSpriteRecord>{});
+  }();
+  return kSprites;
+}
+
+const std::vector<MaskedSpriteRecord> &
+get_embedded_dematerialize_stand_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    auto decoded =
+        decode_masked_sprite_sheet(detail::kSegStackDematerializeStandSprites);
+    return decoded.value_or(std::vector<MaskedSpriteRecord>{});
+  }();
+  return kSprites;
+}
+
+const std::vector<MaskedSpriteRecord> &
+get_embedded_dematerialize_swim_sprites() {
+  static const std::vector<MaskedSpriteRecord> kSprites = []() {
+    auto decoded =
+        decode_masked_sprite_sheet(detail::kSegStackDematerializeSwimSprites);
+    return decoded.value_or(std::vector<MaskedSpriteRecord>{});
+  }();
+  return kSprites;
 }
 
 void load_ui_assets(RuntimeState &state,

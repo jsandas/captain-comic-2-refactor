@@ -47,6 +47,10 @@ decode_level_tileset(std::span<const std::uint8_t> payload);
 std::optional<std::vector<MaskedSpriteRecord>>
 decode_masked_sprite_sheet(std::span<const std::uint8_t> payload);
 
+std::optional<std::vector<MaskedSpriteRecord>>
+decode_masked_sprite_sheet_with_offsets(std::span<const std::uint8_t> payload,
+                                        std::vector<std::uint16_t> &offsets);
+
 bool validate_frpak_catalog_record_bounds(const FrpakCatalogRecord &record,
                                           std::size_t file_size);
 
@@ -78,6 +82,11 @@ const std::vector<MaskedSpriteRecord> &get_embedded_fireball_sprites();
 const std::vector<MaskedSpriteRecord> &get_embedded_menu_sprites();
 const MaskedSpriteRecord &get_embedded_water_splash_sprite();
 const MaskedSpriteRecord &get_embedded_empty_fuel_sprite();
+const std::vector<MaskedSpriteRecord> &get_embedded_explosion_puff_sprites();
+const std::vector<MaskedSpriteRecord> &
+get_embedded_dematerialize_stand_sprites();
+const std::vector<MaskedSpriteRecord> &
+get_embedded_dematerialize_swim_sprites();
 
 void load_ui_assets(RuntimeState &state,
                     const std::filesystem::path &asset_root);
