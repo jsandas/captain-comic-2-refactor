@@ -279,6 +279,7 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.death_freeze_ticks = 0;
   state.player.splash_overlay = SplashOverlayState{};
   state.transient_tile_effects = {};
+  state.ui.npc_dialog_active = false;
   state.room_entrance_x = state.player.x;
   state.room_entrance_y = state.player.y;
   state.warp_beacon = std::nullopt;
@@ -572,6 +573,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.ui.pending_event_message.clear();
   state.ui.room_event_consumed = false;
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.level_complete = false;
   state.level_completion_gems_required = 0;
   state.projectiles.clear();
@@ -649,6 +651,7 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.ui.level_complete_modal = false;
   state.ui.pending_event_message.clear();
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.level_complete = false;
   state.level_completion_gems_required = 0;
   state.flags.player_special_state_active = false;
@@ -976,6 +979,7 @@ resolve_interaction_script_message_index(RuntimeState &state,
     if (!state.player.corkscrew_equipped &&
         !state.progression.corkscrew_acquired) {
       state.player.corkscrew_equipped = true;
+      state.player.pickaxe_equipped = true;
       state.progression.corkscrew_acquired = true;
       return 6U;
     }

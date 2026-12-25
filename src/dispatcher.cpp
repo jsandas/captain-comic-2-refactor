@@ -67,6 +67,23 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   process_pending_cheat_commands(state);
   ++state.cheats.tick_counter;
 
+  if (state.ui.npc_dialog_active) {
+    record_stage(DispatchStage::InputHandling);
+    if (state.input.last_dos_scancode == 0x1CU || state.ui.modal_confirmed) {
+      state.ui.npc_dialog_active = false;
+      state.ui.modal_active = false;
+      state.ui.modal_prompt.clear();
+      state.ui.modal_lines.clear();
+      state.ui.modal_width_cells = 0U;
+      state.ui.modal_height_cells = 0U;
+      state.ui.modal_confirmed = false;
+      state.input.last_dos_scancode = 0U;
+    }
+    ++state.player.frame_counter;
+    return DispatchResult{.stage = DispatchStage::InputHandling,
+                          .hook_executed = false};
+  }
+
   const auto stage = choose_stage(state);
   record_stage(stage);
   const std::uint8_t prev_frame_counter = state.player.frame_counter;

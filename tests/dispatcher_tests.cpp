@@ -12,6 +12,8 @@
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
+#include "comic2/room_loader.hpp"
+#include "comic2/ui.hpp"
 
 namespace {
 
@@ -3027,6 +3029,283 @@ void test_waterfall_door_splash_animation_sequence() {
          "WaterfallEnter completion must load L0:R3 with Comic visible");
 }
 
+void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
+  auto make_script_bytes = [](std::uint8_t count) {
+    const std::size_t table_size = static_cast<std::size_t>(count) * 2U;
+    std::vector<std::uint8_t> decoded(table_size, 0U);
+    for (std::uint8_t i = 0U; i < count; ++i) {
+      const std::uint16_t off = static_cast<std::uint16_t>(decoded.size());
+      decoded[i * 2U] = static_cast<std::uint8_t>(off & 0xFFU);
+      decoded[i * 2U + 1U] = static_cast<std::uint8_t>((off >> 8U) & 0xFFU);
+      const std::string line = "MSG " + std::to_string(i) + "       ";
+      decoded.push_back(static_cast<std::uint8_t>(line.size() + 2U));
+      decoded.push_back(3U);
+      decoded.insert(decoded.end(), line.begin(), line.end());
+    }
+    return decoded;
+  };
+  auto make_npc_slot = [](std::uint16_t arch, std::uint16_t desc,
+                          std::int16_t x, std::int16_t y, std::uint16_t w = 16U,
+                          std::uint16_t h = 32U, std::uint16_t beh = 7U) {
+    comic2::RuntimeEntitySlot32 slot{};
+    slot.hitbox_w = w;
+    slot.hitbox_h = h;
+    slot.type_flags = 0x8000U;
+    slot.behavior_state = beh;
+    slot.unknown_0c = arch;
+    slot.unknown_0e = desc;
+    slot.x = x;
+    slot.y = y;
+    slot.mapped_object_ptr = 1U;
+    return slot;
+  };
+  auto make_floor_grid = [](std::uint16_t tile_w, std::uint16_t tile_h,
+                            std::uint16_t floor_row) {
+    comic2::RoomTileGrid grid;
+    grid.tile_w = tile_w;
+    grid.tile_h = tile_h;
+    grid.row_pointers.resize(tile_h);
+    grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, 0x50U);
+    for (std::uint16_t r = 0; r < tile_h; ++r) {
+      grid.row_pointers[r] = static_cast<std::uint16_t>(r * tile_w);
+    }
+    for (std::uint16_t c = 0; c < tile_w; ++c) {
+      grid.tile_data[static_cast<std::size_t>(floor_row) * tile_w + c] = 0x01U;
+    }
+    return grid;
+  };
+
+  std::filesystem::path assets_root;
+  for (const char *candidate : {
+           "reference/original",
+           "../reference/original",
+           "../../reference/original",
+       }) {
+    if (std::filesystem::exists(candidate)) {
+      assets_root = candidate;
+      break;
+    }
+  }
+
+  auto dispatcher = comic2::make_default_game_dispatcher();
+
+  // 1. Multi-page Skrejgib greeter (0x8976) in L1:R1: airborne/hover guards,
+  //    freeze during dialog, Gameplay lifecycle (NOT Save), Enter dismissal,
+  //    Page 1 -> Page 2 -> no re-trigger.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.ui.lifecycle_enabled = true;
+    state.ui.lifecycle_state = comic2::GameLifecycleState::Gameplay;
+    if (!assets_root.empty() &&
+        comic2::load_room_tilemap_from_asset_root(state, assets_root, 1U, 1U)) {
+      state.player.x = 112;
+      state.player.y = 1472;
+      state.camera_x = 0;
+      state.camera_y = 1380;
+      comic2::ent_build_room_monster_slots_for_viewport(state);
+    } else {
+      state.current_level = 1U;
+      state.current_room = 1U;
+      state.room_grid = make_floor_grid(20U, 12U, 8U);
+      state.level_script_bytes = make_script_bytes(10U);
+      state.player.x = 112;
+      state.player.y = 96;
+      state.runtime_slots = {make_npc_slot(0x8710U, 0x8976U, 112, 96)};
+    }
+    state.player.is_airborne = true;
+    comic2::apply_entity_combat(state);
+    expect(!state.ui.npc_dialog_active && !state.ui.modal_active,
+           "airborne contact with NPC must not open dialog");
+
+    state.player.is_airborne = false;
+    state.player.is_hover_active = true;
+    comic2::apply_entity_combat(state);
+    expect(!state.ui.npc_dialog_active && !state.ui.modal_active,
+           "jetpack hover contact with NPC must not open dialog");
+
+    state.player.is_hover_active = false;
+    state.audio.pending_events.clear();
+    comic2::InputState held{};
+    held.right_pressed = true;
+    held.jump_pressed = true;
+    held.fire_pressed = true;
+    comic2::update_game_lifecycle(state, held, &dispatcher);
+    expect(state.ui.npc_dialog_active && state.ui.modal_active &&
+               !state.ui.room_event_modal_active &&
+               state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
+           "NPC contact must open in-gameplay dialog without entering Save");
+    expect(std::find(state.audio.pending_events.begin(),
+                     state.audio.pending_events.end(),
+                     comic2::AudioEvent::ModalPrompt) !=
+               state.audio.pending_events.end(),
+           "NPC dialog must queue AudioEvent::ModalPrompt");
+    const std::string page1 = state.ui.modal_prompt;
+    if (!assets_root.empty()) {
+      expect(page1.find("THANK YOU FOR ANSWERING ") == 0,
+             "L1:R1 NPC 0x8976 page 1 must show FR001.3 msg 0");
+    } else {
+      expect(page1.find("MSG 0") == 0,
+             "NPC 0x8976 page 1 must show script msg 0");
+    }
+
+    // Held movement/jump/fire must NOT dismiss dialog or move player.
+    const std::int16_t frozen_x = state.player.x;
+    const std::int16_t frozen_y = state.player.y;
+    comic2::update_game_lifecycle(state, held, &dispatcher);
+    expect(state.ui.npc_dialog_active && state.player.x == frozen_x &&
+               state.player.y == frozen_y &&
+               state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
+           "NPC dialog must freeze player and ignore movement/jump/fire");
+
+    // Enter (0x1C) dismisses page 1.
+    comic2::InputState enter{};
+    enter.last_dos_scancode = 0x1CU;
+    comic2::update_game_lifecycle(state, enter, &dispatcher);
+    expect(!state.ui.npc_dialog_active && !state.ui.modal_active,
+           "Enter must dismiss NPC dialog page 1");
+
+    // Next tick while overlapping opens page 2 and advances story progress.
+    comic2::update_game_lifecycle(state, comic2::InputState{}, &dispatcher);
+    expect(state.ui.npc_dialog_active && state.story_script_progress == 1U,
+           "0x8976 page 2 must open and set story_script_progress = 1");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("OH, AND BE CAREFUL WITH ") == 0,
+             "L1:R1 NPC 0x8976 page 2 must show FR001.3 msg 9");
+    } else {
+      expect(state.ui.modal_prompt.find("MSG 9") == 0,
+             "NPC 0x8976 page 2 must show script msg 9");
+    }
+
+    // Dismiss page 2 and confirm no re-trigger while overlapping.
+    enter.last_dos_scancode = 0x1CU;
+    comic2::update_game_lifecycle(state, enter, &dispatcher);
+    comic2::update_game_lifecycle(state, comic2::InputState{}, &dispatcher);
+    expect(!state.ui.npc_dialog_active && !state.ui.modal_active,
+           "finished NPC 0x8976 must not re-trigger while overlapping");
+  }
+
+  // 2. Leader 0x8C50 (3 pages -> story_script_progress = 2) -> Escape Pod
+  //    Pickaxe grant (0x8ABE -> msg 6 + pickaxe_equipped, 0x8ACA -> msg 7).
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.current_level = 1U;
+    state.current_room = 6U;
+    state.room_grid = make_floor_grid(20U, 12U, 8U);
+    state.level_script_bytes = make_script_bytes(10U);
+    if (!assets_root.empty()) {
+      comic2::load_room_tilemap_from_asset_root(state, assets_root, 1U, 6U);
+    }
+    state.player.x = 48;
+    state.player.y = 80;
+    state.runtime_slots = {make_npc_slot(0x8760U, 0x8C50U, 48, 80)};
+
+    auto dismiss = [&]() {
+      state.input.last_dos_scancode = 0x1CU;
+      dispatcher.run_tick(state);
+      state.input.last_dos_scancode = 0U;
+    };
+
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active, "Leader 0x8C50 page 1 must open");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("WELCOME CAPTAIN, WE ARE ") == 0,
+             "Leader 0x8C50 page 1 must show msg 3");
+    }
+    dismiss();
+
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active, "Leader 0x8C50 page 2 must open");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("OUR TROUBLES HOWEVER,   ") == 0,
+             "Leader 0x8C50 page 2 must show msg 4");
+    }
+    dismiss();
+
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active && state.story_script_progress == 2U,
+           "Leader 0x8C50 page 3 must advance story_script_progress to 2");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("IT IS UP TO YOU CAPTAIN,") == 0,
+             "Leader 0x8C50 page 3 must show msg 5");
+    }
+    dismiss();
+
+    // Escape Pod alien 0x8ABE grants Pickaxe (DS:0x021D) and shows msg 6.
+    state.player.x = 576;
+    state.player.y = 48;
+    state.runtime_slots = {make_npc_slot(0x8710U, 0x8ABEU, 576, 48)};
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active && state.player.pickaxe_equipped,
+           "Escape Pod NPC 0x8ABE must grant pickaxe_equipped");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("HERE IS YOUR PICK AXE.") == 0,
+             "Escape Pod NPC 0x8ABE must show msg 6");
+    }
+    dismiss();
+
+    // Second Escape Pod alien 0x8ACA shows msg 7 once pickaxe is owned.
+    state.player.x = 656;
+    state.player.y = 48;
+    state.runtime_slots = {make_npc_slot(0x8710U, 0x8ACAU, 656, 48)};
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active, "Escape Pod NPC 0x8ACA must open msg 7");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("GOOD LUCK!") == 0,
+             "Escape Pod NPC 0x8ACA must show msg 7");
+    }
+    dismiss();
+  }
+
+  // 3. Sign/note 0xB98E (L11:R0 Senots sign) shows msg 9 once.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.level_script_bytes = make_script_bytes(10U);
+    if (!assets_root.empty()) {
+      comic2::load_room_tilemap_from_asset_root(state, assets_root, 11U, 0U);
+    }
+    state.player.x = 368;
+    state.player.y = 288;
+    state.runtime_slots = {make_npc_slot(0xB938U, 0xB98EU, 368, 288, 16U, 16U)};
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active, "Senots sign 0xB98E must open dialog");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("SENOTS") != std::string::npos ||
+                 state.ui.modal_prompt.find("METROPOLIS") != std::string::npos,
+             "Senots sign 0xB98E must show FR006.3 msg 9");
+    } else {
+      expect(state.ui.modal_prompt.find("MSG 9") == 0,
+             "Senots sign 0xB98E must show script msg 9");
+    }
+    state.input.last_dos_scancode = 0x1CU;
+    dispatcher.run_tick(state);
+    state.input.last_dos_scancode = 0U;
+    comic2::apply_entity_combat(state);
+    expect(!state.ui.npc_dialog_active,
+           "Senots sign 0xB98E must not re-trigger after dismissal");
+  }
+
+  // 4. Dreamland star 0xC75C (L13:R0) opens msg 0 and sets unknown_1c == 1.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.level_script_bytes = make_script_bytes(10U);
+    if (!assets_root.empty()) {
+      comic2::load_room_tilemap_from_asset_root(state, assets_root, 13U, 0U);
+    }
+    state.player.x = 104;
+    state.player.y = 2712;
+    state.runtime_slots = {
+        make_npc_slot(0xC6CCU, 0xC75CU, 104, 2712, 16U, 16U, 27U)};
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active &&
+               state.runtime_slots[0].unknown_1c == 1U,
+           "Dreamland star 0xC75C must open dialog and arm unknown_1c = 1");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("HELLO THERE, I WAS JUST ") == 0,
+             "Dreamland star 0xC75C must show FR013.3 msg 0");
+    }
+  }
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -3096,4 +3375,5 @@ void run_dispatcher_tests() {
   test_underwater_l0r1_to_l1r0_transition_preserves_swim_and_lighting();
   test_sliding_door_enter_and_exit_animation_sequence();
   test_waterfall_door_splash_animation_sequence();
+  test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss();
 }

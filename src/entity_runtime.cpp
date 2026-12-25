@@ -9,6 +9,7 @@
 #include "comic2/entity_physics.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
+#include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
@@ -185,6 +186,206 @@ void dec_active_monster_count(RuntimeState &state) {
   if (state.active_monster_count > 0U) {
     --state.active_monster_count;
   }
+}
+
+std::optional<std::size_t>
+resolve_npc_slot_script_message_index(RuntimeState &state,
+                                      RuntimeEntitySlot32 &slot) {
+  auto single_page = [&](std::size_t idx) -> std::optional<std::size_t> {
+    if (slot.unknown_1c != 0U) {
+      return std::nullopt;
+    }
+    slot.unknown_1c = 1U;
+    return idx;
+  };
+  auto two_page = [&](std::size_t a,
+                      std::size_t b) -> std::optional<std::size_t> {
+    if (slot.unknown_1c > 1U) {
+      return std::nullopt;
+    }
+    if (slot.unknown_1c == 0U) {
+      slot.unknown_1c = 1U;
+      return a;
+    }
+    slot.unknown_1c = 2U;
+    return b;
+  };
+
+  switch (slot.unknown_0e) {
+  case 0x8976U:
+    if (state.story_script_progress == 0U) {
+      if (slot.unknown_1c == 0U) {
+        slot.unknown_1c = 1U;
+        return 0U;
+      }
+      if (slot.unknown_1c == 1U) {
+        state.story_script_progress = 1U;
+        return 9U;
+      }
+      return std::nullopt;
+    }
+    if (slot.unknown_1c != 0U) {
+      return std::nullopt;
+    }
+    slot.unknown_1c = 1U;
+    if (state.story_script_progress >= 2U) {
+      return std::nullopt;
+    }
+    return 1U;
+  case 0x8ABEU:
+  case 0x8ACAU:
+  case 0x8AD6U:
+    if (slot.unknown_1c != 0U) {
+      return std::nullopt;
+    }
+    slot.unknown_1c = 1U;
+    if (state.story_script_progress < 2U) {
+      return 2U;
+    }
+    if (state.player.pickaxe_equipped) {
+      return 7U;
+    }
+    state.player.pickaxe_equipped = true;
+    return 6U;
+  case 0x8C50U:
+    if (state.story_script_progress >= 2U) {
+      return single_page(8U);
+    }
+    if (slot.unknown_1c == 0U) {
+      slot.unknown_1c = 1U;
+      return 3U;
+    }
+    if (slot.unknown_1c == 1U) {
+      slot.unknown_1c = 2U;
+      return 4U;
+    }
+    state.story_script_progress = 2U;
+    return 5U;
+  case 0x921BU:
+    if (state.story_script_progress >= 3U) {
+      return single_page(5U);
+    }
+    if (slot.unknown_1c == 0U) {
+      slot.unknown_1c = 1U;
+      return 0U;
+    }
+    if (slot.unknown_1c == 1U) {
+      slot.unknown_1c = 2U;
+      return 1U;
+    }
+    if (slot.unknown_1c == 2U) {
+      slot.unknown_1c = 3U;
+      return 2U;
+    }
+    if (slot.unknown_1c == 3U) {
+      slot.unknown_1c = 4U;
+      return 3U;
+    }
+    state.story_script_progress = 3U;
+    return 4U;
+  case 0x930AU:
+    return single_page(0U);
+  case 0x980DU:
+    if (slot.unknown_1c != 0U) {
+      return std::nullopt;
+    }
+    slot.unknown_1c = 1U;
+    if (state.story_script_progress < 4U) {
+      state.story_script_progress = 4U;
+      return 0U;
+    }
+    if (state.story_script_progress < 5U) {
+      return 1U;
+    }
+    return 2U;
+  case 0x9B42U:
+    return single_page(0U);
+  case 0x9B80U:
+    return single_page(1U);
+  case 0x9B98U:
+    return single_page(2U);
+  case 0x9B8CU:
+    return single_page(3U);
+  case 0x9BA6U:
+    return single_page(4U);
+  case 0xB37FU:
+    return single_page(5U);
+  case 0xB38DU:
+    return single_page(6U);
+  case 0xB399U:
+    return single_page(7U);
+  case 0xB3A5U:
+    return single_page(8U);
+  case 0xB98EU:
+    return single_page(9U);
+  case 0xC75CU:
+    return single_page(0U);
+  case 0xC8EAU:
+    return single_page(1U);
+  case 0xCAA6U:
+    return single_page(2U);
+  case 0xD227U:
+    return two_page(3U, 4U);
+  case 0xD2DDU:
+    return single_page(5U);
+  case 0xD2E9U:
+    return single_page(6U);
+  case 0xD393U:
+    return single_page(7U);
+  case 0xD3A1U:
+    return single_page(8U);
+  case 0xD3ADU:
+    return single_page(9U);
+  case 0xD59DU:
+    return single_page(10U);
+  case 0xD5C3U:
+    return single_page(11U);
+  case 0x8507U:
+    return single_page(1U);
+  case 0x8513U:
+    return single_page(2U);
+  case 0x851FU:
+    return single_page(3U);
+  case 0x8537U:
+    return two_page(4U, 5U);
+  case 0x931AU:
+    return two_page(6U, 7U);
+  default:
+    return std::nullopt;
+  }
+}
+
+bool ent_trigger_npc_slot_dialog(RuntimeState &state,
+                                 RuntimeEntitySlot32 &slot) {
+  const auto &script_bytes = !state.level_script_bytes.empty()
+                                 ? state.level_script_bytes
+                                 : state.room_event_script.decoded_script_bytes;
+  if (script_bytes.empty()) {
+    return false;
+  }
+
+  const auto msg_index = resolve_npc_slot_script_message_index(state, slot);
+  if (!msg_index.has_value()) {
+    return false;
+  }
+
+  const auto msg = extract_level_script_message(
+      std::span<const std::uint8_t>(script_bytes), *msg_index);
+  if (!msg.has_value() || msg->text.empty()) {
+    return false;
+  }
+
+  state.ui.modal_active = true;
+  state.ui.npc_dialog_active = true;
+  state.ui.modal_prompt = msg->text;
+  state.ui.modal_width_cells = msg->width_cells;
+  state.ui.modal_height_cells = msg->height_cells;
+  state.ui.modal_lines = msg->lines;
+  state.ui.modal_game_over = false;
+  state.ui.level_complete_modal = false;
+  state.ui.room_event_modal_active = false;
+  queue_audio_event(state, AudioEvent::ModalPrompt);
+  return true;
 }
 
 bool is_authentic_monster_slot(const RuntimeState &,
@@ -1816,10 +2017,13 @@ void apply_entity_combat(RuntimeState &state) {
       // 1000:4D41..4D64: non-damaging entities (NPCs and bouncers/springs).
       if (dmg == 0U) {
         if (type_hi == 0x80U) {
-          // Friendly NPC (1000:6806): harmless, record descriptor for dialogue.
+          // Friendly NPC (1000:6806): harmless, trigger contact dialogue.
           if (!state.player.is_airborne && !state.ui.modal_active &&
               !state.player.is_hover_active) {
             state.last_interacted_descriptor = slot.unknown_0e;
+            if (ent_trigger_npc_slot_dialog(state, slot)) {
+              break;
+            }
           }
         } else if (!state.player.is_swimming &&
                    !state.player.pickaxe_action_active &&

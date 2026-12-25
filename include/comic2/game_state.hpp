@@ -400,6 +400,8 @@ struct UiState {
   std::vector<std::string> modal_lines;
   bool room_event_consumed = false;
   bool room_event_modal_active = false;
+  bool npc_dialog_active =
+      false; // DOS [0x921]: in-gameplay NPC/sign/note dialog
   bool modal_confirmed = false;
   bool modal_game_over = false;
   bool game_over = false;

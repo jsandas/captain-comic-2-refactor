@@ -196,6 +196,7 @@ bool apply_warp_level_room(RuntimeState &state, std::uint16_t level,
       static_cast<std::uint8_t>(PlayerAnimationState::Idle);
   state.ui.modal_active = false;
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.ui.game_over = false;
   state.ui.modal_game_over = false;
   if (state.player.hp == 0U) {
@@ -1370,6 +1371,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.ui.pending_event_message = r.str();
   restored.ui.room_event_consumed = r.b();
   restored.ui.room_event_modal_active = r.b();
+  restored.ui.npc_dialog_active = false;
   restored.ui.modal_confirmed = r.b();
   restored.ui.modal_game_over = r.b();
   restored.ui.game_over = r.b();
