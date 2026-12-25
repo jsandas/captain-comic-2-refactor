@@ -146,10 +146,9 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
           : static_cast<std::int16_t>(kViewportWidthPixels);
   if (state.level_data != nullptr) {
 
-    std::optional<RoomTransitionZone> matched_zone =
-        check_room_transition_zone(state.current_level, state.current_room,
-                                   state.player.x, state.player.y,
-                                   state.story_script_progress);
+    std::optional<RoomTransitionZone> matched_zone = check_room_transition_zone(
+        state.current_level, state.current_room, state.player.x, state.player.y,
+        state.story_script_progress);
 
     if (!matched_zone.has_value() && state.player.x <= 0) {
       matched_zone = check_room_transition_zone(

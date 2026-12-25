@@ -3405,8 +3405,8 @@ void test_npc_921b_remaps_level0_to_level4_after_progress3() {
                                                 state.story_script_progress);
   const auto d1 = comic2::find_matching_doorway(0U, 0U, 1216, 128,
                                                 state.story_script_progress);
-  const auto z = comic2::check_room_transition_zone(0U, 1U, 992, 544,
-                                                    state.story_script_progress);
+  const auto z = comic2::check_room_transition_zone(
+      0U, 1U, 992, 544, state.story_script_progress);
   expect(d0.has_value() && d0->target_level == 4U && d0->target_room == 0U &&
              d0->target_door_idx == 0U,
          "L0:R0 door (1152,224) must remap to L4:R0:D0 at progress >= 3");

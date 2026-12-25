@@ -873,9 +873,9 @@ bool try_enter_doorway(RuntimeState &state) {
     return true;
   }
 
-  const auto door = find_matching_doorway(
-      state.current_level, state.current_room, player.x, player.y,
-      state.story_script_progress);
+  const auto door =
+      find_matching_doorway(state.current_level, state.current_room, player.x,
+                            player.y, state.story_script_progress);
   if (!door.has_value()) {
     return false;
   }
