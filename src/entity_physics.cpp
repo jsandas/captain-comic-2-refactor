@@ -261,37 +261,6 @@ bool ent_probe_x_collision_range(const GameState &state,
   return false;
 }
 
-bool ent_probe_y_collision_and_clamp(const GameState &state,
-                                     RuntimeEntitySlot32 &slot) {
-  const auto *grid = state.grid != nullptr ? state.grid : &state.room_grid;
-  if (grid == nullptr || grid->tile_w == 0) {
-    return false;
-  }
-  const auto h = static_cast<std::int16_t>(slot.hitbox_h);
-  const auto probe_x = static_cast<std::int16_t>(slot.x + (slot.hitbox_w >> 1));
-  const auto new_y = static_cast<std::int16_t>(slot.y + slot.param_b);
-
-  if (slot.param_b >= 0) {
-    const auto foot = static_cast<std::int16_t>(new_y + h);
-    const auto threshold =
-        state.threshold_down != -1 ? state.threshold_down : 1;
-    const auto tile = get_tile_at_pixels(*grid, probe_x, foot);
-    if (!tile.has_value() || static_cast<std::int16_t>(*tile) <= threshold) {
-      slot.y = static_cast<std::int16_t>((foot & 0xFFF0) - h);
-      return true;
-    }
-    return false;
-  }
-
-  const auto threshold = state.threshold_up != -1 ? state.threshold_up : 1;
-  const auto tile = get_tile_at_pixels(*grid, probe_x, new_y);
-  if (!tile.has_value() || static_cast<std::int16_t>(*tile) <= threshold) {
-    slot.y = static_cast<std::int16_t>(slot.y & 0xFFF0);
-    return true;
-  }
-  return false;
-}
-
 bool ent_move_y_with_probe_and_bounce(const GameState &state,
                                       RuntimeEntitySlot32 &slot) {
   // 1000:5B7B..5BAB + 1000:5CA1..5CCE

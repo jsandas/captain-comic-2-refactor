@@ -1470,9 +1470,8 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
     m.cur_y = r.i16();
     m.desc_addr = r.u16();
   }
-  for (auto &alive : restored.stage_boss_alive) {
-    alive = r.u8();
-  }
+  std::generate(restored.stage_boss_alive.begin(),
+                restored.stage_boss_alive.end(), [&r]() { return r.u8(); });
   restored.current_room_boss_alive = r.u8();
   restored.boss_hp = r.u8();
   restored.active_monster_count = r.u8();

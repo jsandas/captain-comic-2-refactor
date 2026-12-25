@@ -103,7 +103,6 @@ void ent_copy_descriptor_to_runtime_slot(const MappedObject12 &descriptor,
                                          std::uint16_t behavior_ptr,
                                          std::uint16_t &activation_toggle);
 
-void ent_deactivate_runtime_slot(RuntimeEntitySlot32 &slot);
 void ent_deactivate_and_reset_descriptor(RuntimeState &state,
                                          RuntimeEntitySlot32 &slot);
 void ent_normalize_runtime_y_magnitudes(RuntimeState &state);

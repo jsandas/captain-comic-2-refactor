@@ -204,10 +204,6 @@ void deactivate_runtime_slot(RuntimeEntitySlot32 &slot) {
   slot.type_flags = 0;
 }
 
-void ent_deactivate_runtime_slot(RuntimeEntitySlot32 &slot) {
-  deactivate_runtime_slot(slot);
-}
-
 void ent_deactivate_and_reset_descriptor(RuntimeState &state,
                                          RuntimeEntitySlot32 &slot) {
   // 1000:4C06..4C24
@@ -1290,7 +1286,7 @@ void ent_execute_authentic_asm_behavior(GameState &state,
       if (slot.unknown_1c == 0) {
         const std::int16_t dx =
             static_cast<std::int16_t>(state.comic_x - slot.x);
-        if (dx < 0 || dx < 72) {
+        if (dx < 72) {
           slot.param_b = 1;
           return;
         }

@@ -68,9 +68,6 @@ bool ent_probe_x_collision_range(const GameState &state,
                                  const RuntimeEntitySlot32 &slot,
                                  std::int16_t delta_x);
 
-bool ent_probe_y_collision_and_clamp(const GameState &state,
-                                     RuntimeEntitySlot32 &slot);
-
 bool ent_move_y_with_probe_and_bounce(const GameState &state,
                                       RuntimeEntitySlot32 &slot);
 

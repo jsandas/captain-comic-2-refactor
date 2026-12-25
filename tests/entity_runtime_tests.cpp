@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
 #include <vector>
@@ -432,15 +433,17 @@ void test_authentic_level0_spawn_scroll_cull_and_respawn() {
   expect(respawned, "Scrolling back must respawn monster[0]");
 
   // Kill monster[0]: must NOT respawn while spawn point stays onscreen.
-  for (auto &s : state.runtime_slots) {
-    if (s.mapped_object_ptr == 1U) {
-      comic2::ProjectileState shot{};
-      shot.x = s.x;
-      shot.y = s.y + 4;
-      shot.active = true;
-      state.projectiles = {shot};
-      break;
-    }
+  const auto target_it =
+      std::find_if(state.runtime_slots.cbegin(), state.runtime_slots.cend(),
+                   [](const comic2::RuntimeEntitySlot32 &s) {
+                     return s.mapped_object_ptr == 1U;
+                   });
+  if (target_it != state.runtime_slots.cend()) {
+    comic2::ProjectileState shot{};
+    shot.x = target_it->x;
+    shot.y = target_it->y + 4;
+    shot.active = true;
+    state.projectiles = {shot};
   }
   const auto kill_res = comic2::apply_projectile_entity_collisions(state);
   expect(kill_res.entities_defeated == 1U, "Fireball must kill monster[0]");
