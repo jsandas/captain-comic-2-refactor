@@ -906,6 +906,30 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
          "respawn doorway (target_level == 0xFFFF) must queue TeleportBeamIn "
          "and suppress duplicate transition audio");
 
+  // 1b. Level 11 Room 7 Time Machine door (SI == 0xB8A4, x=656, y=96,
+  //     required_item_ptr=0x027B -> key index 7) queues DoorOpen + Teleport.
+  comic2::RuntimeState time_machine_door;
+  time_machine_door.current_level = 11U;
+  time_machine_door.current_room = 7U;
+  time_machine_door.player.x = 656;
+  time_machine_door.player.y = 96;
+  time_machine_door.player.key_mask = static_cast<std::uint16_t>(1U << 7U);
+  time_machine_door.input.up_pressed = true;
+  expect(comic2::try_enter_doorway(time_machine_door) &&
+             time_machine_door.pending_room_transition.has_value() &&
+             time_machine_door.pending_room_transition->target_level == 12U,
+         "L11:R7 Time Machine door must transition to Level 12");
+  expect(std::find(time_machine_door.audio.pending_events.begin(),
+                   time_machine_door.audio.pending_events.end(),
+                   comic2::AudioEvent::DoorOpen) !=
+             time_machine_door.audio.pending_events.end(),
+         "L11:R7 Time Machine door must queue DoorOpen");
+  expect(std::find(time_machine_door.audio.pending_events.begin(),
+                   time_machine_door.audio.pending_events.end(),
+                   comic2::AudioEvent::Teleport) !=
+             time_machine_door.audio.pending_events.end(),
+         "L11:R7 Time Machine door (SI == 0xB8A4) must queue Teleport SFX");
+
   // 2. Mode 1 (Pickaxe, DS:0x021D -> 1000:30c6) 3-tick lock + transient tile
   // swap (Level 0 touch 26 -> 57).
   comic2::RuntimeState wand;

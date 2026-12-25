@@ -82,12 +82,13 @@ const LevelRuntimeData *get_level_runtime_data(std::uint16_t level_id);
 
 std::optional<RoomTransitionZone>
 check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
-                           std::int16_t player_x, std::int16_t player_y);
+                           std::int16_t player_x, std::int16_t player_y,
+                           std::uint8_t story_script_progress = 0U);
 
-std::optional<RoomDoorwayDef> find_matching_doorway(std::uint16_t level_id,
-                                                    std::uint16_t room_id,
-                                                    std::int16_t player_x,
-                                                    std::int16_t player_y);
+std::optional<RoomDoorwayDef>
+find_matching_doorway(std::uint16_t level_id, std::uint16_t room_id,
+                      std::int16_t player_x, std::int16_t player_y,
+                      std::uint8_t story_script_progress = 0U);
 
 std::optional<RoomDoorwayDef>
 get_room_doorway_by_index(std::uint16_t level_id, std::uint16_t room_id,

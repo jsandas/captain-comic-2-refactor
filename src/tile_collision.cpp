@@ -38,26 +38,16 @@ bool try_apply_tile_trigger(RuntimeState &state, const TileTriggerRange &range,
   }
   const std::int16_t aligned_x = static_cast<std::int16_t>(probe_x & ~0x0F);
   const std::int16_t aligned_y = static_cast<std::int16_t>(probe_y & ~0x0F);
+  // DOS proj_spawn_burst (1000:31d1) immediately redraws the replacement tile
+  // visually via map_draw_tile_row and writes the map byte after 3 frames
+  // (1000:325b). C++ renders directly from room_grid, so we update room_grid
+  // immediately and keep the deferred write in update_transient_tile_effects
+  // idempotent.
   set_tile_at_pixels(state.room_grid, aligned_x, aligned_y, *replacement);
 
-  const bool already_active = std::any_of(
-      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
-      [aligned_x, aligned_y](const TransientTileEffect &slot) {
-        return slot.type != 0U && slot.x == aligned_x && slot.y == aligned_y;
-      });
-  if (!already_active) {
-    const auto free_it = std::find_if(
-        state.transient_tile_effects.begin(),
-        state.transient_tile_effects.end(),
-        [](const TransientTileEffect &slot) { return slot.type == 0U; });
-    if (free_it != state.transient_tile_effects.end()) {
-      free_it->type = 1U;
-      free_it->replacement_tile = *replacement;
-      free_it->frame = 0U;
-      free_it->x = aligned_x;
-      free_it->y = aligned_y;
-      queue_audio_event(state, AudioEvent::TransientBreak);
-    }
+  if (allocate_transient_tile_effect(state, /*type=*/1U, *replacement,
+                                     aligned_x, aligned_y)) {
+    queue_audio_event(state, AudioEvent::TransientBreak);
   }
   return true;
 }
@@ -71,6 +61,31 @@ bool is_hazard_at_pixels(const RoomTileGrid &grid, std::int16_t pixel_x,
 }
 
 } // namespace
+
+bool allocate_transient_tile_effect(RuntimeState &state, std::uint8_t type,
+                                    std::uint8_t replacement_tile,
+                                    std::int16_t x, std::int16_t y) {
+  const bool already_active = std::any_of(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [x, y](const TransientTileEffect &slot) {
+        return slot.type != 0U && slot.x == x && slot.y == y;
+      });
+  if (already_active) {
+    return false;
+  }
+  const auto free_it = std::find_if(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [](const TransientTileEffect &slot) { return slot.type == 0U; });
+  if (free_it != state.transient_tile_effects.end()) {
+    free_it->type = type;
+    free_it->replacement_tile = replacement_tile;
+    free_it->frame = 0U;
+    free_it->x = x;
+    free_it->y = y;
+    return true;
+  }
+  return false;
+}
 
 std::optional<std::uint8_t> get_tile_at_pixels(const RoomTileGrid &grid,
                                                std::int16_t pixel_x,

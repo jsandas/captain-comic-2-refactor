@@ -828,7 +828,7 @@ void test_phase16_ent_process_interaction_script_and_multi_step_dialog() {
   state.ui.modal_active = false;
   state.ui.modal_prompt.clear();
   comic2::handle_input_fallback(state);
-  expect(state.player.corkscrew_equipped &&
+  expect(state.player.corkscrew_equipped && state.player.pickaxe_equipped &&
              state.progression.corkscrew_acquired,
          "0x8ABE interaction at story_script_progress >= 2 must award "
          "corkscrew/pickaxe");

@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::uint8_t kStatusMessageTicks = 20U;
 constexpr std::array<char, 4> kSnapshotMagic = {'C', '2', 'S', 'N'};
-constexpr std::uint32_t kSnapshotVersion = 5U;
+constexpr std::uint32_t kSnapshotVersion = 6U;
 constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
 
@@ -861,6 +861,21 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
     w.i16(state.pending_room_transition->target_player_y.value_or(0));
     w.b(state.pending_room_transition->play_level_start_audio);
     w.b(state.pending_room_transition->play_arrival_door_audio);
+    w.b(state.pending_room_transition->has_source_door_anim);
+    w.b(state.pending_room_transition->source_door_is_waterfall);
+    w.i16(state.pending_room_transition->source_door_x);
+    w.i16(state.pending_room_transition->source_door_y);
+    w.u8(state.pending_room_transition->source_tile_tl);
+    w.u8(state.pending_room_transition->source_tile_bl);
+    w.u8(state.pending_room_transition->source_tile_tr);
+    w.u8(state.pending_room_transition->source_tile_br);
+    w.b(state.pending_room_transition->has_arrival_door_anim);
+    w.i16(state.pending_room_transition->arrival_door_x);
+    w.i16(state.pending_room_transition->arrival_door_y);
+    w.u8(state.pending_room_transition->arrival_tile_tl);
+    w.u8(state.pending_room_transition->arrival_tile_bl);
+    w.u8(state.pending_room_transition->arrival_tile_tr);
+    w.u8(state.pending_room_transition->arrival_tile_br);
   }
 
   w.u16(state.room_grid.tile_w);
@@ -1215,6 +1230,21 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
     }
     pending.play_level_start_audio = r.b();
     pending.play_arrival_door_audio = r.b();
+    pending.has_source_door_anim = r.b();
+    pending.source_door_is_waterfall = r.b();
+    pending.source_door_x = r.i16();
+    pending.source_door_y = r.i16();
+    pending.source_tile_tl = r.u8();
+    pending.source_tile_bl = r.u8();
+    pending.source_tile_tr = r.u8();
+    pending.source_tile_br = r.u8();
+    pending.has_arrival_door_anim = r.b();
+    pending.arrival_door_x = r.i16();
+    pending.arrival_door_y = r.i16();
+    pending.arrival_tile_tl = r.u8();
+    pending.arrival_tile_bl = r.u8();
+    pending.arrival_tile_tr = r.u8();
+    pending.arrival_tile_br = r.u8();
     restored.pending_room_transition = pending;
   } else {
     restored.pending_room_transition.reset();

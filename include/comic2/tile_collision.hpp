@@ -96,6 +96,9 @@ bool try_activate_warp_beacon(RuntimeState &state, std::int16_t pixel_x,
 bool process_player_tile_interactions(
     RuntimeState &state, const TileTransformationConfig &config = {});
 
+bool allocate_transient_tile_effect(RuntimeState &state, std::uint8_t type,
+                                    std::uint8_t replacement_tile,
+                                    std::int16_t x, std::int16_t y);
 FloorCollisionResult check_floor_collision(RuntimeState &state,
                                            std::int16_t probe_x,
                                            std::int16_t probe_y,

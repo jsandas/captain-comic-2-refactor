@@ -3191,7 +3191,8 @@ const LevelRuntimeData *get_level_runtime_data(std::uint16_t level_id) {
 
 std::optional<RoomTransitionZone>
 check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
-                           std::int16_t player_x, std::int16_t player_y) {
+                           std::int16_t player_x, std::int16_t player_y,
+                           std::uint8_t story_script_progress) {
   const auto *lvl = get_level_runtime_data(level_id);
   if (!lvl || room_id >= lvl->transition_zones.size()) {
     return std::nullopt;
@@ -3203,15 +3204,22 @@ check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
                player_y <= zone.y_max;
       });
   if (it != zones.end()) {
-    return *it;
+    RoomTransitionZone zone = *it;
+    // DOS 1000:6a69 (0x921B final page): once story_script_progress >= 3,
+    // patch cs:0x8067 so the Level 0 Room 1 underwater exit targets Level 4.
+    if (story_script_progress >= 3U && level_id == 0U && room_id == 1U &&
+        zone.x == 992 && zone.y_min == 528 && zone.y_max == 560) {
+      zone.target_level = 4U;
+    }
+    return zone;
   }
   return std::nullopt;
 }
 
-std::optional<RoomDoorwayDef> find_matching_doorway(std::uint16_t level_id,
-                                                    std::uint16_t room_id,
-                                                    std::int16_t player_x,
-                                                    std::int16_t player_y) {
+std::optional<RoomDoorwayDef>
+find_matching_doorway(std::uint16_t level_id, std::uint16_t room_id,
+                      std::int16_t player_x, std::int16_t player_y,
+                      std::uint8_t story_script_progress) {
   const auto *lvl = get_level_runtime_data(level_id);
   if (!lvl || room_id >= lvl->doorways.size()) {
     return std::nullopt;
@@ -3224,7 +3232,19 @@ std::optional<RoomDoorwayDef> find_matching_doorway(std::uint16_t level_id,
                player_y == door.y;
       });
   if (it != doors.end()) {
-    return *it;
+    RoomDoorwayDef door = *it;
+    // DOS 1000:6a62..6a77 (0x921B final page): once story_script_progress >= 3,
+    // patch Level 0 Room 0 doorways cs:0x7ed5 (0x253) -> Level 4 Room 0 and
+    // cs:0x7ef9/0x7efb (0x257) -> Level 4 Room 1.
+    if (story_script_progress >= 3U && level_id == 0U && room_id == 0U) {
+      if (door.x == 1152 && door.y == 224) {
+        door.target_level = 4U;
+      } else if (door.x == 1216 && door.y == 128) {
+        door.target_level = 4U;
+        door.target_room = 1U;
+      }
+    }
+    return door;
   }
   return std::nullopt;
 }
@@ -3248,6 +3268,9 @@ bool is_cavern_room_dark(std::uint16_t level_id, std::uint16_t room_id) {
   (void)room_id;
   // The original DOS game has no dark-room blackout on Level 1 (Skrejgib
   // Research Base, entered underwater from Level 0 Room 1) or any other level.
+  // DS:0x08B0 is the floor/ceiling trigger-arm flag (0..2 at 1000:2AB0..2CF0,
+  // 1000:33E4), not a lantern, and map_load_room (1000:1B8D) performs no
+  // per-room palette blackout.
   return false;
 }
 

@@ -9,6 +9,7 @@
 #include "comic2/entity_physics.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
+#include "comic2/player_controller.hpp"
 #include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
 
@@ -245,11 +246,33 @@ resolve_npc_slot_script_message_index(RuntimeState &state,
     if (state.player.pickaxe_equipped) {
       return 7U;
     }
+    // DOS 1000:4870..489d (mislabeled snd_play_chest_open): plays SFX 0x98E0
+    // (AudioEvent::Pickup), sets DS:0x021D = 1 (Pickaxe, HUD row 1 / mode 1
+    // at 1000:32c4), and adds +80 points to the 6-digit BCD score (1000:6d95
+    // with AX = 8).
+    queue_audio_event(state, AudioEvent::Pickup);
     state.player.pickaxe_equipped = true;
+    {
+      const std::uint32_t next_score =
+          ((static_cast<std::uint32_t>(state.player.score_high) << 16U) |
+           state.player.score) +
+          80U;
+      state.player.score = static_cast<std::uint16_t>(next_score & 0xFFFFU);
+      state.player.score_high =
+          static_cast<std::uint16_t>((next_score >> 16U) & 0xFFFFU);
+    }
     return 6U;
   case 0x8C50U:
+    // DOS 1000:69de..6a03 calls 1000:3610 (mislabeled ent_destroy), which is
+    // actually the blinking overhead timed-overlay helper ([0x91e] = 8,
+    // [0x91f] = 0xAC0A Yellow Temple Key, SFX 0x96ae = TimedOverlayStart).
     if (state.story_script_progress >= 2U) {
-      return single_page(8U);
+      if (slot.unknown_1c != 0U) {
+        return std::nullopt;
+      }
+      slot.unknown_1c = 1U;
+      start_timed_overlay_sprite(state, 3U, 0x025BU);
+      return 8U;
     }
     if (slot.unknown_1c == 0U) {
       slot.unknown_1c = 1U;
@@ -260,6 +283,7 @@ resolve_npc_slot_script_message_index(RuntimeState &state,
       return 4U;
     }
     state.story_script_progress = 2U;
+    start_timed_overlay_sprite(state, 3U, 0x025BU);
     return 5U;
   case 0x921BU:
     if (state.story_script_progress >= 3U) {
@@ -281,6 +305,9 @@ resolve_npc_slot_script_message_index(RuntimeState &state,
       slot.unknown_1c = 4U;
       return 3U;
     }
+    // DOS 1000:6a5d..6a81: setting [0x220] = 3 activates the Level 0 Skrejgib
+    // Base -> Level 4 doorway/zone remapping (cs:0x7ed5, 0x7ef9, 0x7efb,
+    // 0x8067), applied in find_matching_doorway and check_room_transition_zone.
     state.story_script_progress = 3U;
     return 4U;
   case 0x930AU:
@@ -377,6 +404,8 @@ bool ent_trigger_npc_slot_dialog(RuntimeState &state,
 
   state.ui.modal_active = true;
   state.ui.npc_dialog_active = true;
+  state.ui.modal_confirmed = false;
+  state.input.last_dos_scancode = 0U;
   state.ui.modal_prompt = msg->text;
   state.ui.modal_width_cells = msg->width_cells;
   state.ui.modal_height_cells = msg->height_cells;

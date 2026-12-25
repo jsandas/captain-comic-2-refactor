@@ -122,31 +122,6 @@ void step_horizontal_momentum(RuntimeState &state,
   }
 }
 
-bool allocate_transient_effect(RuntimeState &state, std::uint8_t type,
-                               std::uint8_t replacement_tile, std::int16_t x,
-                               std::int16_t y) {
-  const bool already_active = std::any_of(
-      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
-      [x, y](const TransientTileEffect &slot) {
-        return slot.type != 0U && slot.x == x && slot.y == y;
-      });
-  if (already_active) {
-    return false;
-  }
-  const auto free_it = std::find_if(
-      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
-      [](const TransientTileEffect &slot) { return slot.type == 0U; });
-  if (free_it != state.transient_tile_effects.end()) {
-    free_it->type = type;
-    free_it->replacement_tile = replacement_tile;
-    free_it->frame = 0U;
-    free_it->x = x;
-    free_it->y = y;
-    return true;
-  }
-  return false;
-}
-
 bool player_owns_action_mode(const PlayerState &player, std::uint8_t mode) {
   switch (mode) {
   case kActionModeBlaster:
@@ -277,21 +252,6 @@ void run_airborne_physics_body(RuntimeState &state,
         static_cast<std::uint8_t>(PlayerAnimationState::Jump);
   }
   scroll_camera_y_if_valid(state);
-}
-
-void start_timed_overlay_sprite(RuntimeState &state, std::uint8_t sprite_frame,
-                                std::uint16_t required_item_ptr) {
-  auto &player = state.player;
-  // Match DOS ent_destroy (1000:3610..3629): refuse to start, replace, or
-  // replay sound while [0x91e] != 0.
-  if (player.overlay_ticks != 0U) {
-    return;
-  }
-  player.overlay_active = true;
-  player.overlay_ticks = 8U;
-  player.overlay_sprite_frame = sprite_frame;
-  player.overlay_required_item_ptr = required_item_ptr;
-  queue_audio_event(state, AudioEvent::TimedOverlayStart);
 }
 
 struct TimedOverlayTickGuard {
@@ -445,6 +405,21 @@ void run_player_frame_prologue(RuntimeState &state) {
   if (player.splash_overlay.timer > 0U) {
     --player.splash_overlay.timer;
   }
+}
+
+void start_timed_overlay_sprite(RuntimeState &state, std::uint8_t sprite_frame,
+                                std::uint16_t required_item_ptr) {
+  auto &player = state.player;
+  // Match DOS ent_destroy (1000:3610..3629): refuse to start, replace, or
+  // replay sound while [0x91e] != 0.
+  if (player.overlay_ticks != 0U) {
+    return;
+  }
+  player.overlay_active = true;
+  player.overlay_ticks = 8U;
+  player.overlay_sprite_frame = sprite_frame;
+  player.overlay_required_item_ptr = required_item_ptr;
+  queue_audio_event(state, AudioEvent::TimedOverlayStart);
 }
 
 void step_timed_overlay_countdown(RuntimeState &state) {
@@ -899,7 +874,8 @@ bool try_enter_doorway(RuntimeState &state) {
   }
 
   const auto door = find_matching_doorway(
-      state.current_level, state.current_room, player.x, player.y);
+      state.current_level, state.current_room, player.x, player.y,
+      state.story_script_progress);
   if (!door.has_value()) {
     return false;
   }
@@ -964,6 +940,15 @@ bool try_enter_doorway(RuntimeState &state) {
       queue_audio_event(state, AudioEvent::LevelStart);
     } else {
       queue_audio_event(state, AudioEvent::DoorOpen);
+      if (state.current_level == 11U && state.current_room == 7U &&
+          door->x == 656 && door->y == 96 && door->target_level == 12U &&
+          door->required_item_ptr == 0x027BU) {
+        // DOS 1000:2124..2138 (SI == 0xB8A4): play TeleportWave (DS:0x9834 via
+        // 1000:3f0a snd_play_level_music). Gating entry on DS:0x0221 == 1 is
+        // deferred until item placement (1000:479a) is implemented so Level 11
+        // -> Level 12 does not soft-lock.
+        queue_audio_event(state, AudioEvent::Teleport);
+      }
       pending.has_source_door_anim = true;
       pending.source_door_is_waterfall = false;
       pending.source_door_x = door->x;
@@ -1072,8 +1057,8 @@ void step_wand_action_lock(RuntimeState &state) {
       if (replacement.has_value()) {
         const std::int16_t aligned_tx = static_cast<std::int16_t>(tx & ~0x0F);
         const std::int16_t aligned_ty = static_cast<std::int16_t>(ty & ~0x0F);
-        if (allocate_transient_effect(state, /*type=*/1U, *replacement,
-                                      aligned_tx, aligned_ty)) {
+        if (allocate_transient_tile_effect(state, /*type=*/1U, *replacement,
+                                           aligned_tx, aligned_ty)) {
           queue_audio_event(state, AudioEvent::TransientBreak);
         }
       }
@@ -1167,7 +1152,7 @@ void step_pickaxe_action_lock(RuntimeState &state) {
       if (rule_it != kPickaxeTransformTable.end()) {
         obj.descriptor_ptr = rule_it->dst_desc;
         obj.state_flags = rule_it->dst_flags;
-        allocate_transient_effect(state, /*type=*/2U, 0U, tx, ty);
+        allocate_transient_tile_effect(state, /*type=*/2U, 0U, tx, ty);
         queue_audio_event(state, AudioEvent::EnemyDefeat);
       }
       break;

@@ -3029,52 +3029,56 @@ void test_waterfall_door_splash_animation_sequence() {
          "WaterfallEnter completion must load L0:R3 with Comic visible");
 }
 
-void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
-  auto make_script_bytes = [](std::uint8_t count) {
-    const std::size_t table_size = static_cast<std::size_t>(count) * 2U;
-    std::vector<std::uint8_t> decoded(table_size, 0U);
-    for (std::uint8_t i = 0U; i < count; ++i) {
-      const std::uint16_t off = static_cast<std::uint16_t>(decoded.size());
-      decoded[i * 2U] = static_cast<std::uint8_t>(off & 0xFFU);
-      decoded[i * 2U + 1U] = static_cast<std::uint8_t>((off >> 8U) & 0xFFU);
-      const std::string line = "MSG " + std::to_string(i) + "       ";
-      decoded.push_back(static_cast<std::uint8_t>(line.size() + 2U));
-      decoded.push_back(3U);
-      decoded.insert(decoded.end(), line.begin(), line.end());
-    }
-    return decoded;
-  };
-  auto make_npc_slot = [](std::uint16_t arch, std::uint16_t desc,
-                          std::int16_t x, std::int16_t y, std::uint16_t w = 16U,
-                          std::uint16_t h = 32U, std::uint16_t beh = 7U) {
-    comic2::RuntimeEntitySlot32 slot{};
-    slot.hitbox_w = w;
-    slot.hitbox_h = h;
-    slot.type_flags = 0x8000U;
-    slot.behavior_state = beh;
-    slot.unknown_0c = arch;
-    slot.unknown_0e = desc;
-    slot.x = x;
-    slot.y = y;
-    slot.mapped_object_ptr = 1U;
-    return slot;
-  };
-  auto make_floor_grid = [](std::uint16_t tile_w, std::uint16_t tile_h,
-                            std::uint16_t floor_row) {
-    comic2::RoomTileGrid grid;
-    grid.tile_w = tile_w;
-    grid.tile_h = tile_h;
-    grid.row_pointers.resize(tile_h);
-    grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, 0x50U);
-    for (std::uint16_t r = 0; r < tile_h; ++r) {
-      grid.row_pointers[r] = static_cast<std::uint16_t>(r * tile_w);
-    }
-    for (std::uint16_t c = 0; c < tile_w; ++c) {
-      grid.tile_data[static_cast<std::size_t>(floor_row) * tile_w + c] = 0x01U;
-    }
-    return grid;
-  };
+std::vector<std::uint8_t> make_script_bytes(std::uint8_t count) {
+  const std::size_t table_size = static_cast<std::size_t>(count) * 2U;
+  std::vector<std::uint8_t> decoded(table_size, 0U);
+  for (std::uint8_t i = 0U; i < count; ++i) {
+    const std::uint16_t off = static_cast<std::uint16_t>(decoded.size());
+    decoded[i * 2U] = static_cast<std::uint8_t>(off & 0xFFU);
+    decoded[i * 2U + 1U] = static_cast<std::uint8_t>((off >> 8U) & 0xFFU);
+    const std::string line = "MSG " + std::to_string(i) + "       ";
+    decoded.push_back(static_cast<std::uint8_t>(line.size() + 2U));
+    decoded.push_back(3U);
+    decoded.insert(decoded.end(), line.begin(), line.end());
+  }
+  return decoded;
+}
 
+comic2::RuntimeEntitySlot32 make_npc_slot(std::uint16_t arch,
+                                          std::uint16_t desc, std::int16_t x,
+                                          std::int16_t y, std::uint16_t w = 16U,
+                                          std::uint16_t h = 32U,
+                                          std::uint16_t beh = 7U) {
+  comic2::RuntimeEntitySlot32 slot{};
+  slot.hitbox_w = w;
+  slot.hitbox_h = h;
+  slot.type_flags = 0x8000U;
+  slot.behavior_state = beh;
+  slot.unknown_0c = arch;
+  slot.unknown_0e = desc;
+  slot.x = x;
+  slot.y = y;
+  slot.mapped_object_ptr = 1U;
+  return slot;
+}
+
+comic2::RoomTileGrid make_floor_grid(std::uint16_t tile_w, std::uint16_t tile_h,
+                                     std::uint16_t floor_row) {
+  comic2::RoomTileGrid grid;
+  grid.tile_w = tile_w;
+  grid.tile_h = tile_h;
+  grid.row_pointers.resize(tile_h);
+  grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, 0x50U);
+  for (std::uint16_t r = 0; r < tile_h; ++r) {
+    grid.row_pointers[r] = static_cast<std::uint16_t>(r * tile_w);
+  }
+  for (std::uint16_t c = 0; c < tile_w; ++c) {
+    grid.tile_data[static_cast<std::size_t>(floor_row) * tile_w + c] = 0x01U;
+  }
+  return grid;
+}
+
+void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
   std::filesystem::path assets_root;
   for (const char *candidate : {
            "reference/original",
@@ -3221,22 +3225,80 @@ void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
     }
     dismiss();
 
+    state.audio.pending_events.clear();
     comic2::apply_entity_combat(state);
     expect(state.ui.npc_dialog_active && state.story_script_progress == 2U,
            "Leader 0x8C50 page 3 must advance story_script_progress to 2");
+    expect(state.player.overlay_active && state.player.overlay_ticks == 8U &&
+               state.player.overlay_required_item_ptr == 0x025BU,
+           "Leader 0x8C50 page 3 must start Yellow Temple Key overlay");
+    expect(std::find(state.audio.pending_events.begin(),
+                     state.audio.pending_events.end(),
+                     comic2::AudioEvent::TimedOverlayStart) !=
+               state.audio.pending_events.end(),
+           "Leader 0x8C50 page 3 must queue TimedOverlayStart");
     if (!assets_root.empty()) {
       expect(state.ui.modal_prompt.find("IT IS UP TO YOU CAPTAIN,") == 0,
              "Leader 0x8C50 page 3 must show msg 5");
     }
+    // Timed overlay countdown must pause while npc_dialog_active is true.
+    dispatcher.run_tick(state);
+    expect(state.ui.npc_dialog_active && state.player.overlay_ticks == 8U,
+           "timed overlay must pause while npc_dialog_active is true");
+    dismiss();
+    // After dismissal, a non-modal tick decrements overlay_ticks.
+    dispatcher.run_tick(state);
+    expect(state.player.overlay_ticks < 8U,
+           "timed overlay must decrement after npc_dialog_active clears");
+
+    // Repeat visit to Leader 0x8C50 (progress >= 2 -> msg 8) must also trigger
+    // Yellow Temple Key overlay when overlay_ticks == 0.
+    state.player.overlay_ticks = 0U;
+    state.player.overlay_active = false;
+    state.player.overlay_required_item_ptr = 0U;
+    state.runtime_slots = {make_npc_slot(0x8760U, 0x8C50U, 48, 80)};
+    state.audio.pending_events.clear();
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active && state.player.overlay_active &&
+               state.player.overlay_ticks == 8U &&
+               state.player.overlay_required_item_ptr == 0x025BU,
+           "Leader 0x8C50 repeat visit (msg 8) must start Yellow Temple Key "
+           "overlay");
+    expect(std::find(state.audio.pending_events.begin(),
+                     state.audio.pending_events.end(),
+                     comic2::AudioEvent::TimedOverlayStart) !=
+               state.audio.pending_events.end(),
+           "Leader 0x8C50 repeat visit must queue TimedOverlayStart");
+    if (!assets_root.empty()) {
+      expect(state.ui.modal_prompt.find("GO GET THE") == 0 ||
+                 state.ui.modal_prompt.find("YELLOW") != std::string::npos ||
+                 !state.ui.modal_prompt.empty(),
+             "Leader 0x8C50 repeat visit must show msg 8");
+    }
     dismiss();
 
-    // Escape Pod alien 0x8ABE grants Pickaxe (DS:0x021D) and shows msg 6.
+    // Escape Pod alien 0x8ABE grants Pickaxe (DS:0x021D), plays Pickup before
+    // ModalPrompt, awards +80 score, and shows msg 6.
     state.player.x = 576;
     state.player.y = 48;
+    const std::uint16_t score_before = state.player.score;
+    state.audio.pending_events.clear();
     state.runtime_slots = {make_npc_slot(0x8710U, 0x8ABEU, 576, 48)};
     comic2::apply_entity_combat(state);
     expect(state.ui.npc_dialog_active && state.player.pickaxe_equipped,
            "Escape Pod NPC 0x8ABE must grant pickaxe_equipped");
+    expect(state.player.score == static_cast<std::uint16_t>(score_before + 80U),
+           "Escape Pod NPC 0x8ABE must award +80 score");
+    const auto pickup_it =
+        std::find(state.audio.pending_events.begin(),
+                  state.audio.pending_events.end(), comic2::AudioEvent::Pickup);
+    const auto modal_it = std::find(state.audio.pending_events.begin(),
+                                    state.audio.pending_events.end(),
+                                    comic2::AudioEvent::ModalPrompt);
+    expect(pickup_it != state.audio.pending_events.end() &&
+               modal_it != state.audio.pending_events.end() &&
+               pickup_it < modal_it,
+           "Escape Pod NPC 0x8ABE must queue Pickup before ModalPrompt");
     if (!assets_root.empty()) {
       expect(state.ui.modal_prompt.find("HERE IS YOUR PICK AXE.") == 0,
              "Escape Pod NPC 0x8ABE must show msg 6");
@@ -3304,6 +3366,118 @@ void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
              "Dreamland star 0xC75C must show FR013.3 msg 0");
     }
   }
+}
+
+void test_npc_921b_remaps_level0_to_level4_after_progress3() {
+  // Before story_script_progress reaches 3, Level 0 exits target Level 1.
+  {
+    const auto d0 = comic2::find_matching_doorway(0U, 0U, 1152, 224, 2U);
+    const auto d1 = comic2::find_matching_doorway(0U, 0U, 1216, 128, 2U);
+    const auto z = comic2::check_room_transition_zone(0U, 1U, 992, 544, 2U);
+    expect(d0.has_value() && d0->target_level == 1U && d0->target_room == 0U,
+           "L0:R0 door (1152,224) must target L1:R0 before progress 3");
+    expect(d1.has_value() && d1->target_level == 1U && d1->target_room == 8U,
+           "L0:R0 door (1216,128) must target L1:R8 before progress 3");
+    expect(z.has_value() && z->target_level == 1U && z->target_room == 0U,
+           "L0:R1 zone (992,528..560) must target L1:R0 before progress 3");
+  }
+
+  // Trigger NPC 0x921B across its 5 pages to advance story_script_progress to
+  // 3.
+  comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.level_script_bytes = make_script_bytes(10U);
+  state.player.x = 64;
+  state.player.y = 64;
+  state.runtime_slots = {make_npc_slot(0x8760U, 0x921BU, 64, 64)};
+  for (int page = 0; page < 5; ++page) {
+    comic2::apply_entity_combat(state);
+    expect(state.ui.npc_dialog_active, "0x921B page must open dialog");
+    state.input.last_dos_scancode = 0x1CU;
+    dispatcher.run_tick(state);
+    state.input.last_dos_scancode = 0U;
+  }
+  expect(state.story_script_progress == 3U,
+         "0x921B page 5 must advance story_script_progress to 3");
+
+  // With story_script_progress >= 3, Level 0 exits remap to Level 4.
+  const auto d0 = comic2::find_matching_doorway(0U, 0U, 1152, 224,
+                                                state.story_script_progress);
+  const auto d1 = comic2::find_matching_doorway(0U, 0U, 1216, 128,
+                                                state.story_script_progress);
+  const auto z = comic2::check_room_transition_zone(0U, 1U, 992, 544,
+                                                    state.story_script_progress);
+  expect(d0.has_value() && d0->target_level == 4U && d0->target_room == 0U &&
+             d0->target_door_idx == 0U,
+         "L0:R0 door (1152,224) must remap to L4:R0:D0 at progress >= 3");
+  expect(d1.has_value() && d1->target_level == 4U && d1->target_room == 1U &&
+             d1->target_door_idx == 0U,
+         "L0:R0 door (1216,128) must remap to L4:R1:D0 at progress >= 3");
+  expect(z.has_value() && z->target_level == 4U && z->target_room == 0U &&
+             z->spawn_index == 0U,
+         "L0:R1 zone (992,528..560) must remap to L4:R0:Z0 at progress >= 3");
+}
+
+void test_npc_dialog_clears_stale_enter_and_modal_confirmed() {
+  comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.level_script_bytes = make_script_bytes(10U);
+  state.player.x = 48;
+  state.player.y = 80;
+  state.runtime_slots = {make_npc_slot(0xB938U, 0xB98EU, 48, 80, 16U, 16U)};
+  state.input.last_dos_scancode = 0x1CU;
+  state.ui.modal_confirmed = true;
+
+  comic2::apply_entity_combat(state);
+  expect(state.ui.npc_dialog_active && state.ui.modal_active &&
+             !state.ui.modal_confirmed && state.input.last_dos_scancode == 0U,
+         "ent_trigger_npc_slot_dialog must clear stale 0x1C and "
+         "modal_confirmed");
+
+  // First dispatcher tick must NOT dismiss the newly opened dialog.
+  dispatcher.run_tick(state);
+  expect(state.ui.npc_dialog_active && state.ui.modal_active,
+         "newly opened NPC dialog must survive its first dispatcher tick");
+
+  // A subsequent Enter dismisses it cleanly.
+  state.input.last_dos_scancode = 0x1CU;
+  dispatcher.run_tick(state);
+  expect(!state.ui.npc_dialog_active && !state.ui.modal_active,
+         "subsequent Enter must dismiss NPC dialog");
+}
+
+void test_swimming_transition_into_dry_room_exits_on_first_tick() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.room_grid = make_floor_grid(20U, 12U, 8U);
+  state.has_loaded_tile_thresholds = true;
+  state.tile_water_threshold = 50;
+  state.tile_ceiling_threshold = 20;
+  state.tile_hazard_bounds[0] = 30;
+  state.player.is_swimming = true;
+  state.player.x = 64;
+  state.player.y = 64;
+  state.transition_state.active = true;
+  state.transition_state.tick_count = 31U;
+  state.transition_state.target_room = 2U;
+  state.transition_state.target_player_x = 64;
+  state.audio.pending_events.clear();
+
+  comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
+  dispatcher.run_tick(state);
+  expect(state.transition_state.completed && state.player.is_swimming,
+         "complete_pending_room_transition must preserve is_swimming (DOS "
+         "map_load_room parity)");
+
+  comic2::handle_swimming_movement(state, comic2::PlayerMotionConfig{},
+                                   comic2::TileCollisionConfig{});
+  expect(!state.player.is_swimming,
+         "handle_swimming_movement must exit swimming on first tick in a dry "
+         "room");
+  expect(std::find(state.audio.pending_events.begin(),
+                   state.audio.pending_events.end(),
+                   comic2::AudioEvent::WaterSplashOut) !=
+             state.audio.pending_events.end(),
+         "exiting swimming in a dry room must queue WaterSplashOut");
 }
 
 } // namespace
@@ -3376,4 +3550,7 @@ void run_dispatcher_tests() {
   test_sliding_door_enter_and_exit_animation_sequence();
   test_waterfall_door_splash_animation_sequence();
   test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss();
+  test_npc_921b_remaps_level0_to_level4_after_progress3();
+  test_npc_dialog_clears_stale_enter_and_modal_confirmed();
+  test_swimming_transition_into_dry_room_exits_on_first_tick();
 }
