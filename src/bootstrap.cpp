@@ -123,6 +123,19 @@ bool draw_level_sprite_record(EgaPlanarSurface &frame,
   gfx_blit_masked_sprite(frame, px, py, record, vp);
   return true;
 }
+bool is_player_hidden_for_door_animation(const DoorAnimationState &anim) {
+  switch (anim.phase) {
+  case DoorAnimationPhase::SlidingEnter:
+    return anim.tick >= 4U;
+  case DoorAnimationPhase::SlidingExit:
+    return anim.tick < 2U;
+  case DoorAnimationPhase::WaterfallEnter:
+    return true;
+  case DoorAnimationPhase::None:
+    return false;
+  }
+  return false;
+}
 } // namespace
 
 std::size_t select_player_sprite_frame(const RuntimeState &state) {
@@ -134,6 +147,9 @@ std::size_t select_player_sprite_frame(const RuntimeState &state) {
 }
 
 bool should_render_player_sprite(const RuntimeState &state) {
+  if (is_player_hidden_for_door_animation(state.door_animation)) {
+    return false;
+  }
   if (state.player.invuln_ticks == 0) {
     return true;
   }
@@ -238,6 +254,74 @@ void set_pixel(EgaPlanarSurface &surface, std::int32_t x, std::int32_t y,
     }
     surface.set_plane_byte(plane, x_byte, y_row, value);
   }
+}
+
+void fill_playfield_black_rect(EgaPlanarSurface &frame,
+                               const PlayfieldViewport &vp, std::int32_t sx,
+                               std::int32_t sy, std::int32_t w,
+                               std::int32_t h) {
+  const std::int32_t x0 = std::max(sx, vp.x);
+  const std::int32_t y0 = std::max(sy, vp.y);
+  const std::int32_t x1 = std::min(sx + w, vp.x + vp.w);
+  const std::int32_t y1 = std::min(sy + h, vp.y + vp.h);
+  for (std::int32_t y = y0; y < y1; ++y) {
+    for (std::int32_t x = x0; x < x1; ++x) {
+      set_pixel(frame, x, y, 0U);
+    }
+  }
+}
+
+void draw_door_tile_half(EgaPlanarSurface &frame, const PlayfieldViewport &vp,
+                         const Ega4PlaneImage &tile, std::size_t src_byte_col,
+                         std::int32_t dst_x, std::int32_t dst_y) {
+  if (tile.width_bytes != 2U || tile.height_rows != 16U || src_byte_col >= 2U) {
+    return;
+  }
+  for (std::size_t p = 0; p < 4U; ++p) {
+    if (tile.planes[p].size() < 32U) {
+      return;
+    }
+  }
+  for (std::int32_t row = 0; row < 16; ++row) {
+    const std::int32_t py = dst_y + row;
+    if (py < vp.y || py >= vp.y + vp.h) {
+      continue;
+    }
+    const std::size_t byte_idx =
+        static_cast<std::size_t>(row) * 2U + src_byte_col;
+    for (std::int32_t col = 0; col < 8; ++col) {
+      const std::int32_t px = dst_x + col;
+      if (px < vp.x || px >= vp.x + vp.w) {
+        continue;
+      }
+      const auto bit_mask = static_cast<std::uint8_t>(1U << (7 - col));
+      std::uint8_t color = 0U;
+      for (std::size_t p = 0; p < 4U; ++p) {
+        if ((tile.planes[p][byte_idx] & bit_mask) != 0U) {
+          color = static_cast<std::uint8_t>(color | (1U << p));
+        }
+      }
+      set_pixel(frame, px, py, color);
+    }
+  }
+}
+
+void draw_half_open_door_panels(EgaPlanarSurface &frame,
+                                const RuntimeState &state,
+                                const PlayfieldViewport &vp,
+                                std::int32_t door_sx, std::int32_t door_sy) {
+  const auto &anim = state.door_animation;
+  const auto draw_if_valid = [&](std::uint8_t tile_id, std::size_t byte_col,
+                                 std::int32_t dx, std::int32_t dy) {
+    if (tile_id < state.level_tileset.size()) {
+      draw_door_tile_half(frame, vp, state.level_tileset[tile_id], byte_col,
+                          door_sx + dx, door_sy + dy);
+    }
+  };
+  draw_if_valid(anim.tile_tl, 1U, 0, 0);
+  draw_if_valid(anim.tile_tr, 0U, 24, 0);
+  draw_if_valid(anim.tile_bl, 1U, 0, 16);
+  draw_if_valid(anim.tile_br, 0U, 24, 16);
 }
 
 std::uint8_t read_room_tile(const RuntimeState &state, std::size_t tile_x,
@@ -1079,6 +1163,31 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     draw_fallback_background(frame, state);
   }
 
+  // Authentic DOS sliding-door cutout & back half-open panels (1000:3c13..3da0)
+  // rendered after the tilemap and behind Comic.
+  const auto &door_anim = state.door_animation;
+  if (door_anim.active()) {
+    const auto vp = resolve_playfield_viewport(state, frame);
+    const std::int32_t door_sx = door_anim.door_x - state.camera_x + vp_x;
+    const std::int32_t door_sy = door_anim.door_y - state.camera_y + vp_y;
+    const bool draw_cutout =
+        (door_anim.phase == DoorAnimationPhase::SlidingEnter &&
+         door_anim.tick >= 1U && door_anim.tick <= 3U) ||
+        (door_anim.phase == DoorAnimationPhase::SlidingExit &&
+         door_anim.tick >= 2U && door_anim.tick <= 4U);
+    if (draw_cutout) {
+      fill_playfield_black_rect(frame, vp, door_sx, door_sy, 32, 32);
+    }
+    const bool draw_back_panels =
+        (door_anim.phase == DoorAnimationPhase::SlidingEnter &&
+         door_anim.tick == 1U) ||
+        (door_anim.phase == DoorAnimationPhase::SlidingExit &&
+         door_anim.tick == 4U);
+    if (draw_back_panels) {
+      draw_half_open_door_panels(frame, state, vp, door_sx, door_sy);
+    }
+  }
+
   // Phase 10.1: draw background first.
   draw_runtime_entity_sprites(frame, state, vp_x, vp_y);
 
@@ -1128,6 +1237,36 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
       }
       if (!drew_player) {
         draw_player_marker(frame, state, vp_x, vp_y);
+      }
+    }
+  }
+
+  // Authentic DOS sliding-door front half-open panels and waterfall door splash
+  // (1000:3bc6..3d39) rendered over Comic.
+  if (door_anim.active()) {
+    const auto vp = resolve_playfield_viewport(state, frame);
+    const std::int32_t door_sx = door_anim.door_x - state.camera_x + vp_x;
+    const std::int32_t door_sy = door_anim.door_y - state.camera_y + vp_y;
+    const bool draw_front_panels =
+        (door_anim.phase == DoorAnimationPhase::SlidingEnter &&
+         door_anim.tick == 3U) ||
+        (door_anim.phase == DoorAnimationPhase::SlidingExit &&
+         door_anim.tick == 2U);
+    if (draw_front_panels) {
+      draw_half_open_door_panels(frame, state, vp, door_sx, door_sy);
+    }
+    if (door_anim.phase == DoorAnimationPhase::WaterfallEnter &&
+        door_anim.tick == 0U) {
+      const auto &splash = get_embedded_water_splash_sprite();
+      if (splash.width_pixels > 0U && splash.height_rows > 0U) {
+        const std::int32_t sx = state.player.x - 12 - state.camera_x + vp_x;
+        const std::int32_t sy = state.player.y + 8 - state.camera_y + vp_y;
+        if (is_sprite_in_viewport(
+                sx, sy, static_cast<std::int32_t>(splash.width_pixels),
+                static_cast<std::int32_t>(splash.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy, splash, vp);
+        }
       }
     }
   }

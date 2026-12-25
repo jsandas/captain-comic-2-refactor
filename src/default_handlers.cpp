@@ -484,6 +484,7 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.ui = UiState{};
   state.progression = ProgressionState{};
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.projectiles.clear();
   state.runtime_slots.clear();
   state.active_entities.clear();
@@ -549,6 +550,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
     state.player.fuel = 25U;
   }
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.flags.level_transition_pending = false;
   state.flags.player_special_state_active = false;
   state.flags.room_event_triggered = false;
@@ -636,6 +638,7 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.mode_effect_ticks = 0;
   state.player.is_physics_active = true;
   state.transition_state.player_frozen = false;
+  state.door_animation = DoorAnimationState{};
   state.ui.modal_active = false;
   state.ui.modal_prompt.clear();
   state.ui.modal_lines.clear();
@@ -652,6 +655,57 @@ void reset_player_respawn_state(RuntimeState &state) {
 }
 
 void handle_level_transition(RuntimeState &state) {
+  if (state.door_animation.active()) {
+    ++state.door_animation.tick;
+    switch (state.door_animation.phase) {
+    case DoorAnimationPhase::SlidingEnter:
+      if (state.door_animation.tick < 5U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      break;
+    case DoorAnimationPhase::WaterfallEnter:
+      if (state.door_animation.tick < 2U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      break;
+    case DoorAnimationPhase::SlidingExit:
+      if (state.door_animation.tick == 2U) {
+        queue_audio_event(state, AudioEvent::DoorOpen);
+      }
+      if (state.door_animation.tick < 6U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      state.input.up_pressed = false;
+      state.player.door_cooldown = 5U;
+      return;
+    case DoorAnimationPhase::None:
+      break;
+    }
+  } else if (state.pending_room_transition.has_value() &&
+             state.pending_room_transition->has_source_door_anim) {
+    auto &pending_ref = *state.pending_room_transition;
+    pending_ref.has_source_door_anim = false;
+    state.door_animation = DoorAnimationState{
+        .phase = pending_ref.source_door_is_waterfall
+                     ? DoorAnimationPhase::WaterfallEnter
+                     : DoorAnimationPhase::SlidingEnter,
+        .tick = pending_ref.source_door_is_waterfall ? std::uint8_t{0U}
+                                                     : std::uint8_t{1U},
+        .door_x = pending_ref.source_door_x,
+        .door_y = pending_ref.source_door_y,
+        .tile_tl = pending_ref.source_tile_tl,
+        .tile_bl = pending_ref.source_tile_bl,
+        .tile_tr = pending_ref.source_tile_tr,
+        .tile_br = pending_ref.source_tile_br,
+    };
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    return;
+  }
+
   const auto pending = state.pending_room_transition;
   state.flags.level_transition_pending = false;
   state.pending_room_transition.reset();
@@ -718,7 +772,20 @@ void handle_level_transition(RuntimeState &state) {
     if (pending->play_level_start_audio) {
       queue_audio_event(state, AudioEvent::LevelStart);
     }
-    if (pending->play_arrival_door_audio) {
+    if (pending->has_arrival_door_anim) {
+      state.door_animation = DoorAnimationState{
+          .phase = DoorAnimationPhase::SlidingExit,
+          .tick = 0U,
+          .door_x = pending->arrival_door_x,
+          .door_y = pending->arrival_door_y,
+          .tile_tl = pending->arrival_tile_tl,
+          .tile_bl = pending->arrival_tile_bl,
+          .tile_tr = pending->arrival_tile_tr,
+          .tile_br = pending->arrival_tile_br,
+      };
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    } else if (pending->play_arrival_door_audio) {
       queue_audio_event(state, AudioEvent::DoorOpen);
     }
   } else {

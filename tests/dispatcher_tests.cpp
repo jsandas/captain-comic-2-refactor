@@ -11,6 +11,7 @@
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
+#include "comic2/player_controller.hpp"
 
 namespace {
 
@@ -2730,6 +2731,302 @@ void test_underwater_l0r1_to_l1r0_transition_preserves_swim_and_lighting() {
          "underwater transition must spawn player at (0, 576)");
 }
 
+void test_sliding_door_enter_and_exit_animation_sequence() {
+  auto read_pixel = [](const comic2::EgaPlanarSurface &s, std::int32_t x,
+                       std::int32_t y) -> std::uint8_t {
+    const std::size_t bx = static_cast<std::size_t>(x / 8);
+    const std::uint8_t mask = static_cast<std::uint8_t>(1U << (7 - (x % 8)));
+    std::uint8_t color = 0U;
+    for (std::size_t p = 0; p < 4U; ++p) {
+      if ((s.get_plane_byte(p, bx, static_cast<std::size_t>(y)) & mask) != 0U) {
+        color = static_cast<std::uint8_t>(color | (1U << p));
+      }
+    }
+    return color;
+  };
+  auto make_solid_tile = [](std::uint8_t color) {
+    comic2::Ega4PlaneImage tile{};
+    tile.width_bytes = 2U;
+    tile.height_rows = 16U;
+    tile.row_span_bytes = 32U;
+    for (std::size_t p = 0; p < 4U; ++p) {
+      tile.planes[p].assign(32U, ((color >> p) & 1U) ? 0xFFU : 0x00U);
+    }
+    return tile;
+  };
+
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 0U;
+  state.current_room = 0U;
+  state.level_data = comic2::get_level_runtime_data(0U);
+  state.player.x = 1160;
+  state.player.y = 224;
+  state.player.key_mask = static_cast<std::uint16_t>(1U << 0U);
+  state.input.up_pressed = true;
+  state.camera_x = 1100;
+  state.camera_y = 180;
+  auto make_grid = [](std::uint16_t tile_w, std::uint16_t tile_h,
+                      std::uint8_t fill) {
+    comic2::RoomTileGrid grid;
+    grid.tile_w = tile_w;
+    grid.tile_h = tile_h;
+    grid.row_pointers.resize(tile_h);
+    grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, fill);
+    for (std::uint16_t r = 0; r < tile_h; ++r) {
+      grid.row_pointers[r] = static_cast<std::uint16_t>(r * tile_w);
+    }
+    return grid;
+  };
+  state.room_grid = make_grid(80, 30, 0x00U);
+  state.level_tileset.assign(120U, make_solid_tile(0x09U));
+  state.level_tileset[112] = make_solid_tile(0x05U);
+  state.level_tileset[113] = make_solid_tile(0x06U);
+  state.room_resource_bytes = [&]() {
+    std::vector<std::uint8_t> room_bytes;
+    room_bytes.push_back(1);
+    room_bytes.push_back(0);
+    room_bytes.push_back(1);
+    room_bytes.push_back(0);
+    room_bytes.push_back(50);
+    room_bytes.push_back(0);
+    room_bytes.push_back(46);
+    room_bytes.push_back(0);
+    room_bytes.push_back(10);
+    room_bytes.push_back(0);
+    const auto rle =
+        encode_literal_signed_rle(std::vector<std::uint8_t>(50U * 46U, 0x00U));
+    room_bytes.insert(room_bytes.end(), rle.begin(), rle.end());
+    return room_bytes;
+  }();
+
+  expect(comic2::try_enter_doorway(state),
+         "sliding Base Door entry must succeed with Green Base Key");
+  expect(state.pending_room_transition.has_value() &&
+             state.pending_room_transition->has_source_door_anim &&
+             !state.pending_room_transition->source_door_is_waterfall &&
+             state.pending_room_transition->source_tile_tl == 112U &&
+             state.pending_room_transition->source_tile_bl == 113U &&
+             state.pending_room_transition->source_tile_tr == 112U &&
+             state.pending_room_transition->source_tile_br == 113U &&
+             state.pending_room_transition->has_arrival_door_anim &&
+             state.pending_room_transition->arrival_tile_tl == 104U &&
+             state.pending_room_transition->arrival_tile_bl == 105U &&
+             state.pending_room_transition->arrival_tile_tr == 104U &&
+             state.pending_room_transition->arrival_tile_br == 105U,
+         "Base Door transition must populate source and arrival panel tiles");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.back() == comic2::AudioEvent::DoorOpen,
+         "Base Door entry must queue initial DoorOpen SFX");
+
+  auto dispatcher = comic2::make_default_game_dispatcher();
+  const std::int32_t door_sx = 1152 - 1100; // 52
+  const std::int32_t door_sy = 224 - 180;   // 44
+
+  // Tick 1: SlidingEnter tick 1 (cutout + back panels + Comic).
+  dispatcher.run_tick(state);
+  expect(state.current_level == 0U && state.current_room == 0U &&
+             state.door_animation.phase ==
+                 comic2::DoorAnimationPhase::SlidingEnter &&
+             state.door_animation.tick == 1U &&
+             comic2::should_render_player_sprite(state),
+         "SlidingEnter tick 1 must remain in L0:R0 with Comic visible");
+  {
+    comic2::EgaPlanarSurface frame(320, 200);
+    comic2::render_bootstrap_surface(frame, state);
+    expect(read_pixel(frame, door_sx, door_sy) == 0x05U &&
+               read_pixel(frame, door_sx + 24, door_sy) == 0x05U &&
+               read_pixel(frame, door_sx, door_sy + 16) == 0x06U &&
+               read_pixel(frame, door_sx + 24, door_sy + 16) == 0x06U,
+           "SlidingEnter tick 1 must draw half-open door panels at sides");
+  }
+
+  // Tick 2: SlidingEnter tick 2 (fully open black 32x32 cutout + Comic).
+  dispatcher.run_tick(state);
+  expect(state.door_animation.tick == 2U &&
+             comic2::should_render_player_sprite(state),
+         "SlidingEnter tick 2 must keep Comic visible");
+  {
+    comic2::EgaPlanarSurface frame(320, 200);
+    comic2::render_bootstrap_surface(frame, state);
+    expect(read_pixel(frame, door_sx, door_sy) == 0x00U &&
+               read_pixel(frame, door_sx + 24, door_sy) == 0x00U &&
+               read_pixel(frame, door_sx, door_sy + 16) == 0x00U &&
+               read_pixel(frame, door_sx + 24, door_sy + 16) == 0x00U,
+           "SlidingEnter tick 2 must draw full black doorway cutout");
+  }
+
+  // Tick 3: SlidingEnter tick 3 (front half-open panels + Comic).
+  dispatcher.run_tick(state);
+  expect(state.door_animation.tick == 3U &&
+             comic2::should_render_player_sprite(state),
+         "SlidingEnter tick 3 must keep Comic visible");
+  {
+    comic2::EgaPlanarSurface frame(320, 200);
+    comic2::render_bootstrap_surface(frame, state);
+    expect(read_pixel(frame, door_sx, door_sy) == 0x05U &&
+               read_pixel(frame, door_sx + 24, door_sy) == 0x05U &&
+               read_pixel(frame, door_sx, door_sy + 16) == 0x06U &&
+               read_pixel(frame, door_sx + 24, door_sy + 16) == 0x06U,
+           "SlidingEnter tick 3 must draw front half-open door panels");
+  }
+
+  // Tick 4: SlidingEnter tick 4 (closed door, Comic hidden).
+  dispatcher.run_tick(state);
+  expect(state.current_level == 0U && state.current_room == 0U &&
+             state.door_animation.tick == 4U &&
+             !comic2::should_render_player_sprite(state),
+         "SlidingEnter tick 4 must hide Comic behind closed door");
+  {
+    comic2::EgaPlanarSurface frame(320, 200);
+    comic2::render_bootstrap_surface(frame, state);
+    expect(read_pixel(frame, door_sx, door_sy) == 0x09U,
+           "SlidingEnter tick 4 must show closed background door tile");
+  }
+
+  // Tick 5: Room loads L1:R0 and starts SlidingExit tick 0 (Comic hidden, no
+  // arrival DoorOpen sound yet).
+  state.audio.pending_events.clear();
+  dispatcher.run_tick(state);
+  expect(state.current_level == 1U && state.current_room == 0U &&
+             state.door_animation.phase ==
+                 comic2::DoorAnimationPhase::SlidingExit &&
+             state.door_animation.tick == 0U &&
+             !comic2::should_render_player_sprite(state) &&
+             state.audio.pending_events.empty(),
+         "SlidingExit tick 0 must load L1:R0 hidden with delayed audio");
+
+  // Tick 6: SlidingExit tick 1 (Comic still hidden, still no DoorOpen).
+  dispatcher.run_tick(state);
+  expect(state.door_animation.tick == 1U &&
+             !comic2::should_render_player_sprite(state) &&
+             state.audio.pending_events.empty(),
+         "SlidingExit tick 1 must remain hidden before arrival sound");
+
+  // Tick 7: SlidingExit tick 2 (queues DoorOpen, Comic visible).
+  dispatcher.run_tick(state);
+  expect(state.door_animation.tick == 2U &&
+             comic2::should_render_player_sprite(state) &&
+             state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.back() == comic2::AudioEvent::DoorOpen,
+         "SlidingExit tick 2 must queue DoorOpen and show Comic");
+
+  // Ticks 8..10: SlidingExit ticks 3..5.
+  for (std::uint8_t expected = 3U; expected <= 5U; ++expected) {
+    dispatcher.run_tick(state);
+    expect(state.door_animation.phase ==
+                   comic2::DoorAnimationPhase::SlidingExit &&
+               state.door_animation.tick == expected &&
+               comic2::should_render_player_sprite(state),
+           "SlidingExit ticks 3..5 must keep Comic visible");
+  }
+
+  // Tick 11: SlidingExit completes and resumes gameplay.
+  state.input.up_pressed = true;
+  dispatcher.run_tick(state);
+  expect(!state.door_animation.active() && !state.input.up_pressed &&
+             state.player.door_cooldown == 5U &&
+             comic2::should_render_player_sprite(state),
+         "SlidingExit completion must clear animation and set cooldown");
+}
+
+void test_waterfall_door_splash_animation_sequence() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 0U;
+  state.current_room = 0U;
+  state.level_data = comic2::get_level_runtime_data(0U);
+  state.player.x = 656;
+  state.player.y = 240;
+  state.input.up_pressed = true;
+  state.camera_x = 600;
+  state.camera_y = 200;
+  auto make_grid = [](std::uint16_t tile_w, std::uint16_t tile_h,
+                      std::uint8_t fill) {
+    comic2::RoomTileGrid grid;
+    grid.tile_w = tile_w;
+    grid.tile_h = tile_h;
+    grid.row_pointers.resize(tile_h);
+    grid.tile_data.assign(static_cast<std::size_t>(tile_w) * tile_h, fill);
+    for (std::uint16_t r = 0; r < tile_h; ++r) {
+      grid.row_pointers[r] = static_cast<std::uint16_t>(r * tile_w);
+    }
+    return grid;
+  };
+  state.room_grid = make_grid(80, 30, 0x00U);
+  state.room_resource_bytes = [&]() {
+    // 4-room stub header so room 3 resolves cleanly without external assets.
+    std::vector<std::uint8_t> room_bytes;
+    const auto rle =
+        encode_literal_signed_rle(std::vector<std::uint8_t>(29U * 16U, 0x00U));
+    const std::uint16_t data_off = static_cast<std::uint16_t>(4U + 4U * 6U);
+    room_bytes.push_back(4);
+    room_bytes.push_back(0);
+    room_bytes.push_back(0);
+    room_bytes.push_back(0);
+    for (int r = 0; r < 4; ++r) {
+      room_bytes.push_back(29);
+      room_bytes.push_back(0);
+      room_bytes.push_back(16);
+      room_bytes.push_back(0);
+      room_bytes.push_back(static_cast<std::uint8_t>(data_off & 0xFFU));
+      room_bytes.push_back(static_cast<std::uint8_t>((data_off >> 8U) & 0xFFU));
+    }
+    room_bytes.insert(room_bytes.end(), rle.begin(), rle.end());
+    return room_bytes;
+  }();
+
+  expect(comic2::try_enter_doorway(state),
+         "waterfall cave door entry must succeed");
+  expect(state.pending_room_transition.has_value() &&
+             state.pending_room_transition->has_source_door_anim &&
+             state.pending_room_transition->source_door_is_waterfall &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::WaterfallDoor,
+         "waterfall door must queue WaterfallDoor and arm splash animation");
+
+  auto dispatcher = comic2::make_default_game_dispatcher();
+
+  // Tick 0: WaterfallEnter splash frame, Comic hidden.
+  dispatcher.run_tick(state);
+  expect(state.current_level == 0U && state.current_room == 0U &&
+             state.door_animation.phase ==
+                 comic2::DoorAnimationPhase::WaterfallEnter &&
+             state.door_animation.tick == 0U &&
+             !comic2::should_render_player_sprite(state),
+         "WaterfallEnter tick 0 must stay in L0:R0 and hide Comic");
+  {
+    comic2::EgaPlanarSurface frame(320, 200);
+    comic2::render_bootstrap_surface(frame, state);
+    const std::int32_t sx0 = 656 - 12 - 600; // 44
+    const std::int32_t sy0 = 240 + 8 - 200;  // 48
+    bool saw_splash = false;
+    for (std::int32_t y = sy0; y < sy0 + 16; ++y) {
+      for (std::int32_t x = sx0; x < sx0 + 40; ++x) {
+        for (std::size_t p = 0; p < 4U; ++p) {
+          if (frame.get_plane_byte(p, static_cast<std::size_t>(x / 8),
+                                   static_cast<std::size_t>(y)) != 0U) {
+            saw_splash = true;
+          }
+        }
+      }
+    }
+    expect(saw_splash,
+           "WaterfallEnter tick 0 must render non-zero water splash sprite");
+  }
+
+  // Tick 1: WaterfallEnter clean frame (no splash, Comic hidden).
+  dispatcher.run_tick(state);
+  expect(state.current_room == 0U && state.door_animation.tick == 1U &&
+             !comic2::should_render_player_sprite(state),
+         "WaterfallEnter tick 1 must remain in L0:R0 with Comic hidden");
+
+  // Next tick loads L0:R3 with no arrival sliding animation.
+  dispatcher.run_tick(state);
+  expect(state.current_level == 0U && state.current_room == 3U &&
+             !state.door_animation.active() &&
+             comic2::should_render_player_sprite(state),
+         "WaterfallEnter completion must load L0:R3 with Comic visible");
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2797,4 +3094,6 @@ void run_dispatcher_tests() {
   test_non_physics_dispatch_advances_frame_counter_and_overlay();
   test_progression_state_preserves_selected_tool_bit();
   test_underwater_l0r1_to_l1r0_transition_preserves_swim_and_lighting();
+  test_sliding_door_enter_and_exit_animation_sequence();
+  test_waterfall_door_splash_animation_sequence();
 }

@@ -278,6 +278,21 @@ struct PendingRoomTransition {
   std::optional<std::int16_t> target_player_y;
   bool play_level_start_audio = true;
   bool play_arrival_door_audio = false;
+  bool has_source_door_anim = false;
+  bool source_door_is_waterfall = false;
+  std::int16_t source_door_x = 0;
+  std::int16_t source_door_y = 0;
+  std::uint8_t source_tile_tl = 0;
+  std::uint8_t source_tile_bl = 0;
+  std::uint8_t source_tile_tr = 0;
+  std::uint8_t source_tile_br = 0;
+  bool has_arrival_door_anim = false;
+  std::int16_t arrival_door_x = 0;
+  std::int16_t arrival_door_y = 0;
+  std::uint8_t arrival_tile_tl = 0;
+  std::uint8_t arrival_tile_bl = 0;
+  std::uint8_t arrival_tile_tr = 0;
+  std::uint8_t arrival_tile_br = 0;
 
   bool operator==(const PendingRoomTransition &) const = default;
 };
@@ -293,6 +308,27 @@ struct RoomTransitionState {
   std::int16_t target_player_x = 0;
 
   bool operator==(const RoomTransitionState &) const = default;
+};
+
+enum class DoorAnimationPhase : std::uint8_t {
+  None = 0,
+  SlidingEnter = 1,
+  SlidingExit = 2,
+  WaterfallEnter = 3,
+};
+
+struct DoorAnimationState {
+  DoorAnimationPhase phase = DoorAnimationPhase::None;
+  std::uint8_t tick = 0;
+  std::int16_t door_x = 0;
+  std::int16_t door_y = 0;
+  std::uint8_t tile_tl = 0;
+  std::uint8_t tile_bl = 0;
+  std::uint8_t tile_tr = 0;
+  std::uint8_t tile_br = 0;
+
+  bool active() const noexcept { return phase != DoorAnimationPhase::None; }
+  bool operator==(const DoorAnimationState &) const = default;
 };
 
 struct RoomEventAnchorState {
@@ -447,6 +483,7 @@ struct RuntimeState {
   std::int32_t camera_y = 0;
   EgaPaletteState palette;
   RoomTransitionState transition_state;
+  DoorAnimationState door_animation{};
   RoomEventAnchorState room_event_anchor;
   RoomEventScriptState room_event_script;
   std::uint8_t story_script_progress = 0;

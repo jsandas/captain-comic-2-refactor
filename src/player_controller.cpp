@@ -953,14 +953,27 @@ bool try_enter_doorway(RuntimeState &state) {
   } else {
     // DOS plays snd_play_hit before the room load and snd_play_blast after
     // it (1000:2121 / 21a6) for ordinary doors; both use stream 0x973C.
-    bool arrival_sound = false;
+    PendingRoomTransition pending{};
     if (door->anim_type == 0U) {
       queue_audio_event(state, AudioEvent::WaterfallDoor);
+      pending.has_source_door_anim = true;
+      pending.source_door_is_waterfall = true;
+      pending.source_door_x = door->x;
+      pending.source_door_y = door->y;
     } else if (door->anim_type == 0xFFU) {
       queue_audio_event(state, AudioEvent::LevelStart);
     } else {
       queue_audio_event(state, AudioEvent::DoorOpen);
-      arrival_sound = true;
+      pending.has_source_door_anim = true;
+      pending.source_door_is_waterfall = false;
+      pending.source_door_x = door->x;
+      pending.source_door_y = door->y;
+      pending.source_tile_tl = door->anim_type;
+      pending.source_tile_bl = door->anim_param;
+      pending.source_tile_tr =
+          static_cast<std::uint8_t>(door->anim_tiles & 0xFFU);
+      pending.source_tile_br =
+          static_cast<std::uint8_t>((door->anim_tiles >> 8U) & 0xFFU);
     }
     const auto dst = get_room_doorway_by_index(
         door->target_level, door->target_room, door->target_door_idx);
@@ -969,14 +982,26 @@ bool try_enter_doorway(RuntimeState &state) {
                         : 0;
     const std::optional<std::int16_t> spawn_y =
         dst.has_value() ? std::optional<std::int16_t>(dst->y) : std::nullopt;
-    state.pending_room_transition = PendingRoomTransition{
-        .target_room = door->target_room,
-        .target_player_x = spawn_x,
-        .target_level = door->target_level,
-        .target_player_y = spawn_y,
-        .play_level_start_audio = false,
-        .play_arrival_door_audio = arrival_sound,
-    };
+    pending.target_room = door->target_room;
+    pending.target_player_x = spawn_x;
+    pending.target_level = door->target_level;
+    pending.target_player_y = spawn_y;
+    pending.play_level_start_audio = false;
+    if (dst.has_value() && dst->anim_type != 0U && dst->anim_type != 0xFFU) {
+      pending.has_arrival_door_anim = true;
+      pending.arrival_door_x = dst->x;
+      pending.arrival_door_y = dst->y;
+      pending.arrival_tile_tl = dst->anim_type;
+      pending.arrival_tile_bl = dst->anim_param;
+      pending.arrival_tile_tr =
+          static_cast<std::uint8_t>(dst->anim_tiles & 0xFFU);
+      pending.arrival_tile_br =
+          static_cast<std::uint8_t>((dst->anim_tiles >> 8U) & 0xFFU);
+      pending.play_arrival_door_audio = true;
+    } else {
+      pending.play_arrival_door_audio = false;
+    }
+    state.pending_room_transition = pending;
     state.flags.level_transition_pending = true;
   }
   return true;

@@ -181,6 +181,7 @@ bool apply_warp_level_room(RuntimeState &state, std::uint16_t level,
   state.flags.room_event_triggered = false;
   state.flags.player_special_state_active = false;
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.projectiles.clear();
   state.enemy_projectiles.fill(EnemyProjectileSlot{});
   state.player.death_timer_ticks = 0U;
@@ -1405,6 +1406,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.transition_state.tick_count = r.u16();
   restored.transition_state.target_room = r.u16();
   restored.transition_state.target_player_x = r.i16();
+  restored.door_animation = DoorAnimationState{};
 
   restored.room_event_anchor.active = r.b();
   restored.room_event_anchor.x = r.i16();

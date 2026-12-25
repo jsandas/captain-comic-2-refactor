@@ -19,6 +19,10 @@ DispatchStage GameDispatcher::choose_stage(const RuntimeState &state) {
   const auto &flags = state.flags;
   const auto &player = state.player;
 
+  if (state.door_animation.active()) {
+    return DispatchStage::LevelTransition;
+  }
+
   if (state.transition_state.active) {
     return DispatchStage::InputHandling;
   }
@@ -135,7 +139,9 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
       .min_y = 0,
       .max_y = room_max_y,
   };
-  advance_runtime_projectiles(state, bounds, vp_min_x, vp_min_y, vp_w, vp_h);
+  if (!state.door_animation.active()) {
+    advance_runtime_projectiles(state, bounds, vp_min_x, vp_min_y, vp_w, vp_h);
+  }
 
   if (stage != DispatchStage::LevelTransition &&
       !state.transition_state.active && !state.ui.game_over &&
