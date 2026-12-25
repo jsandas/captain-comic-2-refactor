@@ -77,14 +77,14 @@ target_link_libraries(comic2_reimpl
 )
 
 # Renderer demo executable with SDL2 support
-# add_executable(comic2_renderer_demo src/renderer_demo.cpp)
-# if(WIN32 AND TARGET SDL2::SDL2main)
-#     target_link_libraries(comic2_renderer_demo PRIVATE SDL2::SDL2main comic2_core)
-# elseif(WIN32 AND TARGET SDL2::SDL2main-static)
-#     target_link_libraries(comic2_renderer_demo PRIVATE SDL2::SDL2main-static comic2_core)
-# else()
-#     target_link_libraries(comic2_renderer_demo PRIVATE comic2_core)
-# endif()
+add_executable(comic2_renderer_demo src/renderer_demo.cpp)
+if(WIN32 AND TARGET SDL2::SDL2main)
+    target_link_libraries(comic2_renderer_demo PRIVATE SDL2::SDL2main comic2_core)
+elseif(WIN32 AND TARGET SDL2::SDL2main-static)
+    target_link_libraries(comic2_renderer_demo PRIVATE SDL2::SDL2main-static comic2_core)
+else()
+    target_link_libraries(comic2_renderer_demo PRIVATE comic2_core)
+endif()
 
 add_executable(comic2_unit_tests
     tests/audio_backend_tests.cpp
