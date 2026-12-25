@@ -8,7 +8,14 @@ json_path = repo_root / 'tools' / 'extracted_level_data.json'
 cpp_path = repo_root / 'src' / 'level_data.cpp'
 
 with open(json_path) as f:
-    levels = json.load(f)
+    raw = json.load(f)
+
+if isinstance(raw, dict):
+    levels = raw['levels']
+    monster_archetypes = raw.get('monster_archetypes', [])
+else:
+    levels = raw
+    monster_archetypes = []
 
 cpp_lines = [
     '#include "comic2/level_data.hpp"',
@@ -59,7 +66,7 @@ for lvl_data in levels:
     cpp_lines.append('        .active_enemies = {')
     for rm_idx, enemies in enumerate(lvl_data['room_entities']):
         e_strs = [
-            f'RoomEntitySpawnDef{{{e[0]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}}}'
+            f'RoomEntitySpawnDef{{{e[0]}, {e[1]}, {e[2]}, {e[3]}, {e[4]}, {e[5]}, {e[6] if len(e) > 6 else 0}}}'
             for e in enemies
         ]
         cpp_lines.append(f'            /* room {rm_idx} */ {{{", ".join(e_strs)}}},')
@@ -88,8 +95,38 @@ for lvl_data in levels:
 
 cpp_lines.append('};')
 cpp_lines.append('')
+cpp_lines.append(f'const std::array<MonsterArchetypeDef, {len(monster_archetypes)}> kMonsterArchetypeTable = {{')
+for arch in monster_archetypes:
+    l_vals = ', '.join(str(v) for v in arch['left_sprite_offsets'])
+    r_vals = ', '.join(str(v) for v in arch['right_sprite_offsets'])
+    cpp_lines.append(
+        f'    MonsterArchetypeDef{{'
+        f'.cs_ptr = {arch["cs_ptr"]}U, '
+        f'.hitbox_w = {arch["hitbox_w"]}U, '
+        f'.hitbox_h = {arch["hitbox_h"]}U, '
+        f'.type_flags = {arch["type_flags"]}U, '
+        f'.behavior_id = {arch["behavior_id"]}U, '
+        f'.idle_frames = {arch["idle_frames"]}U, '
+        f'.move_frames = {arch["move_frames"]}U, '
+        f'.left_sprite_offsets = {{{l_vals}}}, '
+        f'.right_sprite_offsets = {{{r_vals}}}}},'
+    )
+cpp_lines.append('};')
+cpp_lines.append('')
 cpp_lines.append('} // namespace')
 cpp_lines.append('')
+cpp_lines.append("""const MonsterArchetypeDef *find_monster_archetype(std::uint16_t cs_ptr) {
+  const auto it = std::lower_bound(
+      kMonsterArchetypeTable.begin(), kMonsterArchetypeTable.end(), cs_ptr,
+      [](const MonsterArchetypeDef &arch, std::uint16_t key) {
+        return arch.cs_ptr < key;
+      });
+  if (it != kMonsterArchetypeTable.end() && it->cs_ptr == cs_ptr) {
+    return &(*it);
+  }
+  return nullptr;
+}
+""")
 cpp_lines.append("""const LevelRuntimeData *get_level_runtime_data(std::uint16_t level_id) {
   if (level_id >= kLevelDataTable.size()) {
     return nullptr;

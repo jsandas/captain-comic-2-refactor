@@ -208,6 +208,7 @@ bool apply_warp_level_room(RuntimeState &state, std::uint16_t level,
   clamp_player_within_room(state, default_x, default_y);
   state.room_entrance_x = state.player.x;
   state.room_entrance_y = state.player.y;
+  ent_build_room_monster_slots_for_viewport(state);
 
   state.is_dark_room = is_cavern_room_dark(level, room);
   update_room_lighting_palette(state);
@@ -1085,6 +1086,23 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
     w.u16(slot.mapped_object_ptr);
   }
 
+  w.u32(static_cast<std::uint32_t>(state.room_monsters.size()));
+  for (const auto &m : state.room_monsters) {
+    w.i16(m.orig_x);
+    w.i16(m.orig_y);
+    w.u16(m.archetype_ptr);
+    w.u16(m.state_word);
+    w.i16(m.cur_x);
+    w.i16(m.cur_y);
+    w.u16(m.desc_addr);
+  }
+  for (const auto alive : state.stage_boss_alive) {
+    w.u8(alive);
+  }
+  w.u8(state.current_room_boss_alive);
+  w.u8(state.boss_hp);
+  w.u8(state.active_monster_count);
+
   w.u8(state.activation_state.first_active_slot);
   w.u8(state.activation_state.active_count);
   for (const auto sd : state.activation_state.slot_data) {
@@ -1440,6 +1458,24 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
     slot.unknown_1c = r.u16();
     slot.mapped_object_ptr = r.u16();
   }
+
+  const std::uint32_t monster_count = r.count();
+  restored.room_monsters.resize(monster_count);
+  for (auto &m : restored.room_monsters) {
+    m.orig_x = r.i16();
+    m.orig_y = r.i16();
+    m.archetype_ptr = r.u16();
+    m.state_word = r.u16();
+    m.cur_x = r.i16();
+    m.cur_y = r.i16();
+    m.desc_addr = r.u16();
+  }
+  for (auto &alive : restored.stage_boss_alive) {
+    alive = r.u8();
+  }
+  restored.current_room_boss_alive = r.u8();
+  restored.boss_hp = r.u8();
+  restored.active_monster_count = r.u8();
 
   restored.activation_state.first_active_slot = r.u8();
   restored.activation_state.active_count = r.u8();

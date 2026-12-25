@@ -13,6 +13,7 @@
 
 #include "comic2/bootstrap.hpp"
 #include "comic2/entity_runtime.hpp"
+#include "comic2/level_data.hpp"
 #include "comic2/projectiles.hpp"
 #include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
@@ -1688,8 +1689,8 @@ void test_phase11_fr000_all_rooms_layouts_tile_bounds_and_entities() {
       {132U, 15U, 22U},
       {29U, 16U, 4U},
       {24U, 82U, 20U},
-      {29U, 10U, 1U},
-      {16U, 10U, 2U},
+      {29U, 10U, 0U}, // authentic List C has 0 enemies (no List A fallback)
+      {16U, 10U, 0U}, // authentic List C has 0 enemies (no List A fallback)
       {54U, 30U, 5U},
   }};
 
@@ -1729,13 +1730,17 @@ void test_phase11_fr000_all_rooms_layouts_tile_bounds_and_entities() {
                static_cast<std::int16_t>((state.room_grid.tile_h - 1U) * 16U))
                .has_value(),
            "bottom-right tile lookup should succeed for Level 0 room");
-    expect_eq(state.mapped_objects.size(),
+    expect_eq(state.room_monsters.size(),
               kExpectedLevel0Rooms[room].mapped_count,
-              "Level 0 room should populate expected MappedObject12 spawns");
+              "Level 0 room should populate expected List C room_monsters");
+    expect_eq(state.mapped_objects.size(), 0U,
+              "Level 0 rooms must not synthesize fake MappedObject12 entries "
+              "from List C enemies or List A doorways");
     expect_eq(state.active_entities.size(), state.mapped_objects.size(),
               "Level 0 room active entity list should match mapped objects");
-    expect_eq(state.runtime_slots.size(), 6U,
-              "Level 0 room should provision 6 runtime entity slots");
+    expect_eq(state.runtime_slots.size(),
+              kExpectedLevel0Rooms[room].mapped_count > 0U ? 6U : 0U,
+              "Level 0 room with monsters should provision 6 runtime slots");
   }
 
   comic2::RuntimeState out_of_range_state;
@@ -1766,7 +1771,7 @@ void test_phase16_all_15_levels_rooms_tiles_entities_and_scripts() {
   };
 
   std::size_t total_rooms_verified = 0U;
-  std::size_t total_mapped_objects_verified = 0U;
+  std::size_t total_room_monsters_verified = 0U;
 
   for (std::uint16_t level = 0; level < 15U; ++level) {
     const auto tuple =
@@ -1810,25 +1815,22 @@ void test_phase16_all_15_levels_rooms_tiles_entities_and_scripts() {
                "Every decoded room tile index must be within tileset bounds");
       }
 
-      expect(!state.mapped_objects.empty(),
-             "Every room across all 15 levels should populate MappedObject12 "
-             "spawns");
-      for (const auto &obj : state.mapped_objects) {
-        expect(obj.state_flags != 0U && obj.state_flags <= 33U &&
-                   obj.state_flags != comic2::kBehaviorGem &&
-                   obj.state_flags != comic2::kBehaviorPowerup,
-               "Synthesized MappedObject12 entries must carry a non-zero "
-               "active behavior state_flags");
-      }
       expect_eq(state.active_entities.size(), state.mapped_objects.size(),
                 "Room active entities should match populated mapped objects");
-      expect_eq(state.runtime_slots.size(), 6U,
-                "Room runtime slots should be provisioned to 6 slots");
-      for (const auto &slot : state.runtime_slots) {
-        if (comic2::is_runtime_slot_active(slot)) {
-          expect(slot.behavior_state != 0U,
-                 "Active runtime slot hydrated from synthesized MappedObject12 "
-                 "must have non-zero behavior_state");
+      for (const auto &m : state.room_monsters) {
+        expect(comic2::find_monster_archetype(m.archetype_ptr) != nullptr,
+               "Every List C room monster must resolve to an extracted "
+               "MonsterArchetypeDef");
+      }
+      if (!state.room_monsters.empty()) {
+        expect_eq(state.runtime_slots.size(), 6U,
+                  "Room with monsters should provision 6 runtime slots");
+        for (const auto &slot : state.runtime_slots) {
+          if (comic2::is_runtime_slot_active(slot)) {
+            expect(slot.behavior_state != 0U && slot.behavior_state <= 33U,
+                   "Active runtime slot hydrated from List C must have valid "
+                   "behavior_state (1..33)");
+          }
         }
       }
 
@@ -1846,14 +1848,14 @@ void test_phase16_all_15_levels_rooms_tiles_entities_and_scripts() {
       }
 
       ++total_rooms_verified;
-      total_mapped_objects_verified += state.mapped_objects.size();
+      total_room_monsters_verified += state.room_monsters.size();
     }
   }
 
   expect_eq(total_rooms_verified, 83U,
             "All 83 rooms across all 15 levels should be verified");
-  expect(total_mapped_objects_verified > 500U,
-         "Total mapped objects across all 83 rooms should exceed 500 spawns");
+  expect_eq(total_room_monsters_verified, 1189U,
+            "Total List C monsters across all 83 rooms should equal 1189");
 }
 
 } // namespace

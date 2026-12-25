@@ -1,11 +1,14 @@
 #include <cstdint>
+#include <filesystem>
 #include <stdexcept>
 
 #include "comic2/bootstrap.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
+#include "comic2/level_data.hpp"
 #include "comic2/renderer.hpp"
 #include "comic2/resource_loader.hpp"
+#include "comic2/room_loader.hpp"
 
 namespace {
 
@@ -829,6 +832,70 @@ void run_renderer_tests() {
     flipper.present_and_flip_page();
     expect(flipper.other_page() == 0x0000,
            "after second flip other page should be 0x0000");
+  }
+
+  // Verify embedded authentic explosion puff and dematerialize sprite sheets.
+  {
+    const auto &puffs = comic2::get_embedded_explosion_puff_sprites();
+    expect(puffs.size() == 9U,
+           "Embedded explosion puff sheet must decode 9 sprites");
+    for (const auto &p : puffs) {
+      expect(p.width_pixels == 16U && p.height_rows == 16U,
+             "Each explosion puff sprite must be 16x16");
+    }
+
+    const auto &demat_stand =
+        comic2::get_embedded_dematerialize_stand_sprites();
+    expect(demat_stand.size() == 4U,
+           "Embedded standing dematerialize sheet must decode 4 sprites");
+    for (const auto &d : demat_stand) {
+      expect(d.width_pixels == 16U && d.height_rows == 32U,
+             "Each standing dematerialize sprite must be 16x32");
+    }
+
+    const auto &demat_swim = comic2::get_embedded_dematerialize_swim_sprites();
+    expect(demat_swim.size() == 4U,
+           "Embedded swimming dematerialize sheet must decode 4 sprites");
+    for (const auto &d : demat_swim) {
+      expect(d.width_pixels == 32U && d.height_rows == 16U,
+             "Each swimming dematerialize sprite must be 32x16");
+    }
+
+    // Verify authentic Level 0 arch 0x8091 sprite offset lookup into FR000.2.
+    if (std::filesystem::exists("reference/original/FR000.2")) {
+      comic2::RuntimeState state = comic2::make_default_runtime_state();
+      expect(comic2::load_room_tilemap_from_asset_root(
+                 state, "reference/original", 0U, 0U),
+             "Level 0 Room 0 should load for sprite offset test");
+      const auto *arch = comic2::find_monster_archetype(0x8091U);
+      expect(arch != nullptr && arch->left_sprite_offsets.size() == 4U,
+             "arch 0x8091 must exist with 4 frames");
+      comic2::RuntimeEntitySlot32 slot{};
+      slot.unknown_0c = 0x8091U;
+      slot.dir_toggle = 2U;
+      slot.param_a = 4;
+      slot.anim_tick = 0U;
+      const std::size_t idx0 =
+          comic2::map_runtime_entity_slot_to_sprite_index(state, slot);
+      expect(idx0 < state.level_sprites.size() &&
+                 state.level_sprite_offsets[idx0] == 0x0000U &&
+                 state.level_sprites[idx0].width_pixels == 16U &&
+                 state.level_sprites[idx0].height_rows == 24U,
+             "arch 0x8091 frame 0 must resolve to FR000.2 offset 0x0000 "
+             "(16x24)");
+      slot.anim_tick = 1U;
+      const std::size_t idx1 =
+          comic2::map_runtime_entity_slot_to_sprite_index(state, slot);
+      expect(idx1 < state.level_sprite_offsets.size() &&
+                 state.level_sprite_offsets[idx1] == 0x00F6U,
+             "arch 0x8091 frame 1 must resolve to FR000.2 offset 0x00F6");
+      slot.anim_tick = 2U;
+      const std::size_t idx2 =
+          comic2::map_runtime_entity_slot_to_sprite_index(state, slot);
+      expect(idx2 < state.level_sprite_offsets.size() &&
+                 state.level_sprite_offsets[idx2] == 0x01ECU,
+             "arch 0x8091 frame 2 must resolve to FR000.2 offset 0x01EC");
+    }
   }
 
 #ifdef COMIC2_USE_SDL2

@@ -49,6 +49,7 @@ def main():
     level_ptrs = struct.unpack(f'<{num_levels}H', seg000[table_start:table_start + num_levels * 2])
 
     levels = []
+    archetype_ptrs = set()
 
     for lvl, ptr in enumerate(level_ptrs):
         desc = struct.unpack('<8H', seg000[ptr:ptr+16])
@@ -127,8 +128,12 @@ def main():
             cnt = struct.unpack('<H', seg000[t:t+2])[0]
             items = []
             for i in range(cnt):
-                entry = seg000[t+2+i*12 : t+2+(i+1)*12]
-                items.append(list(struct.unpack('<6H', entry)))
+                desc_addr = t + 2 + i * 12
+                entry = seg000[desc_addr : desc_addr + 12]
+                fields = list(struct.unpack('<6H', entry))
+                archetype_ptrs.add(fields[2])
+                fields.append(desc_addr)
+                items.append(fields)
             rooms_listC.append(items)
 
         levels.append({
@@ -143,11 +148,31 @@ def main():
             'room_entities': rooms_listC
         })
 
+    monster_archetypes = []
+    for ap in sorted(archetype_ptrs):
+        hitbox_w, hitbox_h, type_flags, behavior_id, idle_frames, move_frames, spr_left_tbl, spr_right_tbl = struct.unpack(
+            '<8H', seg000[ap : ap + 16]
+        )
+        total_frames = idle_frames + move_frames
+        left_offsets = list(struct.unpack(f'<{total_frames}H', seg000[spr_left_tbl : spr_left_tbl + 2 * total_frames])) if total_frames > 0 else []
+        right_offsets = list(struct.unpack(f'<{total_frames}H', seg000[spr_right_tbl : spr_right_tbl + 2 * total_frames])) if total_frames > 0 else []
+        monster_archetypes.append({
+            'cs_ptr': ap,
+            'hitbox_w': hitbox_w,
+            'hitbox_h': hitbox_h,
+            'type_flags': type_flags,
+            'behavior_id': behavior_id,
+            'idle_frames': idle_frames,
+            'move_frames': move_frames,
+            'left_sprite_offsets': left_offsets,
+            'right_sprite_offsets': right_offsets,
+        })
+
     out_json = script_dir / 'extracted_level_data.json'
     with open(out_json, 'w') as out:
-        json.dump(levels, out, indent=2)
+        json.dump({'levels': levels, 'monster_archetypes': monster_archetypes}, out, indent=2)
 
-    print(f"Extracted {len(levels)} levels successfully to {out_json}")
+    print(f"Extracted {len(levels)} levels and {len(monster_archetypes)} monster archetypes successfully to {out_json}")
 
 if __name__ == '__main__':
     main()

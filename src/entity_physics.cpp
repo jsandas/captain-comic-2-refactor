@@ -43,7 +43,17 @@ bool ent_probe_x_collision_strict(const EntityPhysicsContext &ctx,
   }
   const auto probe_y = static_cast<std::int16_t>(
       slot.y + static_cast<std::int16_t>(slot.hitbox_h) - 8);
-  return tile_at(ctx, pixel_x, probe_y) <= ctx.threshold_up;
+  if (tile_at(ctx, pixel_x, probe_y) <= ctx.threshold_up) {
+    return true;
+  }
+  // 1000:5C27..5C38: tall monsters (hitbox_h > 16) also probe upper body row.
+  if (slot.hitbox_h > 16U) {
+    if (tile_at(ctx, pixel_x, static_cast<std::int16_t>(probe_y - 16)) <=
+        ctx.threshold_up) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool ent_move_x_and_bounce(const EntityPhysicsContext &ctx,
@@ -140,9 +150,15 @@ bool ent_move_y_and_bounce(const EntityPhysicsContext &ctx,
 EntityPhysicsContext make_physics_context(const GameState &state) {
   EntityPhysicsContext ctx;
   ctx.grid = state.grid != nullptr ? state.grid : &state.room_grid;
-  ctx.threshold_up = state.threshold_up != -1 ? state.threshold_up : 1;
-  ctx.threshold_down = state.threshold_down != -1 ? state.threshold_down : 1;
-  ctx.threshold_range = state.threshold_range;
+  if (state.has_loaded_tile_thresholds) {
+    ctx.threshold_up = static_cast<std::int16_t>(state.tile_ceiling_threshold);
+    ctx.threshold_down = static_cast<std::int16_t>(state.tile_hazard_bounds[0]);
+    ctx.threshold_range = state.tile_water_threshold;
+  } else {
+    ctx.threshold_up = state.threshold_up != -1 ? state.threshold_up : 1;
+    ctx.threshold_down = state.threshold_down != -1 ? state.threshold_down : 1;
+    ctx.threshold_range = state.threshold_range;
+  }
   ctx.camera_x = static_cast<std::int16_t>(state.camera_x);
   ctx.camera_y = static_cast<std::int16_t>(state.camera_y);
   return ctx;
@@ -212,15 +228,37 @@ bool ent_probe_tile_range_in_viewport(const GameState &state,
 bool ent_probe_x_collision_range(const GameState &state,
                                  const RuntimeEntitySlot32 &slot,
                                  std::int16_t delta_x) {
+  const auto ctx = make_physics_context(state);
   const std::int16_t probe_x =
       (delta_x >= 0)
           ? static_cast<std::int16_t>(slot.x + slot.hitbox_w + delta_x - 1)
           : static_cast<std::int16_t>(slot.x + delta_x);
-  const std::uint16_t threshold =
-      state.threshold_up != -1 ? static_cast<std::uint16_t>(state.threshold_up)
-                               : 1U;
-  return ent_probe_tile_range_in_viewport(state, probe_x, slot.y, slot.hitbox_h,
-                                          threshold);
+  // 1000:5C3E..5C4E: viewport width is 0xD0.
+  if (probe_x < ctx.camera_x ||
+      probe_x >=
+          static_cast<std::int16_t>(ctx.camera_x + kEntityViewportWidth)) {
+    return true;
+  }
+  const auto is_range_blocked = [&](std::int16_t py) -> bool {
+    const std::int16_t tile = tile_at(ctx, probe_x, py);
+    if (tile <= ctx.threshold_up) {
+      return true;
+    }
+    if (ctx.threshold_range >= 0 && tile > ctx.threshold_range) {
+      return true;
+    }
+    return false;
+  };
+  const auto probe_y = static_cast<std::int16_t>(
+      slot.y + static_cast<std::int16_t>(slot.hitbox_h) - 8);
+  if (is_range_blocked(probe_y)) {
+    return true;
+  }
+  if (slot.hitbox_h > 16U &&
+      is_range_blocked(static_cast<std::int16_t>(probe_y - 16))) {
+    return true;
+  }
+  return false;
 }
 
 bool ent_probe_y_collision_and_clamp(const GameState &state,
@@ -256,15 +294,39 @@ bool ent_probe_y_collision_and_clamp(const GameState &state,
 
 bool ent_move_y_with_probe_and_bounce(const GameState &state,
                                       RuntimeEntitySlot32 &slot) {
-  if (ent_probe_y_collision_and_clamp(state, slot)) {
-    if (slot.param_b < 0) {
-      slot.param_b = 1;
+  // 1000:5B7B..5BAB + 1000:5CA1..5CCE
+  const auto ctx = make_physics_context(state);
+  const auto new_y = static_cast<std::int16_t>(slot.y + slot.param_b);
+  const auto probe_x = static_cast<std::int16_t>(
+      slot.x + static_cast<std::int16_t>(slot.hitbox_w >> 1));
+  const auto probe_y =
+      (slot.param_b < 0)
+          ? new_y
+          : static_cast<std::int16_t>(new_y +
+                                      static_cast<std::int16_t>(slot.hitbox_h));
+
+  bool blocked = false;
+  if (ctx.grid != nullptr && ctx.grid->tile_w > 0U) {
+    const auto room_h_px = static_cast<std::int32_t>(ctx.grid->tile_h) * 16;
+    if (probe_y < 0 || probe_y >= room_h_px || probe_y < ctx.camera_y ||
+        probe_y >=
+            static_cast<std::int16_t>(ctx.camera_y + kEntityViewportHeight)) {
+      blocked = true;
     } else {
-      slot.param_b = static_cast<std::int16_t>(-slot.param_b);
+      const std::int16_t tile = tile_at(ctx, probe_x, probe_y);
+      if (tile <= ctx.threshold_down) {
+        blocked = true;
+      } else if (ctx.threshold_range >= 0 && tile > ctx.threshold_range) {
+        blocked = true;
+      }
     }
+  }
+
+  if (blocked) {
+    slot.param_b = static_cast<std::int16_t>(-slot.param_b);
     return true;
   }
-  slot.y = static_cast<std::int16_t>(slot.y + slot.param_b);
+  slot.y = new_y;
   return false;
 }
 
@@ -283,12 +345,18 @@ bool ent_move_x_with_range_probe_and_bounce(const GameState &state,
   return false;
 }
 
-void ent_set_horizontal_chase_direction_to_comic(const GameState &state,
-                                                 RuntimeEntitySlot32 &slot) {
-  slot.dir_toggle = 1;
-  if (state.comic_x < slot.x) {
+std::int16_t
+ent_set_horizontal_chase_direction_to_comic(const GameState &state,
+                                            RuntimeEntitySlot32 &slot) {
+  // 1000:5CCF..5CEA: sets dir_toggle=2 if slot.x >= comic_x, else 1; returns
+  // abs(slot.x - comic_x).
+  const std::int16_t diff = static_cast<std::int16_t>(slot.x - state.comic_x);
+  if (diff >= 0) {
     slot.dir_toggle = 2;
+    return diff;
   }
+  slot.dir_toggle = 1;
+  return static_cast<std::int16_t>(-diff);
 }
 
 bool ent_probe_x_collision_strict(const GameState &state,

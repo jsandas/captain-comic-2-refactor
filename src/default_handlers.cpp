@@ -488,6 +488,11 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.runtime_slots.clear();
   state.active_entities.clear();
   state.mapped_objects.clear();
+  state.room_monsters.clear();
+  state.stage_boss_alive.fill(1U);
+  state.current_room_boss_alive = 1U;
+  state.boss_hp = 0U;
+  state.active_monster_count = 0U;
   state.carrier = CarrierState{};
   state.minecart = MinecartState{};
   state.transient_tile_effects = {};
@@ -571,6 +576,9 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.runtime_slots.clear();
   state.active_entities.clear();
   state.mapped_objects.clear();
+  state.room_monsters.clear();
+  state.boss_hp = 0U;
+  state.active_monster_count = 0U;
   state.carrier = CarrierState{};
   state.minecart = MinecartState{};
   state.transient_tile_effects = {};
@@ -705,6 +713,7 @@ void handle_level_transition(RuntimeState &state) {
         candidate_state, vp_h,
         std::max<std::int32_t>(0, candidate_state.room_grid.tile_h * 16),
         kCameraCenterOffsetY);
+    ent_build_room_monster_slots_for_viewport(candidate_state);
     state = std::move(candidate_state);
     if (pending->play_level_start_audio) {
       queue_audio_event(state, AudioEvent::LevelStart);
@@ -735,8 +744,6 @@ void handle_special_logic2(RuntimeState &state) {
 }
 
 void handle_airborne_physics(RuntimeState &state) {
-  update_entity_behaviors(state);
-  apply_entity_combat(state);
   apply_default_airborne_physics(state);
   state.player.is_physics_active = state.player.is_airborne;
 }
@@ -764,8 +771,6 @@ void handle_timed_overlay(RuntimeState &state) {
 }
 
 void handle_grounded_physics(RuntimeState &state) {
-  update_entity_behaviors(state);
-  apply_entity_combat(state);
   apply_default_grounded_physics(state);
   state.player.is_physics_active = state.player.is_airborne;
 }
@@ -1368,8 +1373,6 @@ void handle_input_fallback(RuntimeState &state) {
     return;
   }
 
-  update_entity_behaviors(state);
-  apply_entity_combat(state);
   apply_input_tick(state, kDefaultMotion, kDefaultCollision);
   if (state.input.teleport_pressed) {
     try_use_teleport_wand(state);

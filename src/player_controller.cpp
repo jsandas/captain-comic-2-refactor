@@ -1304,7 +1304,7 @@ void handle_stage9_minecart_mounted(RuntimeState &state,
       cand_y = static_cast<std::int16_t>((cand_y + 16) & 0xFFF0);
       if (!(state.cheats.debug_enabled && state.cheats.god_mode)) {
         player.death_freeze_ticks = 10U;
-        queue_audio_event(state, AudioEvent::Hit);
+        queue_audio_event(state, AudioEvent::PlayerDematerialize);
       }
     } else if (tile_c == 0x20) {
       cand_y = static_cast<std::int16_t>(cand_y & 0xFFF0);
@@ -1319,7 +1319,7 @@ void handle_stage9_minecart_mounted(RuntimeState &state,
       } else if (tile_c == 0x16) {
         if (!(state.cheats.debug_enabled && state.cheats.god_mode)) {
           player.death_freeze_ticks = 10U;
-          queue_audio_event(state, AudioEvent::Hit);
+          queue_audio_event(state, AudioEvent::PlayerDematerialize);
         }
       } else {
         cart.vel_y = 0;
@@ -1378,6 +1378,73 @@ void apply_input_tick(RuntimeState &state, const PlayerMotionConfig &motion,
   }
 }
 
+namespace {
+
+void handle_death_freeze_tick(RuntimeState &state) {
+  --state.player.death_freeze_ticks;
+  if (state.player.death_freeze_ticks != 0U) {
+    return;
+  }
+  // 1000:27AD -> 1000:29E3: dematerialize countdown complete.
+  queue_audio_event(state, AudioEvent::Death);
+  if (state.player.lives == 0U) {
+    state.player.hp = 0U;
+    state.ui.game_over = true;
+    state.ui.modal_active = true;
+    state.ui.modal_prompt = "Game Over";
+    state.ui.modal_game_over = true;
+    state.flags.player_special_state_active = true;
+    return;
+  }
+  --state.player.lives;
+  // Authentic checkpoint respawn (1000:227B): restore room entrance
+  // coordinates, reset motion/flags, refill shield over 12 ticks, and
+  // rebuild room monsters for the recentered viewport.
+  state.player.x = state.room_entrance_x;
+  state.player.y = state.room_entrance_y;
+  state.comic_x = state.player.x;
+  state.comic_y = state.player.y;
+  state.player.x_vel = 0;
+  state.player.y_vel = 0;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = true;
+  state.player.is_swimming = false;
+  state.player.is_hover_active = false;
+  state.player.wand_action_active = false;
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0U;
+  state.player.drop_through_ticks = 0U;
+  state.player.can_land_on_platform = true;
+  state.player.teleport_on_land = false;
+  state.player.weapon_cooldown = 0U;
+  state.player.fireball_meter_counter = 0U;
+  state.player.shield_meter_subbars = 0U;
+  state.player.shield_fill_countdown = 12U;
+  state.player.hp = 12U;
+  state.comic_hp = 12U;
+  state.player.invuln_ticks = 0U;
+  state.player.damage_recoil_ticks = 0U;
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  state.player.animation_frame = 0U;
+  state.player.animation_ticks = 0U;
+  state.projectiles.clear();
+  state.transient_tile_effects = {};
+  if (has_valid_room_grid(state.room_grid)) {
+    const std::int32_t vp_w = viewport_width_px(state);
+    const std::int32_t vp_h = viewport_height_px(state);
+    camera_update_x_follow_comic_clamped(
+        state, vp_w, static_cast<std::int32_t>(state.room_grid.tile_w) * 16,
+        kCameraCenterOffsetX);
+    camera_update_y_follow_comic_clamped(
+        state, vp_h, static_cast<std::int32_t>(state.room_grid.tile_h) * 16,
+        kCameraCenterOffsetY);
+  }
+  ent_build_room_monster_slots_for_viewport(state);
+}
+
+} // namespace
+
 void apply_grounded_physics_tick(RuntimeState &state,
                                  const PlayerMotionConfig &motion,
                                  const TileCollisionConfig &collision) {
@@ -1397,7 +1464,7 @@ void apply_grounded_physics_tick(RuntimeState &state,
   }
 
   if (state.player.death_freeze_ticks > 0U) {
-    --state.player.death_freeze_ticks;
+    handle_death_freeze_tick(state);
     return;
   }
 
@@ -1589,7 +1656,7 @@ void apply_airborne_physics_tick(RuntimeState &state,
   }
 
   if (state.player.death_freeze_ticks > 0U) {
-    --state.player.death_freeze_ticks;
+    handle_death_freeze_tick(state);
     return;
   }
 

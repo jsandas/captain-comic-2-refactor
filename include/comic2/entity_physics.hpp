@@ -28,6 +28,10 @@ inline constexpr std::int16_t kEntityMaxFallSpeed = 0x0C;
 inline constexpr std::int16_t kEntityViewportWidth = 0xD0;
 inline constexpr std::int16_t kEntityViewportHeight = 0xA0;
 
+// Build an EntityPhysicsContext from GameState, honoring loaded tile
+// thresholds.
+EntityPhysicsContext make_physics_context(const GameState &state);
+
 // 1000:4bf7 - horizontal probe at pixel x; true when blocked.
 bool ent_probe_x_collision_strict(const EntityPhysicsContext &ctx,
                                   const RuntimeEntitySlot32 &slot,
@@ -74,8 +78,9 @@ bool ent_move_x_with_range_probe_and_bounce(const GameState &state,
                                             RuntimeEntitySlot32 &slot,
                                             std::int16_t speed);
 
-void ent_set_horizontal_chase_direction_to_comic(const GameState &state,
-                                                 RuntimeEntitySlot32 &slot);
+std::int16_t
+ent_set_horizontal_chase_direction_to_comic(const GameState &state,
+                                            RuntimeEntitySlot32 &slot);
 
 // GameState overloads for existing physics helpers
 bool ent_probe_x_collision_strict(const GameState &state,

@@ -1,8 +1,14 @@
+#include <filesystem>
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/audio.hpp"
+#include "comic2/bootstrap.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/game_state.hpp"
+#include "comic2/level_data.hpp"
+#include "comic2/player_controller.hpp"
+#include "comic2/room_loader.hpp"
 
 namespace {
 
@@ -170,18 +176,19 @@ void test_projectile_entity_collision_and_damage_reaction() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.score = 0;
 
-  // Setup an enemy with 2 HP at (100, 100)
+  // Authentic DOS behavior (1000:4C25..4CBE): normal enemies always die in 1
+  // fireball hit even when param_b (vertical velocity vy) > 1.
   state.runtime_slots.resize(1);
   state.runtime_slots[0] = comic2::RuntimeEntitySlot32{};
   state.runtime_slots[0].mapped_object_ptr = 1;
   state.runtime_slots[0].behavior_state = comic2::kBehaviorChase;
+  state.runtime_slots[0].type_flags = 0x0002U; // damage/score = 2
   state.runtime_slots[0].x = 100;
   state.runtime_slots[0].y = 100;
   state.runtime_slots[0].hitbox_w = 16;
   state.runtime_slots[0].hitbox_h = 16;
-  state.runtime_slots[0].param_b = 2; // 2 HP
+  state.runtime_slots[0].param_b = 2; // falling vy, NOT HP
 
-  // Fire a projectile traveling right toward the enemy
   comic2::ProjectileState proj{};
   proj.x = 95;
   proj.y = 104;
@@ -190,40 +197,22 @@ void test_projectile_entity_collision_and_damage_reaction() {
   proj.active = true;
   state.projectiles.push_back(proj);
 
-  // First hit: non-lethal damage reaction
   const auto res1 = comic2::apply_projectile_entity_collisions(state);
   expect(res1.projectiles_hit == 1, "projectile should register 1 hit");
   expect(res1.entities_damaged == 1, "entity should take damage");
-  expect(res1.entities_defeated == 0,
-         "entity with 2 HP should survive first hit");
+  expect(res1.entities_defeated == 1,
+         "normal enemy must die in 1 hit even with param_b > 1 (1000:4C25)");
   expect(!state.projectiles[0].active,
          "collided projectile should be deactivated");
-  expect(state.runtime_slots[0].param_b == 1,
-         "entity HP should decrement to 1");
-  expect(state.runtime_slots[0].x == 104,
-         "entity should recoil rightward (+4)");
-  expect(state.runtime_slots[0].anim_tick == 1,
-         "entity anim_tick should indicate hit");
-  expect(comic2::is_runtime_slot_active(state.runtime_slots[0]),
-         "entity should remain active");
-
-  // Second hit: lethal hit
-  state.projectiles[0].x = 100;
-  state.projectiles[0].y = 104;
-  state.projectiles[0].active = true;
-
-  const auto res2 = comic2::apply_projectile_entity_collisions(state);
-  expect(res2.projectiles_hit == 1, "second projectile should register 1 hit");
-  expect(res2.entities_damaged == 1, "second hit should damage entity");
-  expect(res2.entities_defeated == 1, "second hit should defeat 1 HP entity");
-  expect(!state.projectiles[0].active,
-         "second projectile should be deactivated");
   expect(!comic2::is_runtime_slot_active(state.runtime_slots[0]),
          "defeated entity without drop should be deactivated");
-  expect(state.player.score == 100,
-         "defeating enemy should award 100 score points");
+  expect(state.player.score == 2,
+         "defeating enemy awards type_flags & 0xFF (1000:4CA5..4CB5)");
+  expect(state.transient_tile_effects[0].type == 2U,
+         "fireball kill should spawn type-2 explosion puff");
 
-  // Invulnerable entity test
+  // Invulnerable entity test (1000:500E..5011): projectile passes through
+  // without being consumed.
   state.runtime_slots[0] = comic2::RuntimeEntitySlot32{};
   state.runtime_slots[0].mapped_object_ptr = 2;
   state.runtime_slots[0].behavior_state = comic2::kBehaviorChase;
@@ -239,16 +228,16 @@ void test_projectile_entity_collision_and_damage_reaction() {
   state.projectiles[0].y = 104;
 
   const auto res3 = comic2::apply_projectile_entity_collisions(state);
-  expect(res3.projectiles_hit == 1,
-         "projectile should hit invulnerable entity");
+  expect(res3.projectiles_hit == 0,
+         "projectile must pass through invulnerable (0x8000) entity");
   expect(res3.entities_damaged == 0,
          "invulnerable entity should not take damage");
   expect(res3.entities_defeated == 0,
          "invulnerable entity should not be defeated");
-  expect(!state.projectiles[0].active,
-         "projectile should be absorbed/consumed");
+  expect(state.projectiles[0].active,
+         "projectile must remain active after passing through 0x8000 entity");
   expect(state.runtime_slots[0].param_b == 5,
-         "invulnerable HP should remain unchanged");
+         "invulnerable vy/param_b should remain unchanged");
 
   // Projectile passing through collectible pickup test
   state.runtime_slots[0] = comic2::RuntimeEntitySlot32{};
@@ -378,6 +367,327 @@ void test_spawn_item_drop_in_empty_slot() {
          "reused slot should have new coordinates");
 }
 
+void test_authentic_level0_spawn_scroll_cull_and_respawn() {
+  const std::filesystem::path root = "reference/original";
+  if (!std::filesystem::exists(root / "FR000.1")) {
+    return;
+  }
+
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  expect(comic2::load_room_tilemap_from_asset_root(state, root, 0U, 0U),
+         "Level 0 Room 0 must load");
+  state.player.x = 568;
+  state.player.y = 80;
+  state.comic_x = 568;
+  state.comic_y = 80;
+  comic2::camera_update_x_follow_comic_clamped(
+      state, 208, static_cast<std::int32_t>(state.room_grid.tile_w) * 16);
+  comic2::camera_update_y_follow_comic_clamped(
+      state, 160, static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  comic2::ent_build_room_monster_slots_for_viewport(state);
+
+  // Monster index 0 at (560, 152) MUST spawn (previously dropped because
+  // mapped_object_ptr == 0 was treated as inactive!).
+  expect(state.room_monsters.size() == 11U, "L0 R0 must have 11 monsters");
+  bool found_idx0 = false;
+  std::size_t idx0_slot = 0U;
+  for (std::size_t i = 0; i < state.runtime_slots.size(); ++i) {
+    const auto &s = state.runtime_slots[i];
+    if (comic2::is_runtime_slot_active(s) && s.x == 560 && s.y == 152) {
+      found_idx0 = true;
+      idx0_slot = i;
+      expect(s.unknown_0c == 0x8091U && s.hitbox_w == 16U &&
+                 s.hitbox_h == 24U && s.type_flags == 0x0002U &&
+                 s.behavior_state == 1U,
+             "L0 R0 monster[0] archetype fields must match 0x8091");
+    }
+  }
+  expect(found_idx0, "L0 R0 monster[0] at (560,152) must spawn near Comic");
+
+  // Scroll camera far left so monster[0] leaves the 208x160 viewport.
+  state.camera_x = 0;
+  state.camera_y = 0;
+  comic2::ent_update_object_behaviors(state);
+  expect(!comic2::is_runtime_slot_active(state.runtime_slots[idx0_slot]),
+         "Offscreen monster slot must cull");
+  expect((state.room_monsters[0].state_word & 0xFFU) == 0U,
+         "Culled normal monster descriptor must reset state_lo to 0");
+  const std::int16_t saved_x = state.room_monsters[0].cur_x;
+  const std::int16_t saved_y = state.room_monsters[0].cur_y;
+
+  // Scroll back so monster[0] respawns at saved (cur_x, cur_y).
+  comic2::camera_update_x_follow_comic_clamped(
+      state, 208, static_cast<std::int32_t>(state.room_grid.tile_w) * 16);
+  comic2::camera_update_y_follow_comic_clamped(
+      state, 160, static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  comic2::ent_update_object_behaviors(state);
+  bool respawned = false;
+  for (const auto &s : state.runtime_slots) {
+    if (comic2::is_runtime_slot_active(s) && s.mapped_object_ptr == 1U) {
+      respawned = true;
+      expect(s.x >= saved_x - 4 && s.x <= saved_x + 4 && s.y == saved_y,
+             "Respawned monster must resume from saved descriptor position");
+    }
+  }
+  expect(respawned, "Scrolling back must respawn monster[0]");
+
+  // Kill monster[0]: must NOT respawn while spawn point stays onscreen.
+  for (auto &s : state.runtime_slots) {
+    if (s.mapped_object_ptr == 1U) {
+      comic2::ProjectileState shot{};
+      shot.x = s.x;
+      shot.y = s.y + 4;
+      shot.active = true;
+      state.projectiles = {shot};
+      break;
+    }
+  }
+  const auto kill_res = comic2::apply_projectile_entity_collisions(state);
+  expect(kill_res.entities_defeated == 1U, "Fireball must kill monster[0]");
+  expect((state.room_monsters[0].state_word & 0xFFU) == 2U &&
+             state.room_monsters[0].cur_x == 560 &&
+             state.room_monsters[0].cur_y == 152,
+         "Killed monster must mark state_lo=2 and reset cur to orig");
+  comic2::ent_update_object_behaviors(state);
+  for (const auto &s : state.runtime_slots) {
+    expect(s.mapped_object_ptr != 1U,
+           "Killed monster must not respawn while onscreen");
+  }
+
+  // Scroll away and back: killed monster must respawn at (orig_x, orig_y).
+  state.camera_x = 0;
+  state.camera_y = 0;
+  comic2::ent_update_object_behaviors(state);
+  expect((state.room_monsters[0].state_word & 0xFFU) == 0U,
+         "Scrolling killed monster offscreen clears state_lo to 0");
+  comic2::camera_update_x_follow_comic_clamped(
+      state, 208, static_cast<std::int32_t>(state.room_grid.tile_w) * 16);
+  comic2::camera_update_y_follow_comic_clamped(
+      state, 160, static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  comic2::ent_update_object_behaviors(state);
+  bool respawned_after_kill = false;
+  for (const auto &s : state.runtime_slots) {
+    if (comic2::is_runtime_slot_active(s) && s.mapped_object_ptr == 1U) {
+      respawned_after_kill = true;
+    }
+  }
+  expect(respawned_after_kill,
+         "Killed monster must respawn after scrolling offscreen and back");
+}
+
+void test_authentic_player_enemy_audio_npc_and_boss_flow() {
+  // 1. Non-fatal authentic contact: monster explodes (type-3 puff), plays
+  //    Hit (0x9A3D), drains shield_fill_countdown then shield_meter_subbars.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.shield_fill_countdown = 1;
+    state.player.shield_meter_subbars = 5;
+    state.player.death_freeze_ticks = 0;
+    state.active_monster_count = 1;
+    state.runtime_slots.assign(1, comic2::RuntimeEntitySlot32{});
+    auto &m = state.runtime_slots[0];
+    m.hitbox_w = 16;
+    m.hitbox_h = 24;
+    m.type_flags = 0x0003U; // damage = 3
+    m.behavior_state = 1U;
+    m.unknown_0c = 0x8091U;
+    m.x = 100;
+    m.y = 104;
+    m.mapped_object_ptr = 1U;
+
+    comic2::apply_entity_combat(state);
+    expect(!comic2::is_runtime_slot_active(m) &&
+               state.active_monster_count == 0U,
+           "Normal monster must explode and deactivate on player contact");
+    expect(state.transient_tile_effects[0].type == 3U,
+           "Player contact explosion must spawn type-3 puff");
+    expect(state.player.shield_fill_countdown == 0U &&
+               state.player.shield_meter_subbars == 3U,
+           "Damage 3 drains fill_countdown(1) then subbars(5->3)");
+    expect(state.player.death_freeze_ticks == 0U,
+           "Non-fatal contact must not start death freeze");
+    expect(!state.audio.event_log.empty() &&
+               state.audio.event_log.back().event == comic2::AudioEvent::Hit &&
+               state.audio.event_log.back().stream_offset == 0x9A3Du,
+           "Non-fatal contact must play DS:0x9A3D (Hit)");
+  }
+
+  // 2. Fatal 0-shield contact: starts death_freeze_ticks=10 and queues
+  //    PlayerDematerialize (0x9A4D); after 10 ticks queues Death (0x969A),
+  //    decrements lives, and respawns at room entrance checkpoint.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 120;
+    state.player.y = 100;
+    state.room_entrance_x = 40;
+    state.room_entrance_y = 64;
+    state.player.lives = 3;
+    state.player.shield_fill_countdown = 0;
+    state.player.shield_meter_subbars = 1;
+    state.player.death_freeze_ticks = 0;
+    state.runtime_slots.assign(1, comic2::RuntimeEntitySlot32{});
+    auto &m = state.runtime_slots[0];
+    m.hitbox_w = 16;
+    m.hitbox_h = 16;
+    m.type_flags = 0x0002U;
+    m.behavior_state = 1U;
+    m.unknown_0c = 0x8091U;
+    m.x = 120;
+    m.y = 104;
+    m.mapped_object_ptr = 1U;
+
+    comic2::apply_entity_combat(state);
+    expect(state.player.death_freeze_ticks == 10U,
+           "Fatal contact must set death_freeze_ticks = 10");
+    expect(!state.audio.event_log.empty() &&
+               state.audio.event_log.back().event ==
+                   comic2::AudioEvent::PlayerDematerialize &&
+               state.audio.event_log.back().stream_offset == 0x9A4Du,
+           "Fatal contact must play DS:0x9A4D (PlayerDematerialize)");
+
+    for (int i = 0; i < 10; ++i) {
+      comic2::apply_grounded_physics_tick(state, comic2::PlayerMotionConfig{},
+                                          comic2::TileCollisionConfig{});
+    }
+    expect(state.player.lives == 2U && state.player.x == 40 &&
+               state.player.y == 64 &&
+               state.player.shield_fill_countdown == 12U,
+           "After 10 death freeze ticks, Comic respawns at checkpoint with 12 "
+           "fill countdown and decremented lives");
+    expect(state.audio.event_log.back().event == comic2::AudioEvent::Death &&
+               state.audio.event_log.back().stream_offset == 0x969Au,
+           "Dematerialize completion must play DS:0x969A (Death)");
+  }
+
+  // 3. Friendly NPC (0x8000): harmless contact + fireball passthrough;
+  //    bouncers 0x7B/0x7C also allow fireball passthrough.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.x = 100;
+    state.player.y = 100;
+    state.player.shield_meter_subbars = 12;
+    state.player.shield_fill_countdown = 0;
+    state.runtime_slots.assign(3, comic2::RuntimeEntitySlot32{});
+    state.runtime_slots[0].hitbox_w = 16;
+    state.runtime_slots[0].hitbox_h = 32;
+    state.runtime_slots[0].type_flags = 0x8000U;
+    state.runtime_slots[0].behavior_state = 7U;
+    state.runtime_slots[0].unknown_0c = 0x8101U;
+    state.runtime_slots[0].unknown_0e = 0x8976U;
+    state.runtime_slots[0].x = 100;
+    state.runtime_slots[0].y = 100;
+    state.runtime_slots[0].mapped_object_ptr = 1U;
+
+    state.runtime_slots[1].hitbox_w = 16;
+    state.runtime_slots[1].hitbox_h = 16;
+    state.runtime_slots[1].type_flags = 0x7B00U;
+    state.runtime_slots[1].behavior_state = 1U;
+    state.runtime_slots[1].unknown_0c = 0x8091U;
+    state.runtime_slots[1].x = 140;
+    state.runtime_slots[1].y = 100;
+    state.runtime_slots[1].mapped_object_ptr = 2U;
+
+    state.runtime_slots[2].hitbox_w = 16;
+    state.runtime_slots[2].hitbox_h = 16;
+    state.runtime_slots[2].type_flags = 0x7C00U;
+    state.runtime_slots[2].behavior_state = 1U;
+    state.runtime_slots[2].unknown_0c = 0x8091U;
+    state.runtime_slots[2].x = 180;
+    state.runtime_slots[2].y = 100;
+    state.runtime_slots[2].mapped_object_ptr = 3U;
+
+    comic2::apply_entity_combat(state);
+    expect(state.player.shield_meter_subbars == 12U &&
+               state.last_interacted_descriptor == 0x8976U,
+           "NPC 0x8000 contact must be harmless and record descriptor");
+
+    for (std::int16_t px : {100, 140, 180}) {
+      comic2::ProjectileState shot{};
+      shot.x = px;
+      shot.y = 104;
+      shot.active = true;
+      state.projectiles = {shot};
+      const auto res = comic2::apply_projectile_entity_collisions(state);
+      expect(res.projectiles_hit == 0U && state.projectiles[0].active,
+             "Fireball must pass through 0x8000, 0x7B, and 0x7C");
+    }
+  }
+
+  // 4. Authentic boss (type_flags.hi == 1, e.g. 0x010F) hit & defeat rewards.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.current_level = 7U;
+    state.current_room = 2U;
+    state.stage_boss_alive[7] = 1U;
+    state.current_room_boss_alive = 1U;
+    state.boss_hp = 2U;
+    state.player.lives = 3U;
+    state.player.score = 0U;
+    state.mapped_objects.push_back(
+        comic2::MappedObject12{.room_x = 2U,
+                               .room_y = 7U,
+                               .descriptor_ptr = 0x9000U,
+                               .state_flags = 0x8000U,
+                               .world_x = 80U,
+                               .world_y = static_cast<std::uint16_t>(-64)});
+
+    state.runtime_slots.assign(2, comic2::RuntimeEntitySlot32{});
+    auto &boss = state.runtime_slots[0];
+    boss.hitbox_w = 24;
+    boss.hitbox_h = 32;
+    boss.type_flags = 0x010FU;
+    boss.behavior_state = 7U;
+    boss.unknown_0c = 0x9CA0U;
+    boss.x = 120;
+    boss.y = 80;
+    boss.mapped_object_ptr = 1U;
+
+    auto &minion = state.runtime_slots[1];
+    minion.hitbox_w = 16;
+    minion.hitbox_h = 16;
+    minion.type_flags = 0x0001U;
+    minion.behavior_state = 1U;
+    minion.unknown_0c = 0x8091U;
+    minion.x = 160;
+    minion.y = 80;
+    minion.mapped_object_ptr = 2U;
+
+    // Non-lethal boss hit: spark frame 2 + EnemyHit (0x9A31).
+    state.projectiles = {comic2::ProjectileState{
+        .x = 124, .y = 88, .x_vel = 8, .y_vel = 0, .active = true}};
+    comic2::apply_projectile_entity_collisions(state);
+    expect(state.boss_hp == 1U && state.stage_boss_alive[7] == 1U,
+           "First hit must decrement boss_hp from 2 to 1");
+    expect(state.transient_tile_effects[0].type == 2U &&
+               state.transient_tile_effects[0].frame == 2U,
+           "Boss hit must spawn frame-2 impact spark");
+    expect(state.audio.event_log.back().event == comic2::AudioEvent::EnemyHit &&
+               state.audio.event_log.back().stream_offset == 0x9A31u,
+           "Boss non-lethal hit must play DS:0x9A31 (EnemyHit)");
+
+    // Final blow: clears boss+minion, sets stage_boss_alive=0, extra life,
+    // unhides negative-Y reward item, awards +500 score, plays EnemyDefeat.
+    state.projectiles = {comic2::ProjectileState{
+        .x = 124, .y = 88, .x_vel = 8, .y_vel = 0, .active = true}};
+    comic2::apply_projectile_entity_collisions(state);
+    expect(state.stage_boss_alive[7] == 0U &&
+               state.current_room_boss_alive == 0U &&
+               !comic2::is_runtime_slot_active(state.runtime_slots[0]) &&
+               !comic2::is_runtime_slot_active(state.runtime_slots[1]),
+           "Final blow must clear stage_boss_alive and all 6 slots");
+    expect(state.player.lives == 4U && state.player.score == 500U,
+           "Boss defeat must award extra life and +500 score");
+    expect(static_cast<std::int16_t>(state.mapped_objects[0].world_y) == 64,
+           "Boss defeat must unhide negative-Y reward item (1000:48D4)");
+    expect(state.audio.event_log.back().event ==
+                   comic2::AudioEvent::EnemyDefeat &&
+               state.audio.event_log.back().stream_offset == 0x9A25u,
+           "Boss defeat must play DS:0x9A25 (EnemyDefeat)");
+  }
+}
+
 } // namespace
 
 void run_entity_runtime_tests() {
@@ -389,4 +699,6 @@ void run_entity_runtime_tests() {
   test_projectile_entity_collision_and_damage_reaction();
   test_projectile_entity_defeat_drops_item();
   test_spawn_item_drop_in_empty_slot();
+  test_authentic_level0_spawn_scroll_cull_and_respawn();
+  test_authentic_player_enemy_audio_npc_and_boss_flow();
 }

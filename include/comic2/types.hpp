@@ -65,6 +65,19 @@ struct RuntimeEntitySlot32 {
   bool operator==(const RuntimeEntitySlot32 &) const = default;
 };
 
+struct RoomMonsterDescriptor {
+  std::int16_t orig_x = 0;         // +0x00
+  std::int16_t orig_y = 0;         // +0x02
+  std::uint16_t archetype_ptr = 0; // +0x04 (CS ptr to MonsterArchetypeDef)
+  std::uint16_t state_word =
+      0; // +0x06 (lo: 0=ready,1=active,2=dead; hi: 1..6 spawner timer)
+  std::int16_t cur_x = 0;      // +0x08
+  std::int16_t cur_y = 0;      // +0x0A
+  std::uint16_t desc_addr = 0; // CS address of record (NPC identity 1000:6806)
+
+  bool operator==(const RoomMonsterDescriptor &) const = default;
+};
+
 struct FrdataRoomEntry {
   std::uint16_t tile_w;
   std::uint16_t tile_h;

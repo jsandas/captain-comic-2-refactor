@@ -138,7 +138,19 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   advance_runtime_projectiles(state, bounds, vp_min_x, vp_min_y, vp_w, vp_h);
 
   if (stage != DispatchStage::LevelTransition &&
-      !state.transition_state.active) {
+      !state.transition_state.active && !state.ui.game_over &&
+      !state.level_complete) {
+    // Authentic DOS order (1000:279D): update monsters & run projectile/player
+    // contact once per gameplay frame after player physics, camera scroll, and
+    // projectile advancement.
+    update_entity_behaviors(state);
+    apply_entity_combat(state);
+
+    // Ensure explosion puffs animate even while Comic is dematerializing.
+    if (state.player.death_freeze_ticks > 0U) {
+      update_transient_tile_effects(state);
+    }
+
     // 1. Fireball meter counter [DS:0x08ea] (1000:26b1..26f4):
     // - When Fire is not held ([cs:0x25d] != 1) or active mode [0x896] != 0,
     //   calls hud_draw_number_word (1000:3ace), incrementing [0x8ea] up to

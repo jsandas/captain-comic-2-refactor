@@ -2055,13 +2055,15 @@ void test_authentic_33_assembly_behaviors() {
   comic2::ent_execute_authentic_asm_behavior(state, slot, 9);
   expect(slot.unknown_1c == 12, "Behavior 9: initializes leap pause countdown");
 
-  // Behavior 10: Ghost Phaser
+  // Behavior 10: Ghost Phaser (1000:53E9): sets vy=-3 then calls 5A99 (++vy =>
+  // -2) with solid thresholds temporarily disabled (0xFFFF).
   state.comic_x = 120;
   state.comic_y = 20;
   slot.x = 100;
   slot.y = 40;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 10);
-  expect(slot.param_b == -3, "Behavior 10: ghost drifts toward comic");
+  expect(slot.param_b == -2 && slot.y == 38,
+         "Behavior 10: ghost drifts toward comic at -2px/tick");
 
   // Behavior 11: High Bouncer
   slot.unknown_1c = 0;
@@ -2160,16 +2162,18 @@ void test_authentic_33_assembly_behaviors() {
   comic2::ent_execute_authentic_asm_behavior(state, slot, 22);
   expect(slot.unknown_1c == 1, "Behavior 22: initializes phase 1 hover patrol");
 
-  // Behavior 23: Fast Rammer
+  // Behavior 23: Fast Rammer (1000:576D): jumps when facing matches comic.
   state.comic_x = 120;
+  state.player.facing_right = true;
   slot.x = 100;
   slot.y = 64;
   slot.param_b = 0;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 23);
   expect(slot.param_b == -8,
-         "Behavior 23: charges with hop when comic is near");
+         "Behavior 23: charges with hop when facing matches comic");
 
-  // Behavior 24: Ceiling Drop Ghost
+  // Behavior 24: Ceiling Drop Ghost (1000:57C3): inc vy + 5A99 (+2/tick
+  // gravity).
   state.comic_x = 100;
   state.comic_y = 60;
   slot.x = 100;
@@ -2177,8 +2181,8 @@ void test_authentic_33_assembly_behaviors() {
   slot.param_b = 0;
   slot.unknown_1c = 0;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 24);
-  expect(slot.unknown_1c == 1 && slot.param_b == 1,
-         "Behavior 24: drops ignoring world tiles");
+  expect(slot.unknown_1c == 1 && slot.param_b == 2 && slot.y == 22,
+         "Behavior 24: drops at +2px/tick ignoring world tiles");
 
   // Behavior 25: Inverted Ceiling Crawler
   slot.dir_toggle = 1;
@@ -2193,19 +2197,21 @@ void test_authentic_33_assembly_behaviors() {
   expect(slot.param_b == 0 && slot.param_a == 4,
          "Behavior 26: horizontal cruise");
 
-  // Behavior 27: Boss Walker
-  slot.unknown_1c = 0;
-  slot.unknown_0e = 6;
+  // Behavior 27: Stage 13 Scripted Walker (1000:5852)
+  slot.unknown_1c = 1;
+  slot.x = 100;
+  slot.y = 64;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 27);
-  expect(slot.unknown_1c != 0,
-         "Behavior 27: dispatches boss walker state machine");
+  expect(slot.unknown_1c == 2 && slot.dir_toggle == 2,
+         "Behavior 27: advances scripted walk state machine");
 
-  // Behavior 28: Boss Swooper
-  slot.unknown_1c = 0;
-  slot.unknown_0e = 6;
+  // Behavior 28: Stage 13 Scripted Swooper (1000:58AD)
+  slot.unknown_1c = 1;
+  slot.x = 100;
+  slot.y = 40;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 28);
-  expect(slot.unknown_1c != 0,
-         "Behavior 28: dispatches boss swooper state machine");
+  expect(slot.unknown_1c == 2 && slot.dir_toggle == 1 && slot.param_b == -2,
+         "Behavior 28: advances scripted swoop state machine");
 
   // Behavior 29: Leftward Dart
   slot.mapped_object_ptr = 1;
@@ -2234,20 +2240,30 @@ void test_authentic_33_assembly_behaviors() {
   expect(slot.unknown_1c == 1,
          "Behavior 31: heavy stalactite drops when comic is below");
 
-  // Behavior 32: Left Swoop Diver
+  // Behavior 32: Left Swoop Diver (1000:59C1): 5CCF updates dir_toggle toward
+  // comic after moving left; place comic to the left of the diver.
+  state.comic_x = 40;
   slot.x = 100;
+  slot.y = 32;
   slot.unknown_1c = 0;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 32);
-  expect(slot.dir_toggle == 2 && slot.unknown_1c == 1,
+  expect(slot.dir_toggle == 2 && slot.unknown_1c == 1 && slot.x == 88,
          "Behavior 32: initiates left dive");
 
-  // Behavior 33: Right Swoop Diver
+  // Behavior 33: Right Swoop Diver (1000:59C9): triggers when comic_x-x >= 72.
   state.comic_x = 140;
   slot.x = 100;
+  slot.y = 32;
   slot.unknown_1c = 0;
   comic2::ent_execute_authentic_asm_behavior(state, slot, 33);
+  expect(slot.unknown_1c == 0 && slot.param_b == 1,
+         "Behavior 33: waits when comic is < 72px to the right");
+  state.comic_x = 180;
+  slot.x = 100;
+  slot.y = 32;
+  comic2::ent_execute_authentic_asm_behavior(state, slot, 33);
   expect(slot.dir_toggle == 1 && slot.unknown_1c == 1,
-         "Behavior 33: initiates right dive");
+         "Behavior 33: initiates right dive when comic is >= 72px right");
 }
 
 void test_boss_encounter_phases_and_combat() {
