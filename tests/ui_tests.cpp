@@ -1772,6 +1772,46 @@ void test_hud_key_icon_and_door_lock_ptr_mapping() {
          "out-of-range key icon index must return an empty image");
 }
 
+void test_hud_mode_indicator_lights_only_selected_tool() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.bezel_frame = comic2::Ega4PlaneImage{};
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
+  state.player.wand_equipped = true;
+
+  constexpr std::array<std::size_t, 4> kRowY = {0x5EU, 0x77U, 0x90U, 0xA9U};
+  for (std::uint8_t mode = 0U; mode < 4U; ++mode) {
+    state.player.active_action_mode = mode;
+    state.ui.active_mode_mask = static_cast<std::uint8_t>(1U << mode);
+    state.player.active_mode_effect = 0U;
+
+    comic2::EgaPlanarSurface surface(320, 200);
+    surface.clear(0x00);
+    comic2::hud_update_mode_icons(surface, state);
+
+    for (std::size_t row = 0; row < 4U; ++row) {
+      const std::uint8_t plane3 =
+          surface.get_plane_byte(3U, 256U / 8U, kRowY[row]);
+      const std::uint8_t expected = (row == mode) ? 0xBFU : 0xA0U;
+      expect(plane3 == expected,
+             "HUD mode indicator must light only the selected tool row");
+    }
+
+    // Also verify fallback to active_action_mode when masks are zero.
+    state.ui.active_mode_mask = 0U;
+    state.player.active_mode_effect = 0U;
+    surface.clear(0x00);
+    comic2::hud_update_mode_icons(surface, state);
+    for (std::size_t row = 0; row < 4U; ++row) {
+      const std::uint8_t plane3 =
+          surface.get_plane_byte(3U, 256U / 8U, kRowY[row]);
+      const std::uint8_t expected = (row == mode) ? 0xBFU : 0xA0U;
+      expect(plane3 == expected,
+             "HUD mode indicator must fall back to active_action_mode only");
+    }
+  }
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -1805,4 +1845,5 @@ void run_ui_tests() {
   test_player_slot_load_snaps_unaligned_x_to_8px_grid();
   test_authentic_game_entry_spawn_checkpoints();
   test_hud_key_icon_and_door_lock_ptr_mapping();
+  test_hud_mode_indicator_lights_only_selected_tool();
 }

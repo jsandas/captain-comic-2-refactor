@@ -15,7 +15,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {25, 25, {139}},
         .mode2_trigger = {140, 140, {24}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{0, 0, 16, 0, 1, 0},
+            /* room 0 */
+            {RoomTransitionZone{0, 0, 16, 0, 1, 0},
                           RoomTransitionZone{0, 48, 192, 0, 1, 1},
                           RoomTransitionZone{0, 224, 272, 0, 1, 2},
                           RoomTransitionZone{0, 304, 416, 0, 1, 3}},
@@ -30,24 +31,30 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 2 */
             {RoomTransitionZone{2096, 64, 192, 0, 1, 4},
              RoomTransitionZone{2096, 0, 16, 0, 1, 5}},
-            /* room 3 */ {},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
-            /* room 7 */ {},
+            /* room 3 */
+            {},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{560, 152, 32913, 0, 0, 0, 33129},
-                          RoomEntitySpawnDef{528, 200, 32913, 0, 0, 0, 33141},
-                          RoomEntitySpawnDef{592, 200, 32913, 0, 0, 0, 33153},
-                          RoomEntitySpawnDef{736, 248, 32913, 0, 0, 0, 33165},
-                          RoomEntitySpawnDef{896, 360, 32913, 0, 0, 0, 33177},
-                          RoomEntitySpawnDef{992, 440, 32913, 0, 0, 0, 33189},
-                          RoomEntitySpawnDef{256, 440, 32913, 0, 0, 0, 33201},
-                          RoomEntitySpawnDef{176, 280, 32913, 0, 0, 0, 33213},
-                          RoomEntitySpawnDef{592, 376, 32913, 0, 0, 0, 33225},
-                          RoomEntitySpawnDef{464, 376, 32913, 0, 0, 0, 33237},
-                          RoomEntitySpawnDef{528, 440, 32913, 0, 0, 0, 33249}},
+            /* room 0 */
+            {RoomEntitySpawnDef{560, 152, 32913, 0, 0, 0, 33129},
+            RoomEntitySpawnDef{528, 200, 32913, 0, 0, 0, 33141},
+            RoomEntitySpawnDef{592, 200, 32913, 0, 0, 0, 33153},
+            RoomEntitySpawnDef{736, 248, 32913, 0, 0, 0, 33165},
+            RoomEntitySpawnDef{896, 360, 32913, 0, 0, 0, 33177},
+            RoomEntitySpawnDef{992, 440, 32913, 0, 0, 0, 33189},
+            RoomEntitySpawnDef{256, 440, 32913, 0, 0, 0, 33201},
+            RoomEntitySpawnDef{176, 280, 32913, 0, 0, 0, 33213},
+            RoomEntitySpawnDef{592, 376, 32913, 0, 0, 0, 33225},
+            RoomEntitySpawnDef{464, 376, 32913, 0, 0, 0, 33237},
+            RoomEntitySpawnDef{528, 440, 32913, 0, 0, 0, 33249}},
             /* room 1 */
             {RoomEntitySpawnDef{592, 280, 32913, 0, 0, 0, 33263},
              RoomEntitySpawnDef{560, 312, 32913, 0, 0, 0, 33275},
@@ -117,8 +124,10 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{352, 768, 32993, 0, 0, 0, 34013},
              RoomEntitySpawnDef{176, 544, 32993, 0, 0, 0, 34025},
              RoomEntitySpawnDef{376, 144, 32993, 0, 0, 0, 34037}},
-            /* room 5 */ {},
-            /* room 6 */ {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
             /* room 7 */
             {RoomEntitySpawnDef{96, 112, 33025, 0, 0, 0, 34055},
              RoomEntitySpawnDef{560, 224, 33025, 0, 0, 0, 34067},
@@ -127,43 +136,51 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{688, 224, 33009, 0, 0, 0, 34103}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{656, 240, 16, 0, 0, 0},
-                          RoomEntitySpawnDef{3, 0, 0, 512, 368, 32},
-                          RoomEntitySpawnDef{0, 0, 0, 5, 0, 0},
-                          RoomEntitySpawnDef{1152, 224, 16, 29040, 29040, 1},
-                          RoomEntitySpawnDef{0, 0, 595, 1136, 432, 0}},
+            /* room 0 */
+            {RoomEntitySpawnDef{656, 240, 16, 0, 0, 0},
+            RoomEntitySpawnDef{3, 0, 0, 512, 368, 32},
+            RoomEntitySpawnDef{0, 0, 0, 5, 0, 0},
+            RoomEntitySpawnDef{1152, 224, 16, 29040, 29040, 1},
+            RoomEntitySpawnDef{0, 0, 595, 1136, 432, 0}},
             /* room 1 */
             {RoomEntitySpawnDef{496, 128, 16, 0, 0, 0},
              RoomEntitySpawnDef{4, 0, 0, 432, 64, 16},
              RoomEntitySpawnDef{0, 0, 0, 4, 1, 0}},
-            /* room 2 */ {RoomEntitySpawnDef{48, 112, 0, 255, 0, 2}},
-            /* room 3 */ {RoomEntitySpawnDef{32, 48, 16, 0, 0, 0}},
+            /* room 2 */
+            {RoomEntitySpawnDef{48, 112, 0, 255, 0, 2}},
+            /* room 3 */
+            {RoomEntitySpawnDef{32, 48, 16, 0, 0, 0}},
             /* room 4 */
             {RoomEntitySpawnDef{48, 96, 16, 0, 0, 0},
              RoomEntitySpawnDef{1, 0, 0, 112, 32, 16}},
-            /* room 5 */ {RoomEntitySpawnDef{32, 112, 32, 0, 0, 0}},
+            /* room 5 */
+            {RoomEntitySpawnDef{32, 112, 32, 0, 0, 0}},
             /* room 6 */
             {RoomEntitySpawnDef{48, 32, 0, 0, 0, 0},
              RoomEntitySpawnDef{0, 3, 0, 176, 112, 16}},
-            /* room 7 */ {RoomEntitySpawnDef{736, 224, 16, 29040, 29040, 4}},
+            /* room 7 */
+            {RoomEntitySpawnDef{736, 224, 16, 29040, 29040, 4}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{656, 240, 16, 0, 0, 0, 0, 3, 0, 0},
-                RoomDoorwayDef{512, 368, 32, 0, 0, 0, 0, 5, 0, 0},
-                RoomDoorwayDef{1152, 224, 16, 112, 113, 29040, 1, 0, 0, 595},
-                RoomDoorwayDef{1136, 432, 0, 0, 0, 0, 0, 6, 0, 0},
-                RoomDoorwayDef{1216, 128, 16, 112, 113, 29040, 1, 8, 0, 599}},
+            /* room 0 */ 
+            {RoomDoorwayDef{656, 240, 16, 0, 0, 0, 0, 3, 0, 0},
+            RoomDoorwayDef{512, 368, 32, 0, 0, 0, 0, 5, 0, 0},
+            RoomDoorwayDef{1152, 224, 16, 112, 113, 29040, 1, 0, 0, 595},
+            RoomDoorwayDef{1136, 432, 0, 0, 0, 0, 0, 6, 0, 0},
+            RoomDoorwayDef{1216, 128, 16, 112, 113, 29040, 1, 8, 0, 599}},
             /* room 1 */
             {RoomDoorwayDef{496, 128, 16, 0, 0, 0, 0, 4, 0, 0},
              RoomDoorwayDef{432, 64, 16, 0, 0, 0, 0, 4, 1, 0},
              RoomDoorwayDef{80, 64, 16, 128, 129, 33666, 5, 0, 2, 603}},
-            /* room 2 */ {RoomDoorwayDef{48, 112, 0, 255, 0, 0, 2, 0, 0, 0}},
-            /* room 3 */ {RoomDoorwayDef{32, 48, 16, 0, 0, 0, 0, 0, 0, 0}},
+            /* room 2 */
+            {RoomDoorwayDef{48, 112, 0, 255, 0, 0, 2, 0, 0, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{32, 48, 16, 0, 0, 0, 0, 0, 0, 0}},
             /* room 4 */
             {RoomDoorwayDef{48, 96, 16, 0, 0, 0, 0, 1, 0, 0},
              RoomDoorwayDef{112, 32, 16, 0, 0, 0, 0, 1, 1, 0}},
-            /* room 5 */ {RoomDoorwayDef{32, 112, 32, 0, 0, 0, 0, 0, 1, 0}},
+            /* room 5 */
+            {RoomDoorwayDef{32, 112, 32, 0, 0, 0, 0, 0, 1, 0}},
             /* room 6 */
             {RoomDoorwayDef{48, 32, 0, 0, 0, 0, 0, 0, 3, 0},
              RoomDoorwayDef{176, 112, 16, 128, 129, 33666, 3, 0, 1, 607}},
@@ -179,8 +196,9 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{0, 528, 576, 0, 1, 6},
-                          RoomTransitionZone{784, 96, 128, 1, 1, 0}},
+            /* room 0 */
+            {RoomTransitionZone{0, 528, 576, 0, 1, 6},
+             RoomTransitionZone{784, 96, 128, 1, 1, 0}},
             /* room 1 */
             {RoomTransitionZone{0, 1440, 1472, 1, 0, 1},
              RoomTransitionZone{400, 960, 992, 1, 4, 0},
@@ -193,7 +211,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 3 */
             {RoomTransitionZone{0, 96, 128, 1, 2, 1},
              RoomTransitionZone{0, 0, 0, 1, 7, 2}},
-            /* room 4 */ {RoomTransitionZone{0, 96, 128, 1, 1, 1}},
+            /* room 4 */
+            {RoomTransitionZone{0, 96, 128, 1, 1, 1}},
             /* room 5 */
             {RoomTransitionZone{0, 80, 112, 1, 1, 3},
              RoomTransitionZone{2032, 80, 112, 1, 6, 0}},
@@ -204,31 +223,33 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomTransitionZone{0, 32, 32, 1, 6, 1},
              RoomTransitionZone{0, 112, 112, 1, 1, 4},
              RoomTransitionZone{192, 112, 112, 1, 3, 1}},
-            /* room 8 */ {},
+            /* room 8 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{16, 48, 34608, 0, 0, 0, 34756},
-                          RoomEntitySpawnDef{16, 128, 34608, 0, 0, 0, 34768},
-                          RoomEntitySpawnDef{272, 512, 34592, 0, 0, 0, 34780},
-                          RoomEntitySpawnDef{720, 528, 34592, 0, 0, 0, 34792},
-                          RoomEntitySpawnDef{496, 192, 34624, 0, 0, 0, 34804},
-                          RoomEntitySpawnDef{368, 224, 34624, 0, 0, 0, 34816},
-                          RoomEntitySpawnDef{272, 192, 34624, 0, 0, 0, 34828},
-                          RoomEntitySpawnDef{640, 256, 34624, 0, 0, 0, 34840},
-                          RoomEntitySpawnDef{640, 272, 34624, 0, 0, 0, 34852},
-                          RoomEntitySpawnDef{640, 304, 34624, 0, 0, 0, 34864},
-                          RoomEntitySpawnDef{192, 352, 34624, 0, 0, 0, 34876},
-                          RoomEntitySpawnDef{176, 368, 34624, 0, 0, 0, 34888},
-                          RoomEntitySpawnDef{160, 384, 34624, 0, 0, 0, 34900},
-                          RoomEntitySpawnDef{704, 656, 34624, 0, 0, 0, 34912},
-                          RoomEntitySpawnDef{688, 672, 34624, 0, 0, 0, 34924},
-                          RoomEntitySpawnDef{672, 688, 34624, 0, 0, 0, 34936},
-                          RoomEntitySpawnDef{544, 464, 34624, 0, 0, 0, 34948},
-                          RoomEntitySpawnDef{416, 496, 34640, 0, 0, 0, 34960},
-                          RoomEntitySpawnDef{80, 656, 34640, 0, 0, 0, 34972},
-                          RoomEntitySpawnDef{208, 64, 34560, 0, 0, 0, 34984},
-                          RoomEntitySpawnDef{336, 64, 34560, 0, 0, 0, 34996},
-                          RoomEntitySpawnDef{480, 64, 34560, 0, 0, 0, 35008}},
+            /* room 0 */
+            {RoomEntitySpawnDef{16, 48, 34608, 0, 0, 0, 34756},
+            RoomEntitySpawnDef{16, 128, 34608, 0, 0, 0, 34768},
+            RoomEntitySpawnDef{272, 512, 34592, 0, 0, 0, 34780},
+            RoomEntitySpawnDef{720, 528, 34592, 0, 0, 0, 34792},
+            RoomEntitySpawnDef{496, 192, 34624, 0, 0, 0, 34804},
+            RoomEntitySpawnDef{368, 224, 34624, 0, 0, 0, 34816},
+            RoomEntitySpawnDef{272, 192, 34624, 0, 0, 0, 34828},
+            RoomEntitySpawnDef{640, 256, 34624, 0, 0, 0, 34840},
+            RoomEntitySpawnDef{640, 272, 34624, 0, 0, 0, 34852},
+            RoomEntitySpawnDef{640, 304, 34624, 0, 0, 0, 34864},
+            RoomEntitySpawnDef{192, 352, 34624, 0, 0, 0, 34876},
+            RoomEntitySpawnDef{176, 368, 34624, 0, 0, 0, 34888},
+            RoomEntitySpawnDef{160, 384, 34624, 0, 0, 0, 34900},
+            RoomEntitySpawnDef{704, 656, 34624, 0, 0, 0, 34912},
+            RoomEntitySpawnDef{688, 672, 34624, 0, 0, 0, 34924},
+            RoomEntitySpawnDef{672, 688, 34624, 0, 0, 0, 34936},
+            RoomEntitySpawnDef{544, 464, 34624, 0, 0, 0, 34948},
+            RoomEntitySpawnDef{416, 496, 34640, 0, 0, 0, 34960},
+            RoomEntitySpawnDef{80, 656, 34640, 0, 0, 0, 34972},
+            RoomEntitySpawnDef{208, 64, 34560, 0, 0, 0, 34984},
+            RoomEntitySpawnDef{336, 64, 34560, 0, 0, 0, 34996},
+            RoomEntitySpawnDef{480, 64, 34560, 0, 0, 0, 35008}},
             /* room 1 */
             {RoomEntitySpawnDef{96, 128, 34608, 0, 0, 0, 35022},
              RoomEntitySpawnDef{256, 128, 34608, 0, 0, 0, 35034},
@@ -308,8 +329,10 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1888, 128, 34560, 0, 0, 0, 35882},
              RoomEntitySpawnDef{1920, 128, 34560, 0, 0, 0, 35894},
              RoomEntitySpawnDef{1952, 128, 34560, 0, 0, 0, 35906}},
-            /* room 6 */ {RoomEntitySpawnDef{48, 80, 34656, 0, 0, 0, 35920}},
-            /* room 7 */ {},
+            /* room 6 */
+            {RoomEntitySpawnDef{48, 80, 34656, 0, 0, 0, 35920}},
+            /* room 7 */
+            {},
             /* room 8 */
             {RoomEntitySpawnDef{320, 64, 34560, 0, 0, 0, 35936},
              RoomEntitySpawnDef{368, 64, 34560, 0, 0, 0, 35948},
@@ -317,29 +340,43 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{176, 128, 34560, 0, 0, 0, 35972}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0}},
-            /* room 1 */ {},
-            /* room 2 */ {},
-            /* room 3 */ {RoomEntitySpawnDef{224, 48, 16, 26984, 26984, 1}},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
-            /* room 7 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0}},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {RoomEntitySpawnDef{224, 48, 16, 26984, 26984, 1}},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
             /* room 8 */
             {RoomEntitySpawnDef{32, 112, 16, 26984, 26984, 0},
              RoomEntitySpawnDef{0, 4, 599, 448, 48, 16}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 595}},
-            /* room 1 */ {},
-            /* room 2 */ {},
+            /* room 0 */
+            {RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 595}},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {},
             /* room 3 */
             {RoomDoorwayDef{224, 48, 16, 104, 105, 26984, 1, 8, 1, 0}},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
-            /* room 7 */ {},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
             /* room 8 */
             {RoomDoorwayDef{32, 112, 16, 104, 105, 26984, 0, 0, 4, 599},
              RoomDoorwayDef{448, 48, 16, 104, 105, 26984, 1, 3, 0, 0}},
@@ -353,30 +390,34 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {12, 14, {32, 32, 32}},
         .mode2_trigger = {57, 58, {11, 15}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{1520, 336, 352, 2, 1, 0}},
+            /* room 0 */
+            {RoomTransitionZone{1520, 336, 352, 2, 1, 0}},
             /* room 1 */
             {RoomTransitionZone{0, 16, 32, 2, 0, 0},
              RoomTransitionZone{3104, 0, 144, 2, 2, 0}},
-            /* room 2 */ {RoomTransitionZone{0, 240, 368, 2, 1, 1}},
-            /* room 3 */ {},
+            /* room 2 */
+            {RoomTransitionZone{0, 240, 368, 2, 1, 1}},
+            /* room 3 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{784, 16, 36264, 0, 0, 0, 36328},
-                          RoomEntitySpawnDef{816, 16, 36264, 0, 0, 0, 36340},
-                          RoomEntitySpawnDef{848, 16, 36264, 0, 0, 0, 36352},
-                          RoomEntitySpawnDef{672, 16, 36264, 0, 0, 0, 36364},
-                          RoomEntitySpawnDef{704, 16, 36264, 0, 0, 0, 36376},
-                          RoomEntitySpawnDef{736, 16, 36264, 0, 0, 0, 36388},
-                          RoomEntitySpawnDef{640, 256, 36264, 0, 0, 0, 36400},
-                          RoomEntitySpawnDef{880, 256, 36264, 0, 0, 0, 36412},
-                          RoomEntitySpawnDef{1184, 288, 36264, 0, 0, 0, 36424},
-                          RoomEntitySpawnDef{1232, 288, 36264, 0, 0, 0, 36436},
-                          RoomEntitySpawnDef{112, 384, 36248, 0, 0, 0, 36448},
-                          RoomEntitySpawnDef{224, 384, 36248, 0, 0, 0, 36460},
-                          RoomEntitySpawnDef{112, 240, 36248, 0, 0, 0, 36472},
-                          RoomEntitySpawnDef{1152, 144, 36248, 0, 0, 0, 36484},
-                          RoomEntitySpawnDef{1312, 144, 36248, 0, 0, 0, 36496},
-                          RoomEntitySpawnDef{1264, 32, 36248, 0, 0, 0, 36508}},
+            /* room 0 */
+            {RoomEntitySpawnDef{784, 16, 36264, 0, 0, 0, 36328},
+            RoomEntitySpawnDef{816, 16, 36264, 0, 0, 0, 36340},
+            RoomEntitySpawnDef{848, 16, 36264, 0, 0, 0, 36352},
+            RoomEntitySpawnDef{672, 16, 36264, 0, 0, 0, 36364},
+            RoomEntitySpawnDef{704, 16, 36264, 0, 0, 0, 36376},
+            RoomEntitySpawnDef{736, 16, 36264, 0, 0, 0, 36388},
+            RoomEntitySpawnDef{640, 256, 36264, 0, 0, 0, 36400},
+            RoomEntitySpawnDef{880, 256, 36264, 0, 0, 0, 36412},
+            RoomEntitySpawnDef{1184, 288, 36264, 0, 0, 0, 36424},
+            RoomEntitySpawnDef{1232, 288, 36264, 0, 0, 0, 36436},
+            RoomEntitySpawnDef{112, 384, 36248, 0, 0, 0, 36448},
+            RoomEntitySpawnDef{224, 384, 36248, 0, 0, 0, 36460},
+            RoomEntitySpawnDef{112, 240, 36248, 0, 0, 0, 36472},
+            RoomEntitySpawnDef{1152, 144, 36248, 0, 0, 0, 36484},
+            RoomEntitySpawnDef{1312, 144, 36248, 0, 0, 0, 36496},
+            RoomEntitySpawnDef{1264, 32, 36248, 0, 0, 0, 36508}},
             /* room 1 */
             {RoomEntitySpawnDef{896, 16, 36264, 0, 0, 0, 36522},
              RoomEntitySpawnDef{1408, 16, 36264, 0, 0, 0, 36534},
@@ -418,20 +459,24 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{928, 48, 36248, 0, 0, 0, 36946}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{1472, 128, 0, 255, 0, 0},
-                          RoomEntitySpawnDef{2, 0, 0, 752, 80, 16}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{1472, 128, 0, 255, 0, 0},
+            RoomEntitySpawnDef{2, 0, 0, 752, 80, 16}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomEntitySpawnDef{48, 80, 16, 9252, 9509, 2},
              RoomEntitySpawnDef{0, 1, 611, 224, 32, 16},
              RoomEntitySpawnDef{9252, 9509, 2, 3, 0, 615}},
-            /* room 3 */ {RoomEntitySpawnDef{64, 240, 16, 9252, 9509, 2}},
+            /* room 3 */
+            {RoomEntitySpawnDef{64, 240, 16, 9252, 9509, 2}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{1472, 128, 0, 255, 0, 0, 0, 2, 0, 0},
-                RoomDoorwayDef{752, 80, 16, 36, 36, 9509, 2, 2, 0, 611}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomDoorwayDef{1472, 128, 0, 255, 0, 0, 0, 2, 0, 0},
+            RoomDoorwayDef{752, 80, 16, 36, 36, 9509, 2, 2, 0, 611}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomDoorwayDef{48, 80, 16, 36, 36, 9509, 2, 0, 1, 611},
              RoomDoorwayDef{224, 32, 16, 36, 36, 9509, 2, 3, 0, 615},
@@ -448,22 +493,25 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{1264, 416, 432, 3, 1, 0}},
-            /* room 1 */ {RoomTransitionZone{0, 48, 48, 3, 0, 0}},
+            /* room 0 */
+            {RoomTransitionZone{1264, 416, 432, 3, 1, 0}},
+            /* room 1 */
+            {RoomTransitionZone{0, 48, 48, 3, 0, 0}},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{768, 16, 37107, 0, 0, 0, 37161},
-                          RoomEntitySpawnDef{768, 128, 37107, 0, 0, 0, 37173},
-                          RoomEntitySpawnDef{960, 16, 37107, 0, 0, 0, 37185},
-                          RoomEntitySpawnDef{960, 128, 37107, 0, 0, 0, 37197},
-                          RoomEntitySpawnDef{880, 64, 37107, 0, 0, 0, 37209},
-                          RoomEntitySpawnDef{720, 224, 37107, 0, 0, 0, 37221},
-                          RoomEntitySpawnDef{304, 240, 37107, 0, 0, 0, 37233},
-                          RoomEntitySpawnDef{160, 368, 37107, 0, 0, 0, 37245},
-                          RoomEntitySpawnDef{512, 368, 37107, 0, 0, 0, 37257},
-                          RoomEntitySpawnDef{1152, 368, 37107, 0, 0, 0, 37269},
-                          RoomEntitySpawnDef{176, 176, 37107, 0, 0, 0, 37281},
-                          RoomEntitySpawnDef{704, 368, 37107, 0, 0, 0, 37293}},
+            /* room 0 */
+            {RoomEntitySpawnDef{768, 16, 37107, 0, 0, 0, 37161},
+            RoomEntitySpawnDef{768, 128, 37107, 0, 0, 0, 37173},
+            RoomEntitySpawnDef{960, 16, 37107, 0, 0, 0, 37185},
+            RoomEntitySpawnDef{960, 128, 37107, 0, 0, 0, 37197},
+            RoomEntitySpawnDef{880, 64, 37107, 0, 0, 0, 37209},
+            RoomEntitySpawnDef{720, 224, 37107, 0, 0, 0, 37221},
+            RoomEntitySpawnDef{304, 240, 37107, 0, 0, 0, 37233},
+            RoomEntitySpawnDef{160, 368, 37107, 0, 0, 0, 37245},
+            RoomEntitySpawnDef{512, 368, 37107, 0, 0, 0, 37257},
+            RoomEntitySpawnDef{1152, 368, 37107, 0, 0, 0, 37269},
+            RoomEntitySpawnDef{176, 176, 37107, 0, 0, 0, 37281},
+            RoomEntitySpawnDef{704, 368, 37107, 0, 0, 0, 37293}},
             /* room 1 */
             {RoomEntitySpawnDef{128, 0, 37107, 0, 0, 0, 37307},
              RoomEntitySpawnDef{128, 128, 37107, 0, 0, 0, 37319},
@@ -476,15 +524,18 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{944, 64, 37123, 0, 0, 0, 37403}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{80, 80, 16, 10022, 10022, 2},
-                          RoomEntitySpawnDef{2, 2, 619, 528, 272, 16}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{80, 80, 16, 10022, 10022, 2},
+            RoomEntitySpawnDef{2, 2, 619, 528, 272, 16}},
+            /* room 1 */
+            {},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{80, 80, 16, 38, 39, 10022, 2, 2, 2, 619},
-                RoomDoorwayDef{528, 272, 16, 38, 39, 10022, 0, 6, 1, 607}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomDoorwayDef{80, 80, 16, 38, 39, 10022, 2, 2, 2, 619},
+            RoomDoorwayDef{528, 272, 16, 38, 39, 10022, 0, 6, 1, 607}},
+            /* room 1 */
+            {},
         },
     },
     // Level 4
@@ -495,28 +546,35 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{0, 528, 576, 0, 1, 6}},
-            /* room 1 */ {},
-            /* room 2 */ {},
+            /* room 0 */
+            {RoomTransitionZone{0, 528, 576, 0, 1, 6}},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{256, 128, 37594, 0, 0, 0, 37642}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{256, 128, 37594, 0, 0, 0, 37642}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomEntitySpawnDef{464, 128, 37610, 0, 0, 0, 37658},
              RoomEntitySpawnDef{624, 128, 37610, 0, 0, 0, 37670},
              RoomEntitySpawnDef{656, 128, 37610, 0, 0, 0, 37682}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0}},
-            /* room 1 */ {RoomEntitySpawnDef{32, 112, 16, 26984, 26984, 0}},
+            /* room 0 */
+            {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0}},
+            /* room 1 */
+            {RoomEntitySpawnDef{32, 112, 16, 26984, 26984, 0}},
             /* room 2 */
             {RoomEntitySpawnDef{176, 128, 16, 26984, 26984, 0},
              RoomEntitySpawnDef{7, 0, 0, 576, 128, 16}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{176, 128, 16, 104, 105, 26984, 0, 0, 2, 0}},
             /* room 1 */
             {RoomDoorwayDef{32, 112, 16, 104, 105, 26984, 0, 0, 4, 0}},
             /* room 2 */
@@ -532,36 +590,41 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {},
-            /* room 1 */ {},
-            /* room 2 */ {},
-            /* room 3 */ {},
+            /* room 0 */
+            {},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{1760, 32, 38129, 0, 0, 0, 38211},
-                          RoomEntitySpawnDef{32, 128, 38129, 0, 0, 0, 38223},
-                          RoomEntitySpawnDef{320, 144, 38129, 0, 0, 0, 38235},
-                          RoomEntitySpawnDef{400, 176, 38129, 0, 0, 0, 38247},
-                          RoomEntitySpawnDef{464, 176, 38129, 0, 0, 0, 38259},
-                          RoomEntitySpawnDef{880, 112, 38129, 0, 0, 0, 38271},
-                          RoomEntitySpawnDef{1024, 112, 38129, 0, 0, 0, 38283},
-                          RoomEntitySpawnDef{1264, 96, 38129, 0, 0, 0, 38295},
-                          RoomEntitySpawnDef{1440, 128, 38129, 0, 0, 0, 38307},
-                          RoomEntitySpawnDef{1760, 128, 38129, 0, 0, 0, 38319},
-                          RoomEntitySpawnDef{848, 64, 38129, 0, 0, 0, 38331},
-                          RoomEntitySpawnDef{944, 112, 38129, 0, 0, 0, 38343},
-                          RoomEntitySpawnDef{400, 64, 38129, 0, 0, 0, 38355},
-                          RoomEntitySpawnDef{464, 64, 38129, 0, 0, 0, 38367},
-                          RoomEntitySpawnDef{1856, 256, 38145, 0, 0, 0, 38379},
-                          RoomEntitySpawnDef{1600, 256, 38145, 0, 0, 0, 38391},
-                          RoomEntitySpawnDef{1536, 272, 38145, 0, 0, 0, 38403},
-                          RoomEntitySpawnDef{1232, 272, 38145, 0, 0, 0, 38415},
-                          RoomEntitySpawnDef{1040, 272, 38145, 0, 0, 0, 38427},
-                          RoomEntitySpawnDef{624, 272, 38145, 0, 0, 0, 38439},
-                          RoomEntitySpawnDef{80, 272, 38145, 0, 0, 0, 38451},
-                          RoomEntitySpawnDef{640, 288, 38145, 0, 0, 0, 38463},
-                          RoomEntitySpawnDef{416, 288, 38145, 0, 0, 0, 38475},
-                          RoomEntitySpawnDef{192, 288, 38145, 0, 0, 0, 38487}},
+            /* room 0 */
+            {RoomEntitySpawnDef{1760, 32, 38129, 0, 0, 0, 38211},
+            RoomEntitySpawnDef{32, 128, 38129, 0, 0, 0, 38223},
+            RoomEntitySpawnDef{320, 144, 38129, 0, 0, 0, 38235},
+            RoomEntitySpawnDef{400, 176, 38129, 0, 0, 0, 38247},
+            RoomEntitySpawnDef{464, 176, 38129, 0, 0, 0, 38259},
+            RoomEntitySpawnDef{880, 112, 38129, 0, 0, 0, 38271},
+            RoomEntitySpawnDef{1024, 112, 38129, 0, 0, 0, 38283},
+            RoomEntitySpawnDef{1264, 96, 38129, 0, 0, 0, 38295},
+            RoomEntitySpawnDef{1440, 128, 38129, 0, 0, 0, 38307},
+            RoomEntitySpawnDef{1760, 128, 38129, 0, 0, 0, 38319},
+            RoomEntitySpawnDef{848, 64, 38129, 0, 0, 0, 38331},
+            RoomEntitySpawnDef{944, 112, 38129, 0, 0, 0, 38343},
+            RoomEntitySpawnDef{400, 64, 38129, 0, 0, 0, 38355},
+            RoomEntitySpawnDef{464, 64, 38129, 0, 0, 0, 38367},
+            RoomEntitySpawnDef{1856, 256, 38145, 0, 0, 0, 38379},
+            RoomEntitySpawnDef{1600, 256, 38145, 0, 0, 0, 38391},
+            RoomEntitySpawnDef{1536, 272, 38145, 0, 0, 0, 38403},
+            RoomEntitySpawnDef{1232, 272, 38145, 0, 0, 0, 38415},
+            RoomEntitySpawnDef{1040, 272, 38145, 0, 0, 0, 38427},
+            RoomEntitySpawnDef{624, 272, 38145, 0, 0, 0, 38439},
+            RoomEntitySpawnDef{80, 272, 38145, 0, 0, 0, 38451},
+            RoomEntitySpawnDef{640, 288, 38145, 0, 0, 0, 38463},
+            RoomEntitySpawnDef{416, 288, 38145, 0, 0, 0, 38475},
+            RoomEntitySpawnDef{192, 288, 38145, 0, 0, 0, 38487}},
             /* room 1 */
             {RoomEntitySpawnDef{128, 80, 38129, 0, 0, 0, 38501},
              RoomEntitySpawnDef{336, 32, 38129, 0, 0, 0, 38513},
@@ -599,13 +662,15 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{288, 288, 38145, 0, 0, 0, 38887},
              RoomEntitySpawnDef{384, 288, 38145, 0, 0, 0, 38899},
              RoomEntitySpawnDef{64, 256, 38145, 0, 0, 0, 38911}},
-            /* room 3 */ {RoomEntitySpawnDef{704, 112, 38161, 0, 0, 0, 38925}},
+            /* room 3 */
+            {RoomEntitySpawnDef{704, 112, 38161, 0, 0, 0, 38925}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{80, 128, 16, 4111, 4625, 5},
-                          RoomEntitySpawnDef{1, 0, 0, 256, 112, 16},
-                          RoomEntitySpawnDef{4111, 4625, 5, 0, 2, 0},
-                          RoomEntitySpawnDef{1936, 64, 16, 4111, 4625, 0}},
+            /* room 0 */
+            {RoomEntitySpawnDef{80, 128, 16, 4111, 4625, 5},
+            RoomEntitySpawnDef{1, 0, 0, 256, 112, 16},
+            RoomEntitySpawnDef{4111, 4625, 5, 0, 2, 0},
+            RoomEntitySpawnDef{1936, 64, 16, 4111, 4625, 0}},
             /* room 1 */
             {RoomEntitySpawnDef{928, 64, 16, 4111, 4625, 5},
              RoomEntitySpawnDef{0, 0, 0, 128, 128, 16},
@@ -620,14 +685,15 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{2, 0, 0, 1616, 64, 16},
              RoomEntitySpawnDef{4111, 4625, 5, 2, 0, 0},
              RoomEntitySpawnDef{1808, 64, 16, 4111, 4625, 5}},
-            /* room 3 */ {RoomEntitySpawnDef{1712, 64, 16, 4111, 4625, 5}},
+            /* room 3 */
+            {RoomEntitySpawnDef{1712, 64, 16, 4111, 4625, 5}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{80, 128, 16, 15, 16, 4625, 5, 1, 0, 0},
-                RoomDoorwayDef{256, 112, 16, 15, 16, 4625, 5, 0, 2, 0},
-                RoomDoorwayDef{1936, 64, 16, 15, 16, 4625, 0, 1, 2, 603},
-                RoomDoorwayDef{1984, 64, 16, 72, 73, 18505, 5, 3, 0, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{80, 128, 16, 15, 16, 4625, 5, 1, 0, 0},
+            RoomDoorwayDef{256, 112, 16, 15, 16, 4625, 5, 0, 2, 0},
+            RoomDoorwayDef{1936, 64, 16, 15, 16, 4625, 0, 1, 2, 603},
+            RoomDoorwayDef{1984, 64, 16, 72, 73, 18505, 5, 3, 0, 0}},
             /* room 1 */
             {RoomDoorwayDef{928, 64, 16, 15, 16, 4625, 5, 0, 0, 0},
              RoomDoorwayDef{128, 128, 16, 15, 16, 4625, 5, 1, 0, 0},
@@ -654,39 +720,43 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{1264, 96, 272, 6, 1, 0},
-                          RoomTransitionZone{1264, 0, 48, 6, 1, 1}},
+            /* room 0 */
+            {RoomTransitionZone{1264, 96, 272, 6, 1, 0},
+            RoomTransitionZone{1264, 0, 48, 6, 1, 1}},
             /* room 1 */
             {RoomTransitionZone{0, 128, 288, 6, 0, 0},
              RoomTransitionZone{0, 0, 80, 6, 0, 1},
              RoomTransitionZone{1520, 144, 192, 6, 2, 0}},
-            /* room 2 */ {RoomTransitionZone{0, 0, 128, 6, 1, 2}},
-            /* room 3 */ {},
+            /* room 2 */
+            {RoomTransitionZone{0, 0, 128, 6, 1, 2}},
+            /* room 3 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{256, 240, 39206, 0, 0, 0, 39312},
-                          RoomEntitySpawnDef{176, 400, 39206, 0, 0, 0, 39324},
-                          RoomEntitySpawnDef{288, 400, 39206, 0, 0, 0, 39336},
-                          RoomEntitySpawnDef{176, 112, 39206, 0, 0, 0, 39348},
-                          RoomEntitySpawnDef{96, 160, 39206, 0, 0, 0, 39360},
-                          RoomEntitySpawnDef{304, 320, 39206, 0, 0, 0, 39372},
-                          RoomEntitySpawnDef{416, 112, 39206, 0, 0, 0, 39384},
-                          RoomEntitySpawnDef{512, 144, 39206, 0, 0, 0, 39396},
-                          RoomEntitySpawnDef{736, 96, 39206, 0, 0, 0, 39408},
-                          RoomEntitySpawnDef{736, 48, 39206, 0, 0, 0, 39420},
-                          RoomEntitySpawnDef{912, 80, 39206, 0, 0, 0, 39432},
-                          RoomEntitySpawnDef{976, 80, 39206, 0, 0, 0, 39444},
-                          RoomEntitySpawnDef{1184, 32, 39206, 0, 0, 0, 39456},
-                          RoomEntitySpawnDef{736, 224, 39206, 0, 0, 0, 39468},
-                          RoomEntitySpawnDef{736, 176, 39206, 0, 0, 0, 39480},
-                          RoomEntitySpawnDef{976, 288, 39222, 0, 0, 0, 39492},
-                          RoomEntitySpawnDef{1104, 288, 39222, 0, 0, 0, 39504},
-                          RoomEntitySpawnDef{944, 448, 39222, 0, 0, 0, 39516},
-                          RoomEntitySpawnDef{284, 240, 39254, 0, 0, 0, 39528},
-                          RoomEntitySpawnDef{140, 112, 39254, 0, 0, 0, 39540},
-                          RoomEntitySpawnDef{380, 96, 39254, 0, 0, 0, 39552},
-                          RoomEntitySpawnDef{716, 112, 39254, 0, 0, 0, 39564},
-                          RoomEntitySpawnDef{1084, 48, 39254, 0, 0, 0, 39576}},
+            /* room 0 */
+            {RoomEntitySpawnDef{256, 240, 39206, 0, 0, 0, 39312},
+            RoomEntitySpawnDef{176, 400, 39206, 0, 0, 0, 39324},
+            RoomEntitySpawnDef{288, 400, 39206, 0, 0, 0, 39336},
+            RoomEntitySpawnDef{176, 112, 39206, 0, 0, 0, 39348},
+            RoomEntitySpawnDef{96, 160, 39206, 0, 0, 0, 39360},
+            RoomEntitySpawnDef{304, 320, 39206, 0, 0, 0, 39372},
+            RoomEntitySpawnDef{416, 112, 39206, 0, 0, 0, 39384},
+            RoomEntitySpawnDef{512, 144, 39206, 0, 0, 0, 39396},
+            RoomEntitySpawnDef{736, 96, 39206, 0, 0, 0, 39408},
+            RoomEntitySpawnDef{736, 48, 39206, 0, 0, 0, 39420},
+            RoomEntitySpawnDef{912, 80, 39206, 0, 0, 0, 39432},
+            RoomEntitySpawnDef{976, 80, 39206, 0, 0, 0, 39444},
+            RoomEntitySpawnDef{1184, 32, 39206, 0, 0, 0, 39456},
+            RoomEntitySpawnDef{736, 224, 39206, 0, 0, 0, 39468},
+            RoomEntitySpawnDef{736, 176, 39206, 0, 0, 0, 39480},
+            RoomEntitySpawnDef{976, 288, 39222, 0, 0, 0, 39492},
+            RoomEntitySpawnDef{1104, 288, 39222, 0, 0, 0, 39504},
+            RoomEntitySpawnDef{944, 448, 39222, 0, 0, 0, 39516},
+            RoomEntitySpawnDef{284, 240, 39254, 0, 0, 0, 39528},
+            RoomEntitySpawnDef{140, 112, 39254, 0, 0, 0, 39540},
+            RoomEntitySpawnDef{380, 96, 39254, 0, 0, 0, 39552},
+            RoomEntitySpawnDef{716, 112, 39254, 0, 0, 0, 39564},
+            RoomEntitySpawnDef{1084, 48, 39254, 0, 0, 0, 39576}},
             /* room 1 */
             {RoomEntitySpawnDef{1088, 192, 39206, 0, 0, 0, 39590},
              RoomEntitySpawnDef{1120, 192, 39206, 0, 0, 0, 39602},
@@ -710,22 +780,27 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomEntitySpawnDef{80, 224, 39238, 0, 0, 0, 39808},
              RoomEntitySpawnDef{192, 224, 39238, 0, 0, 0, 39820},
              RoomEntitySpawnDef{400, 224, 39238, 0, 0, 0, 39832}},
-            /* room 3 */ {RoomEntitySpawnDef{32, 112, 39238, 0, 0, 0, 39846}},
+            /* room 3 */
+            {RoomEntitySpawnDef{32, 112, 39238, 0, 0, 0, 39846}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{32, 384, 16, 22616, 22616, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 848, 432, 16}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{32, 384, 16, 22616, 22616, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 848, 432, 16}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomEntitySpawnDef{304, 512, 16, 13106, 13620, 6},
              RoomEntitySpawnDef{0, 1, 0, 208, 112, 16}},
-            /* room 3 */ {RoomEntitySpawnDef{320, 32, 16, 13106, 13620, 65535}},
+            /* room 3 */
+            {RoomEntitySpawnDef{320, 32, 16, 13106, 13620, 65535}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{32, 384, 16, 88, 88, 22616, 65535, 0, 0, 0},
-                RoomDoorwayDef{848, 432, 16, 50, 51, 13620, 6, 2, 0, 0}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomDoorwayDef{32, 384, 16, 88, 88, 22616, 65535, 0, 0, 0},
+            RoomDoorwayDef{848, 432, 16, 50, 51, 13620, 6, 2, 0, 0}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomDoorwayDef{304, 512, 16, 50, 51, 13620, 6, 0, 1, 0},
              RoomDoorwayDef{208, 112, 16, 59, 59, 15420, 7, 0, 3, 623}},
@@ -741,40 +816,44 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{1520, 320, 336, 7, 1, 0}},
-            /* room 1 */ {RoomTransitionZone{0, 416, 432, 7, 0, 0}},
-            /* room 2 */ {},
+            /* room 0 */
+            {RoomTransitionZone{1520, 320, 336, 7, 1, 0}},
+            /* room 1 */
+            {RoomTransitionZone{0, 416, 432, 7, 0, 0}},
+            /* room 2 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{224, 360, 40194, 0, 0, 0, 40312},
-                          RoomEntitySpawnDef{560, 360, 40194, 0, 0, 0, 40324},
-                          RoomEntitySpawnDef{32, 360, 40194, 0, 0, 0, 40336},
-                          RoomEntitySpawnDef{336, 104, 40194, 0, 0, 0, 40348},
-                          RoomEntitySpawnDef{640, 232, 40194, 0, 0, 0, 40360},
-                          RoomEntitySpawnDef{688, 232, 40194, 0, 0, 0, 40372},
-                          RoomEntitySpawnDef{656, 104, 40194, 0, 0, 0, 40384},
-                          RoomEntitySpawnDef{752, 104, 40194, 0, 0, 0, 40396},
-                          RoomEntitySpawnDef{848, 104, 40194, 0, 0, 0, 40408},
-                          RoomEntitySpawnDef{608, 104, 40194, 0, 0, 0, 40420},
-                          RoomEntitySpawnDef{240, 232, 40194, 0, 0, 0, 40432},
-                          RoomEntitySpawnDef{944, 96, 40210, 0, 0, 0, 40444},
-                          RoomEntitySpawnDef{1056, 96, 40210, 0, 0, 0, 40456},
-                          RoomEntitySpawnDef{1088, 96, 40210, 0, 0, 0, 40468},
-                          RoomEntitySpawnDef{1120, 96, 40210, 0, 0, 0, 40480},
-                          RoomEntitySpawnDef{1280, 96, 40210, 0, 0, 0, 40492},
-                          RoomEntitySpawnDef{1312, 96, 40210, 0, 0, 0, 40504},
-                          RoomEntitySpawnDef{1344, 96, 40210, 0, 0, 0, 40516},
-                          RoomEntitySpawnDef{1344, 224, 40210, 0, 0, 0, 40528},
-                          RoomEntitySpawnDef{448, 224, 40210, 0, 0, 0, 40540},
-                          RoomEntitySpawnDef{552, 224, 40210, 0, 0, 0, 40552},
-                          RoomEntitySpawnDef{944, 16, 40226, 0, 0, 0, 40564},
-                          RoomEntitySpawnDef{1056, 16, 40226, 0, 0, 0, 40576},
-                          RoomEntitySpawnDef{1120, 16, 40226, 0, 0, 0, 40588},
-                          RoomEntitySpawnDef{1280, 16, 40226, 0, 0, 0, 40600},
-                          RoomEntitySpawnDef{1312, 16, 40226, 0, 0, 0, 40612},
-                          RoomEntitySpawnDef{1344, 128, 40226, 0, 0, 0, 40624},
-                          RoomEntitySpawnDef{448, 128, 40226, 0, 0, 0, 40636},
-                          RoomEntitySpawnDef{552, 128, 40226, 0, 0, 0, 40648}},
+            /* room 0 */
+            {RoomEntitySpawnDef{224, 360, 40194, 0, 0, 0, 40312},
+            RoomEntitySpawnDef{560, 360, 40194, 0, 0, 0, 40324},
+            RoomEntitySpawnDef{32, 360, 40194, 0, 0, 0, 40336},
+            RoomEntitySpawnDef{336, 104, 40194, 0, 0, 0, 40348},
+            RoomEntitySpawnDef{640, 232, 40194, 0, 0, 0, 40360},
+            RoomEntitySpawnDef{688, 232, 40194, 0, 0, 0, 40372},
+            RoomEntitySpawnDef{656, 104, 40194, 0, 0, 0, 40384},
+            RoomEntitySpawnDef{752, 104, 40194, 0, 0, 0, 40396},
+            RoomEntitySpawnDef{848, 104, 40194, 0, 0, 0, 40408},
+            RoomEntitySpawnDef{608, 104, 40194, 0, 0, 0, 40420},
+            RoomEntitySpawnDef{240, 232, 40194, 0, 0, 0, 40432},
+            RoomEntitySpawnDef{944, 96, 40210, 0, 0, 0, 40444},
+            RoomEntitySpawnDef{1056, 96, 40210, 0, 0, 0, 40456},
+            RoomEntitySpawnDef{1088, 96, 40210, 0, 0, 0, 40468},
+            RoomEntitySpawnDef{1120, 96, 40210, 0, 0, 0, 40480},
+            RoomEntitySpawnDef{1280, 96, 40210, 0, 0, 0, 40492},
+            RoomEntitySpawnDef{1312, 96, 40210, 0, 0, 0, 40504},
+            RoomEntitySpawnDef{1344, 96, 40210, 0, 0, 0, 40516},
+            RoomEntitySpawnDef{1344, 224, 40210, 0, 0, 0, 40528},
+            RoomEntitySpawnDef{448, 224, 40210, 0, 0, 0, 40540},
+            RoomEntitySpawnDef{552, 224, 40210, 0, 0, 0, 40552},
+            RoomEntitySpawnDef{944, 16, 40226, 0, 0, 0, 40564},
+            RoomEntitySpawnDef{1056, 16, 40226, 0, 0, 0, 40576},
+            RoomEntitySpawnDef{1120, 16, 40226, 0, 0, 0, 40588},
+            RoomEntitySpawnDef{1280, 16, 40226, 0, 0, 0, 40600},
+            RoomEntitySpawnDef{1312, 16, 40226, 0, 0, 0, 40612},
+            RoomEntitySpawnDef{1344, 128, 40226, 0, 0, 0, 40624},
+            RoomEntitySpawnDef{448, 128, 40226, 0, 0, 0, 40636},
+            RoomEntitySpawnDef{552, 128, 40226, 0, 0, 0, 40648}},
             /* room 1 */
             {RoomEntitySpawnDef{176, 456, 40194, 0, 0, 0, 40662},
              RoomEntitySpawnDef{288, 456, 40194, 0, 0, 0, 40674},
@@ -826,29 +905,32 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1440, 216, 40194, 0, 0, 0, 41216}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{176, 80, 16, 16962, 17219, 7},
-                          RoomEntitySpawnDef{0, 6, 0, 288, 208, 16},
-                          RoomEntitySpawnDef{16962, 17219, 7, 0, 2, 0},
-                          RoomEntitySpawnDef{176, 336, 16, 16962, 17219, 7},
-                          RoomEntitySpawnDef{0, 1, 0, 384, 336, 16},
-                          RoomEntitySpawnDef{16962, 17219, 6, 2, 1, 623},
-                          RoomEntitySpawnDef{416, 80, 16, 16962, 17219, 7},
-                          RoomEntitySpawnDef{0, 5, 0, 544, 208, 16},
-                          RoomEntitySpawnDef{16962, 17219, 7, 0, 4, 0}},
-            /* room 1 */ {RoomEntitySpawnDef{1008, 176, 16, 16962, 17219, 7}},
-            /* room 2 */ {RoomEntitySpawnDef{544, 160, 16, 16962, 17219, 7}},
+            /* room 0 */
+            {RoomEntitySpawnDef{176, 80, 16, 16962, 17219, 7},
+            RoomEntitySpawnDef{0, 6, 0, 288, 208, 16},
+            RoomEntitySpawnDef{16962, 17219, 7, 0, 2, 0},
+            RoomEntitySpawnDef{176, 336, 16, 16962, 17219, 7},
+            RoomEntitySpawnDef{0, 1, 0, 384, 336, 16},
+            RoomEntitySpawnDef{16962, 17219, 6, 2, 1, 623},
+            RoomEntitySpawnDef{416, 80, 16, 16962, 17219, 7},
+            RoomEntitySpawnDef{0, 5, 0, 544, 208, 16},
+            RoomEntitySpawnDef{16962, 17219, 7, 0, 4, 0}},
+            /* room 1 */
+            {RoomEntitySpawnDef{1008, 176, 16, 16962, 17219, 7}},
+            /* room 2 */
+            {RoomEntitySpawnDef{544, 160, 16, 16962, 17219, 7}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{176, 80, 16, 66, 66, 17219, 7, 0, 6, 0},
-                RoomDoorwayDef{288, 208, 16, 66, 66, 17219, 7, 0, 2, 0},
-                RoomDoorwayDef{176, 336, 16, 66, 66, 17219, 7, 0, 1, 0},
-                RoomDoorwayDef{384, 336, 16, 66, 66, 17219, 6, 2, 1, 623},
-                RoomDoorwayDef{416, 80, 16, 66, 66, 17219, 7, 0, 5, 0},
-                RoomDoorwayDef{544, 208, 16, 66, 66, 17219, 7, 0, 4, 0},
-                RoomDoorwayDef{752, 208, 16, 66, 66, 17219, 7, 0, 0, 0},
-                RoomDoorwayDef{592, 336, 16, 66, 66, 17219, 7, 0, 8, 0},
-                RoomDoorwayDef{960, 208, 16, 66, 66, 17219, 7, 0, 7, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{176, 80, 16, 66, 66, 17219, 7, 0, 6, 0},
+            RoomDoorwayDef{288, 208, 16, 66, 66, 17219, 7, 0, 2, 0},
+            RoomDoorwayDef{176, 336, 16, 66, 66, 17219, 7, 0, 1, 0},
+            RoomDoorwayDef{384, 336, 16, 66, 66, 17219, 6, 2, 1, 623},
+            RoomDoorwayDef{416, 80, 16, 66, 66, 17219, 7, 0, 5, 0},
+            RoomDoorwayDef{544, 208, 16, 66, 66, 17219, 7, 0, 4, 0},
+            RoomDoorwayDef{752, 208, 16, 66, 66, 17219, 7, 0, 0, 0},
+            RoomDoorwayDef{592, 336, 16, 66, 66, 17219, 7, 0, 8, 0},
+            RoomDoorwayDef{960, 208, 16, 66, 66, 17219, 7, 0, 7, 0}},
             /* room 1 */
             {RoomDoorwayDef{1008, 176, 16, 66, 66, 17219, 7, 2, 0, 0}},
             /* room 2 */
@@ -863,28 +945,33 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {8, 9, {22, 22}},
         .mode2_trigger = {13, 15, {3, 4, 5}},
         .transition_zones = {
-            /* room 0 */ {},
-            /* room 1 */ {},
-            /* room 2 */ {},
-            /* room 3 */ {},
+            /* room 0 */
+            {},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{240, 32, 41673, 0, 0, 0, 41837},
-                          RoomEntitySpawnDef{240, 48, 41673, 0, 0, 0, 41849},
-                          RoomEntitySpawnDef{240, 64, 41673, 0, 0, 0, 41861},
-                          RoomEntitySpawnDef{240, 80, 41673, 0, 0, 0, 41873},
-                          RoomEntitySpawnDef{240, 96, 41673, 0, 0, 0, 41885},
-                          RoomEntitySpawnDef{240, 112, 41673, 0, 0, 0, 41897},
-                          RoomEntitySpawnDef{464, 32, 41673, 0, 0, 0, 41909},
-                          RoomEntitySpawnDef{464, 48, 41673, 0, 0, 0, 41921},
-                          RoomEntitySpawnDef{464, 64, 41673, 0, 0, 0, 41933},
-                          RoomEntitySpawnDef{464, 80, 41673, 0, 0, 0, 41945},
-                          RoomEntitySpawnDef{464, 96, 41673, 0, 0, 0, 41957},
-                          RoomEntitySpawnDef{464, 112, 41673, 0, 0, 0, 41969},
-                          RoomEntitySpawnDef{992, 80, 41673, 0, 0, 0, 41981},
-                          RoomEntitySpawnDef{992, 96, 41673, 0, 0, 0, 41993},
-                          RoomEntitySpawnDef{992, 112, 41673, 0, 0, 0, 42005},
-                          RoomEntitySpawnDef{992, 128, 41673, 0, 0, 0, 42017}},
+            /* room 0 */
+            {RoomEntitySpawnDef{240, 32, 41673, 0, 0, 0, 41837},
+            RoomEntitySpawnDef{240, 48, 41673, 0, 0, 0, 41849},
+            RoomEntitySpawnDef{240, 64, 41673, 0, 0, 0, 41861},
+            RoomEntitySpawnDef{240, 80, 41673, 0, 0, 0, 41873},
+            RoomEntitySpawnDef{240, 96, 41673, 0, 0, 0, 41885},
+            RoomEntitySpawnDef{240, 112, 41673, 0, 0, 0, 41897},
+            RoomEntitySpawnDef{464, 32, 41673, 0, 0, 0, 41909},
+            RoomEntitySpawnDef{464, 48, 41673, 0, 0, 0, 41921},
+            RoomEntitySpawnDef{464, 64, 41673, 0, 0, 0, 41933},
+            RoomEntitySpawnDef{464, 80, 41673, 0, 0, 0, 41945},
+            RoomEntitySpawnDef{464, 96, 41673, 0, 0, 0, 41957},
+            RoomEntitySpawnDef{464, 112, 41673, 0, 0, 0, 41969},
+            RoomEntitySpawnDef{992, 80, 41673, 0, 0, 0, 41981},
+            RoomEntitySpawnDef{992, 96, 41673, 0, 0, 0, 41993},
+            RoomEntitySpawnDef{992, 112, 41673, 0, 0, 0, 42005},
+            RoomEntitySpawnDef{992, 128, 41673, 0, 0, 0, 42017}},
             /* room 1 */
             {RoomEntitySpawnDef{912, 272, 41721, 0, 0, 0, 42031},
              RoomEntitySpawnDef{1168, 272, 41721, 0, 0, 0, 42043},
@@ -975,8 +1062,9 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1788, 192, 41753, 0, 0, 0, 43043}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{48, 112, 16, 17732, 18246, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 960, 112, 16}},
+            /* room 0 */
+            {RoomEntitySpawnDef{48, 112, 16, 17732, 18246, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 960, 112, 16}},
             /* room 1 */
             {RoomEntitySpawnDef{48, 272, 16, 7966, 8480, 8},
              RoomEntitySpawnDef{0, 1, 0, 32, 128, 16},
@@ -999,9 +1087,9 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{17732, 18246, 8, 3, 2, 0}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{48, 112, 16, 68, 69, 18246, 65535, 0, 0, 0},
-                RoomDoorwayDef{960, 112, 16, 91, 92, 24157, 8, 1, 0, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{48, 112, 16, 68, 69, 18246, 65535, 0, 0, 0},
+            RoomDoorwayDef{960, 112, 16, 91, 92, 24157, 8, 1, 0, 0}},
             /* room 1 */
             {RoomDoorwayDef{48, 272, 16, 30, 31, 8480, 8, 0, 1, 0},
              RoomDoorwayDef{32, 128, 16, 30, 31, 8480, 8, 1, 2, 0},
@@ -1032,7 +1120,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{2032, 0, 256, 9, 1, 0}},
+            /* room 0 */
+            {RoomTransitionZone{2032, 0, 256, 9, 1, 0}},
             /* room 1 */
             {RoomTransitionZone{0, 0, 208, 9, 0, 0},
              RoomTransitionZone{2032, 0, 32, 9, 2, 0},
@@ -1040,39 +1129,42 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 2 */
             {RoomTransitionZone{0, 0, 48, 9, 1, 1},
              RoomTransitionZone{0, 304, 336, 9, 1, 2}},
-            /* room 3 */ {},
+            /* room 3 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{112, 256, 43370, 0, 0, 0, 43446},
-                          RoomEntitySpawnDef{80, 256, 43370, 0, 0, 0, 43458},
-                          RoomEntitySpawnDef{48, 240, 43370, 0, 0, 0, 43470},
-                          RoomEntitySpawnDef{144, 112, 43354, 0, 0, 0, 43482},
-                          RoomEntitySpawnDef{192, 160, 43354, 0, 0, 0, 43494},
-                          RoomEntitySpawnDef{224, 176, 43354, 0, 0, 0, 43506},
-                          RoomEntitySpawnDef{368, 208, 43354, 0, 0, 0, 43518},
-                          RoomEntitySpawnDef{384, 224, 43354, 0, 0, 0, 43530},
-                          RoomEntitySpawnDef{480, 256, 43354, 0, 0, 0, 43542},
-                          RoomEntitySpawnDef{736, 160, 43354, 0, 0, 0, 43554},
-                          RoomEntitySpawnDef{624, 144, 43354, 0, 0, 0, 43566},
-                          RoomEntitySpawnDef{1184, 128, 43354, 0, 0, 0, 43578},
-                          RoomEntitySpawnDef{1200, 112, 43354, 0, 0, 0, 43590},
-                          RoomEntitySpawnDef{1216, 96, 43354, 0, 0, 0, 43602},
-                          RoomEntitySpawnDef{1232, 80, 43354, 0, 0, 0, 43614},
-                          RoomEntitySpawnDef{1248, 64, 43354, 0, 0, 0, 43626},
-                          RoomEntitySpawnDef{528, 256, 43370, 0, 0, 0, 43638},
-                          RoomEntitySpawnDef{720, 256, 43370, 0, 0, 0, 43650},
-                          RoomEntitySpawnDef{688, 256, 43370, 0, 0, 0, 43662},
-                          RoomEntitySpawnDef{864, 256, 43370, 0, 0, 0, 43674},
-                          RoomEntitySpawnDef{896, 256, 43370, 0, 0, 0, 43686},
-                          RoomEntitySpawnDef{1312, 176, 43370, 0, 0, 0, 43698},
-                          RoomEntitySpawnDef{1296, 192, 43370, 0, 0, 0, 43710},
-                          RoomEntitySpawnDef{1280, 208, 43370, 0, 0, 0, 43722},
-                          RoomEntitySpawnDef{1264, 224, 43370, 0, 0, 0, 43734},
-                          RoomEntitySpawnDef{1248, 240, 43370, 0, 0, 0, 43746},
-                          RoomEntitySpawnDef{944, 256, 43370, 0, 0, 0, 43758},
-                          RoomEntitySpawnDef{960, 256, 43370, 0, 0, 0, 43770},
-                          RoomEntitySpawnDef{976, 256, 43370, 0, 0, 0, 43782}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomEntitySpawnDef{112, 256, 43370, 0, 0, 0, 43446},
+            RoomEntitySpawnDef{80, 256, 43370, 0, 0, 0, 43458},
+            RoomEntitySpawnDef{48, 240, 43370, 0, 0, 0, 43470},
+            RoomEntitySpawnDef{144, 112, 43354, 0, 0, 0, 43482},
+            RoomEntitySpawnDef{192, 160, 43354, 0, 0, 0, 43494},
+            RoomEntitySpawnDef{224, 176, 43354, 0, 0, 0, 43506},
+            RoomEntitySpawnDef{368, 208, 43354, 0, 0, 0, 43518},
+            RoomEntitySpawnDef{384, 224, 43354, 0, 0, 0, 43530},
+            RoomEntitySpawnDef{480, 256, 43354, 0, 0, 0, 43542},
+            RoomEntitySpawnDef{736, 160, 43354, 0, 0, 0, 43554},
+            RoomEntitySpawnDef{624, 144, 43354, 0, 0, 0, 43566},
+            RoomEntitySpawnDef{1184, 128, 43354, 0, 0, 0, 43578},
+            RoomEntitySpawnDef{1200, 112, 43354, 0, 0, 0, 43590},
+            RoomEntitySpawnDef{1216, 96, 43354, 0, 0, 0, 43602},
+            RoomEntitySpawnDef{1232, 80, 43354, 0, 0, 0, 43614},
+            RoomEntitySpawnDef{1248, 64, 43354, 0, 0, 0, 43626},
+            RoomEntitySpawnDef{528, 256, 43370, 0, 0, 0, 43638},
+            RoomEntitySpawnDef{720, 256, 43370, 0, 0, 0, 43650},
+            RoomEntitySpawnDef{688, 256, 43370, 0, 0, 0, 43662},
+            RoomEntitySpawnDef{864, 256, 43370, 0, 0, 0, 43674},
+            RoomEntitySpawnDef{896, 256, 43370, 0, 0, 0, 43686},
+            RoomEntitySpawnDef{1312, 176, 43370, 0, 0, 0, 43698},
+            RoomEntitySpawnDef{1296, 192, 43370, 0, 0, 0, 43710},
+            RoomEntitySpawnDef{1280, 208, 43370, 0, 0, 0, 43722},
+            RoomEntitySpawnDef{1264, 224, 43370, 0, 0, 0, 43734},
+            RoomEntitySpawnDef{1248, 240, 43370, 0, 0, 0, 43746},
+            RoomEntitySpawnDef{944, 256, 43370, 0, 0, 0, 43758},
+            RoomEntitySpawnDef{960, 256, 43370, 0, 0, 0, 43770},
+            RoomEntitySpawnDef{976, 256, 43370, 0, 0, 0, 43782}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomEntitySpawnDef{272, 64, 43354, 0, 0, 0, 43798},
              RoomEntitySpawnDef{304, 0, 43354, 0, 0, 0, 43810},
@@ -1132,19 +1224,24 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{752, 304, 43370, 0, 0, 0, 44448}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{224, 272, 16, 11307, 11821, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 752, 272, 16},
-                          RoomEntitySpawnDef{11307, 11821, 9, 2, 0, 631}},
-            /* room 1 */ {},
-            /* room 2 */ {RoomEntitySpawnDef{208, 320, 16, 11307, 11821, 9}},
-            /* room 3 */ {RoomEntitySpawnDef{192, 336, 16, 11307, 11821, 9}},
+            /* room 0 */
+            {RoomEntitySpawnDef{224, 272, 16, 11307, 11821, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 752, 272, 16},
+            RoomEntitySpawnDef{11307, 11821, 9, 2, 0, 631}},
+            /* room 1 */
+            {},
+            /* room 2 */
+            {RoomEntitySpawnDef{208, 320, 16, 11307, 11821, 9}},
+            /* room 3 */
+            {RoomEntitySpawnDef{192, 336, 16, 11307, 11821, 9}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{224, 272, 16, 43, 44, 11821, 65535, 0, 0, 0},
-                RoomDoorwayDef{752, 272, 16, 43, 44, 11821, 9, 2, 0, 631},
-                RoomDoorwayDef{1328, 208, 16, 43, 44, 11821, 9, 3, 0, 0}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomDoorwayDef{224, 272, 16, 43, 44, 11821, 65535, 0, 0, 0},
+            RoomDoorwayDef{752, 272, 16, 43, 44, 11821, 9, 2, 0, 631},
+            RoomDoorwayDef{1328, 208, 16, 43, 44, 11821, 9, 3, 0, 0}},
+            /* room 1 */
+            {},
             /* room 2 */
             {RoomDoorwayDef{208, 320, 16, 43, 44, 11821, 9, 0, 1, 631}},
             /* room 3 */
@@ -1159,56 +1256,66 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{2384, 0, 96, 10, 1, 0}},
-            /* room 1 */ {RoomTransitionZone{0, 0, 128, 10, 0, 0}},
-            /* room 2 */ {},
-            /* room 3 */ {},
-            /* room 4 */ {RoomTransitionZone{0, 1552, 1568, 10, 5, 0}},
-            /* room 5 */ {RoomTransitionZone{992, 240, 288, 10, 4, 0}},
-            /* room 6 */ {},
-            /* room 7 */ {},
-            /* room 8 */ {},
+            /* room 0 */
+            {RoomTransitionZone{2384, 0, 96, 10, 1, 0}},
+            /* room 1 */
+            {RoomTransitionZone{0, 0, 128, 10, 0, 0}},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {},
+            /* room 4 */
+            {RoomTransitionZone{0, 1552, 1568, 10, 5, 0}},
+            /* room 5 */
+            {RoomTransitionZone{992, 240, 288, 10, 4, 0}},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
+            /* room 8 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{240, 80, 44891, 0, 0, 0, 45143},
-                          RoomEntitySpawnDef{320, 96, 44891, 0, 0, 0, 45155},
-                          RoomEntitySpawnDef{400, 64, 44891, 0, 0, 0, 45167},
-                          RoomEntitySpawnDef{480, 112, 44891, 0, 0, 0, 45179},
-                          RoomEntitySpawnDef{560, 48, 44891, 0, 0, 0, 45191},
-                          RoomEntitySpawnDef{640, 80, 44891, 0, 0, 0, 45203},
-                          RoomEntitySpawnDef{272, 32, 44891, 0, 0, 0, 45215},
-                          RoomEntitySpawnDef{352, 48, 44891, 0, 0, 0, 45227},
-                          RoomEntitySpawnDef{432, 96, 44891, 0, 0, 0, 45239},
-                          RoomEntitySpawnDef{512, 32, 44891, 0, 0, 0, 45251},
-                          RoomEntitySpawnDef{592, 80, 44891, 0, 0, 0, 45263},
-                          RoomEntitySpawnDef{672, 112, 44891, 0, 0, 0, 45275},
-                          RoomEntitySpawnDef{992, 48, 44891, 0, 0, 0, 45287},
-                          RoomEntitySpawnDef{1040, 96, 44891, 0, 0, 0, 45299},
-                          RoomEntitySpawnDef{1184, 80, 44891, 0, 0, 0, 45311},
-                          RoomEntitySpawnDef{1344, 64, 44891, 0, 0, 0, 45323},
-                          RoomEntitySpawnDef{1424, 16, 44891, 0, 0, 0, 45335},
-                          RoomEntitySpawnDef{1504, 16, 44891, 0, 0, 0, 45347},
-                          RoomEntitySpawnDef{1600, 96, 44891, 0, 0, 0, 45359},
-                          RoomEntitySpawnDef{1648, 48, 44891, 0, 0, 0, 45371},
-                          RoomEntitySpawnDef{1792, 16, 44891, 0, 0, 0, 45383},
-                          RoomEntitySpawnDef{1920, 80, 44891, 0, 0, 0, 45395},
-                          RoomEntitySpawnDef{2064, 16, 44891, 0, 0, 0, 45407},
-                          RoomEntitySpawnDef{1408, 32, 44907, 0, 0, 0, 45419},
-                          RoomEntitySpawnDef{1456, 80, 44907, 0, 0, 0, 45431},
-                          RoomEntitySpawnDef{1520, 128, 44907, 0, 0, 0, 45443},
-                          RoomEntitySpawnDef{1728, 16, 44907, 0, 0, 0, 45455},
-                          RoomEntitySpawnDef{1808, 128, 44907, 0, 0, 0, 45467},
-                          RoomEntitySpawnDef{1856, 64, 44907, 0, 0, 0, 45479},
-                          RoomEntitySpawnDef{1936, 16, 44907, 0, 0, 0, 45491},
-                          RoomEntitySpawnDef{2192, 48, 44907, 0, 0, 0, 45503},
-                          RoomEntitySpawnDef{2304, 16, 44907, 0, 0, 0, 45515},
-                          RoomEntitySpawnDef{800, 80, 44907, 0, 0, 0, 45527},
-                          RoomEntitySpawnDef{960, 32, 44907, 0, 0, 0, 45539},
-                          RoomEntitySpawnDef{1584, 64, 44907, 0, 0, 0, 45551},
-                          RoomEntitySpawnDef{1632, 0, 44907, 0, 0, 0, 45563},
-                          RoomEntitySpawnDef{1904, 0, 44907, 0, 0, 0, 45575},
-                          RoomEntitySpawnDef{1968, 48, 44907, 0, 0, 0, 45587},
-                          RoomEntitySpawnDef{2000, 80, 44907, 0, 0, 0, 45599}},
+            /* room 0 */
+            {RoomEntitySpawnDef{240, 80, 44891, 0, 0, 0, 45143},
+            RoomEntitySpawnDef{320, 96, 44891, 0, 0, 0, 45155},
+            RoomEntitySpawnDef{400, 64, 44891, 0, 0, 0, 45167},
+            RoomEntitySpawnDef{480, 112, 44891, 0, 0, 0, 45179},
+            RoomEntitySpawnDef{560, 48, 44891, 0, 0, 0, 45191},
+            RoomEntitySpawnDef{640, 80, 44891, 0, 0, 0, 45203},
+            RoomEntitySpawnDef{272, 32, 44891, 0, 0, 0, 45215},
+            RoomEntitySpawnDef{352, 48, 44891, 0, 0, 0, 45227},
+            RoomEntitySpawnDef{432, 96, 44891, 0, 0, 0, 45239},
+            RoomEntitySpawnDef{512, 32, 44891, 0, 0, 0, 45251},
+            RoomEntitySpawnDef{592, 80, 44891, 0, 0, 0, 45263},
+            RoomEntitySpawnDef{672, 112, 44891, 0, 0, 0, 45275},
+            RoomEntitySpawnDef{992, 48, 44891, 0, 0, 0, 45287},
+            RoomEntitySpawnDef{1040, 96, 44891, 0, 0, 0, 45299},
+            RoomEntitySpawnDef{1184, 80, 44891, 0, 0, 0, 45311},
+            RoomEntitySpawnDef{1344, 64, 44891, 0, 0, 0, 45323},
+            RoomEntitySpawnDef{1424, 16, 44891, 0, 0, 0, 45335},
+            RoomEntitySpawnDef{1504, 16, 44891, 0, 0, 0, 45347},
+            RoomEntitySpawnDef{1600, 96, 44891, 0, 0, 0, 45359},
+            RoomEntitySpawnDef{1648, 48, 44891, 0, 0, 0, 45371},
+            RoomEntitySpawnDef{1792, 16, 44891, 0, 0, 0, 45383},
+            RoomEntitySpawnDef{1920, 80, 44891, 0, 0, 0, 45395},
+            RoomEntitySpawnDef{2064, 16, 44891, 0, 0, 0, 45407},
+            RoomEntitySpawnDef{1408, 32, 44907, 0, 0, 0, 45419},
+            RoomEntitySpawnDef{1456, 80, 44907, 0, 0, 0, 45431},
+            RoomEntitySpawnDef{1520, 128, 44907, 0, 0, 0, 45443},
+            RoomEntitySpawnDef{1728, 16, 44907, 0, 0, 0, 45455},
+            RoomEntitySpawnDef{1808, 128, 44907, 0, 0, 0, 45467},
+            RoomEntitySpawnDef{1856, 64, 44907, 0, 0, 0, 45479},
+            RoomEntitySpawnDef{1936, 16, 44907, 0, 0, 0, 45491},
+            RoomEntitySpawnDef{2192, 48, 44907, 0, 0, 0, 45503},
+            RoomEntitySpawnDef{2304, 16, 44907, 0, 0, 0, 45515},
+            RoomEntitySpawnDef{800, 80, 44907, 0, 0, 0, 45527},
+            RoomEntitySpawnDef{960, 32, 44907, 0, 0, 0, 45539},
+            RoomEntitySpawnDef{1584, 64, 44907, 0, 0, 0, 45551},
+            RoomEntitySpawnDef{1632, 0, 44907, 0, 0, 0, 45563},
+            RoomEntitySpawnDef{1904, 0, 44907, 0, 0, 0, 45575},
+            RoomEntitySpawnDef{1968, 48, 44907, 0, 0, 0, 45587},
+            RoomEntitySpawnDef{2000, 80, 44907, 0, 0, 0, 45599}},
             /* room 1 */
             {RoomEntitySpawnDef{160, 112, 44907, 0, 0, 0, 45613},
              RoomEntitySpawnDef{192, 96, 44907, 0, 0, 0, 45625},
@@ -1238,7 +1345,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1056, 48, 44923, 0, 0, 0, 45913},
              RoomEntitySpawnDef{1056, 96, 44923, 0, 0, 0, 45925},
              RoomEntitySpawnDef{2192, 32, 44923, 0, 0, 0, 45937}},
-            /* room 2 */ {RoomEntitySpawnDef{80, 80, 44955, 0, 0, 0, 45951}},
+            /* room 2 */
+            {RoomEntitySpawnDef{80, 80, 44955, 0, 0, 0, 45951}},
             /* room 3 */
             {RoomEntitySpawnDef{96, 112, 44955, 0, 0, 0, 45965},
              RoomEntitySpawnDef{128, 56, 44971, 0, 0, 0, 45977},
@@ -1323,15 +1431,20 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{304, 160, 44923, 0, 0, 0, 46875}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{80, 144, 0, 255, 0, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 960, 96, 0}},
+            /* room 0 */
+            {RoomEntitySpawnDef{80, 144, 0, 255, 0, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 960, 96, 0}},
             /* room 1 */
             {RoomEntitySpawnDef{1408, 128, 0, 255, 0, 10},
              RoomEntitySpawnDef{3, 0, 0, 2128, 80, 0}},
-            /* room 2 */ {RoomEntitySpawnDef{144, 80, 0, 255, 0, 10}},
-            /* room 3 */ {RoomEntitySpawnDef{256, 112, 0, 255, 0, 10}},
-            /* room 4 */ {RoomEntitySpawnDef{96, 16, 0, 255, 0, 10}},
-            /* room 5 */ {},
+            /* room 2 */
+            {RoomEntitySpawnDef{144, 80, 0, 255, 0, 10}},
+            /* room 3 */
+            {RoomEntitySpawnDef{256, 112, 0, 255, 0, 10}},
+            /* room 4 */
+            {RoomEntitySpawnDef{96, 16, 0, 255, 0, 10}},
+            /* room 5 */
+            {},
             /* room 6 */
             {RoomEntitySpawnDef{48, 16, 0, 255, 0, 10},
              RoomEntitySpawnDef{1, 1, 0, 240, 16, 0},
@@ -1339,18 +1452,24 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 7 */
             {RoomEntitySpawnDef{96, 672, 0, 255, 0, 10},
              RoomEntitySpawnDef{6, 1, 0, 624, 704, 0}},
-            /* room 8 */ {RoomEntitySpawnDef{192, 288, 0, 255, 0, 10}},
+            /* room 8 */
+            {RoomEntitySpawnDef{192, 288, 0, 255, 0, 10}},
         },
         .doorways = {
-            /* room 0 */ {RoomDoorwayDef{80, 144, 0, 255, 0, 0, 65535, 0, 0, 0},
-                          RoomDoorwayDef{960, 96, 0, 255, 0, 0, 10, 2, 0, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{80, 144, 0, 255, 0, 0, 65535, 0, 0, 0},
+            RoomDoorwayDef{960, 96, 0, 255, 0, 0, 10, 2, 0, 0}},
             /* room 1 */
             {RoomDoorwayDef{1408, 128, 0, 255, 0, 0, 10, 3, 0, 0},
              RoomDoorwayDef{2128, 80, 0, 255, 0, 0, 10, 6, 0, 0}},
-            /* room 2 */ {RoomDoorwayDef{144, 80, 0, 255, 0, 0, 10, 0, 1, 0}},
-            /* room 3 */ {RoomDoorwayDef{256, 112, 0, 255, 0, 0, 10, 1, 0, 0}},
-            /* room 4 */ {RoomDoorwayDef{96, 16, 0, 255, 0, 0, 10, 7, 1, 0}},
-            /* room 5 */ {},
+            /* room 2 */
+            {RoomDoorwayDef{144, 80, 0, 255, 0, 0, 10, 0, 1, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{256, 112, 0, 255, 0, 0, 10, 1, 0, 0}},
+            /* room 4 */
+            {RoomDoorwayDef{96, 16, 0, 255, 0, 0, 10, 7, 1, 0}},
+            /* room 5 */
+            {},
             /* room 6 */
             {RoomDoorwayDef{48, 16, 0, 255, 0, 0, 10, 1, 1, 0},
              RoomDoorwayDef{240, 16, 0, 255, 0, 0, 10, 7, 0, 0},
@@ -1358,7 +1477,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 7 */
             {RoomDoorwayDef{96, 672, 0, 255, 0, 0, 10, 6, 1, 0},
              RoomDoorwayDef{624, 704, 0, 255, 0, 0, 10, 4, 0, 0}},
-            /* room 8 */ {RoomDoorwayDef{192, 288, 0, 255, 0, 0, 10, 6, 2, 0}},
+            /* room 8 */
+            {RoomDoorwayDef{192, 288, 0, 255, 0, 0, 10, 6, 2, 0}},
         },
     },
     // Level 11
@@ -1369,42 +1489,50 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {15, 15, {97}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{2032, 96, 176, 11, 1, 0},
-                          RoomTransitionZone{2032, 224, 272, 11, 1, 1},
-                          RoomTransitionZone{0, 0, 272, 65535, 0, 0}},
+            /* room 0 */
+            {RoomTransitionZone{2032, 96, 176, 11, 1, 0},
+            RoomTransitionZone{2032, 224, 272, 11, 1, 1},
+            RoomTransitionZone{0, 0, 272, 65535, 0, 0}},
             /* room 1 */
             {RoomTransitionZone{0, 0, 176, 11, 0, 0},
              RoomTransitionZone{0, 224, 272, 11, 0, 1}},
-            /* room 2 */ {},
-            /* room 3 */ {},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
-            /* room 7 */ {},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{368, 288, 47416, 0, 0, 0, 47502},
-                          RoomEntitySpawnDef{560, 224, 47384, 0, 0, 0, 47514},
-                          RoomEntitySpawnDef{576, 208, 47384, 0, 0, 0, 47526},
-                          RoomEntitySpawnDef{576, 240, 47384, 0, 0, 0, 47538},
-                          RoomEntitySpawnDef{592, 224, 47384, 0, 0, 0, 47550},
-                          RoomEntitySpawnDef{720, 224, 47384, 0, 0, 0, 47562},
-                          RoomEntitySpawnDef{928, 224, 47384, 0, 0, 0, 47574},
-                          RoomEntitySpawnDef{944, 240, 47384, 0, 0, 0, 47586},
-                          RoomEntitySpawnDef{960, 256, 47384, 0, 0, 0, 47598},
-                          RoomEntitySpawnDef{976, 272, 47384, 0, 0, 0, 47610},
-                          RoomEntitySpawnDef{992, 288, 47384, 0, 0, 0, 47622},
-                          RoomEntitySpawnDef{1616, 0, 47384, 0, 0, 0, 47634},
-                          RoomEntitySpawnDef{1680, 0, 47384, 0, 0, 0, 47646},
-                          RoomEntitySpawnDef{1760, 0, 47384, 0, 0, 0, 47658},
-                          RoomEntitySpawnDef{1360, 0, 47384, 0, 0, 0, 47670},
-                          RoomEntitySpawnDef{800, 296, 47400, 0, 0, 0, 47682},
-                          RoomEntitySpawnDef{1136, 296, 47400, 0, 0, 0, 47694},
-                          RoomEntitySpawnDef{1264, 72, 47400, 0, 0, 0, 47706},
-                          RoomEntitySpawnDef{1440, 296, 47400, 0, 0, 0, 47718},
-                          RoomEntitySpawnDef{1632, 168, 47400, 0, 0, 0, 47730},
-                          RoomEntitySpawnDef{1584, 296, 47400, 0, 0, 0, 47742},
-                          RoomEntitySpawnDef{1488, 72, 47400, 0, 0, 0, 47754}},
+            /* room 0 */
+            {RoomEntitySpawnDef{368, 288, 47416, 0, 0, 0, 47502},
+            RoomEntitySpawnDef{560, 224, 47384, 0, 0, 0, 47514},
+            RoomEntitySpawnDef{576, 208, 47384, 0, 0, 0, 47526},
+            RoomEntitySpawnDef{576, 240, 47384, 0, 0, 0, 47538},
+            RoomEntitySpawnDef{592, 224, 47384, 0, 0, 0, 47550},
+            RoomEntitySpawnDef{720, 224, 47384, 0, 0, 0, 47562},
+            RoomEntitySpawnDef{928, 224, 47384, 0, 0, 0, 47574},
+            RoomEntitySpawnDef{944, 240, 47384, 0, 0, 0, 47586},
+            RoomEntitySpawnDef{960, 256, 47384, 0, 0, 0, 47598},
+            RoomEntitySpawnDef{976, 272, 47384, 0, 0, 0, 47610},
+            RoomEntitySpawnDef{992, 288, 47384, 0, 0, 0, 47622},
+            RoomEntitySpawnDef{1616, 0, 47384, 0, 0, 0, 47634},
+            RoomEntitySpawnDef{1680, 0, 47384, 0, 0, 0, 47646},
+            RoomEntitySpawnDef{1760, 0, 47384, 0, 0, 0, 47658},
+            RoomEntitySpawnDef{1360, 0, 47384, 0, 0, 0, 47670},
+            RoomEntitySpawnDef{800, 296, 47400, 0, 0, 0, 47682},
+            RoomEntitySpawnDef{1136, 296, 47400, 0, 0, 0, 47694},
+            RoomEntitySpawnDef{1264, 72, 47400, 0, 0, 0, 47706},
+            RoomEntitySpawnDef{1440, 296, 47400, 0, 0, 0, 47718},
+            RoomEntitySpawnDef{1632, 168, 47400, 0, 0, 0, 47730},
+            RoomEntitySpawnDef{1584, 296, 47400, 0, 0, 0, 47742},
+            RoomEntitySpawnDef{1488, 72, 47400, 0, 0, 0, 47754}},
             /* room 1 */
             {RoomEntitySpawnDef{240, 224, 47384, 0, 0, 0, 47768},
              RoomEntitySpawnDef{352, 224, 47384, 0, 0, 0, 47780},
@@ -1472,48 +1600,57 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{352, 128, 47368, 0, 0, 0, 48474},
              RoomEntitySpawnDef{112, 160, 47384, 0, 0, 0, 48486},
              RoomEntitySpawnDef{96, 16, 47384, 0, 0, 0, 48498}},
-            /* room 7 */ {},
+            /* room 7 */
+            {},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{0, 272, 0, 255, 0, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 1024, 272, 16},
-                          RoomEntitySpawnDef{255, 0, 11, 3, 0, 0},
-                          RoomEntitySpawnDef{1232, 48, 0, 255, 0, 11}},
+            /* room 0 */
+            {RoomEntitySpawnDef{0, 272, 0, 255, 0, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 1024, 272, 16},
+            RoomEntitySpawnDef{255, 0, 11, 3, 0, 0},
+            RoomEntitySpawnDef{1232, 48, 0, 255, 0, 11}},
             /* room 1 */
             {RoomEntitySpawnDef{1520, 80, 16, 255, 0, 11},
              RoomEntitySpawnDef{5, 0, 0, 1968, 176, 0}},
             /* room 2 */
             {RoomEntitySpawnDef{64, 176, 16, 255, 0, 11},
              RoomEntitySpawnDef{4, 0, 0, 912, 240, 16}},
-            /* room 3 */ {RoomEntitySpawnDef{192, 112, 16, 255, 0, 11}},
+            /* room 3 */
+            {RoomEntitySpawnDef{192, 112, 16, 255, 0, 11}},
             /* room 4 */
             {RoomEntitySpawnDef{32, 96, 16, 255, 0, 11},
              RoomEntitySpawnDef{2, 0, 0, 1696, 160, 0},
              RoomEntitySpawnDef{255, 0, 11, 0, 3, 0}},
-            /* room 5 */ {RoomEntitySpawnDef{192, 112, 16, 255, 0, 11}},
-            /* room 6 */ {RoomEntitySpawnDef{192, 272, 0, 255, 0, 11}},
+            /* room 5 */
+            {RoomEntitySpawnDef{192, 112, 16, 255, 0, 11}},
+            /* room 6 */
+            {RoomEntitySpawnDef{192, 272, 0, 255, 0, 11}},
             /* room 7 */
             {RoomEntitySpawnDef{48, 112, 16, 255, 0, 11},
              RoomEntitySpawnDef{2, 1, 0, 656, 96, 16}},
         },
         .doorways = {
-            /* room 0 */ {RoomDoorwayDef{0, 272, 0, 255, 0, 0, 65535, 0, 0, 0},
-                          RoomDoorwayDef{1024, 272, 16, 255, 0, 0, 11, 3, 0, 0},
-                          RoomDoorwayDef{1232, 48, 0, 255, 0, 0, 11, 4, 2, 0},
-                          RoomDoorwayDef{1536, 144, 0, 255, 0, 0, 11, 4, 1, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{0, 272, 0, 255, 0, 0, 65535, 0, 0, 0},
+            RoomDoorwayDef{1024, 272, 16, 255, 0, 0, 11, 3, 0, 0},
+            RoomDoorwayDef{1232, 48, 0, 255, 0, 0, 11, 4, 2, 0},
+            RoomDoorwayDef{1536, 144, 0, 255, 0, 0, 11, 4, 1, 0}},
             /* room 1 */
             {RoomDoorwayDef{1520, 80, 16, 255, 0, 0, 11, 5, 0, 0},
              RoomDoorwayDef{1968, 176, 0, 255, 0, 0, 11, 6, 0, 0}},
             /* room 2 */
             {RoomDoorwayDef{64, 176, 16, 255, 0, 0, 11, 4, 0, 0},
              RoomDoorwayDef{912, 240, 16, 255, 0, 0, 11, 7, 0, 0}},
-            /* room 3 */ {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 0, 1, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 0, 1, 0}},
             /* room 4 */
             {RoomDoorwayDef{32, 96, 16, 255, 0, 0, 11, 2, 0, 0},
              RoomDoorwayDef{1696, 160, 0, 255, 0, 0, 11, 0, 3, 0},
              RoomDoorwayDef{1968, 64, 0, 255, 0, 0, 11, 0, 2, 0}},
-            /* room 5 */ {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 1, 0, 0}},
-            /* room 6 */ {RoomDoorwayDef{192, 272, 0, 255, 0, 0, 11, 1, 1, 0}},
+            /* room 5 */
+            {RoomDoorwayDef{192, 112, 16, 255, 0, 0, 11, 1, 0, 0}},
+            /* room 6 */
+            {RoomDoorwayDef{192, 272, 0, 255, 0, 0, 11, 1, 1, 0}},
             /* room 7 */
             {RoomDoorwayDef{48, 112, 16, 255, 0, 0, 11, 2, 1, 0},
              RoomDoorwayDef{656, 96, 16, 128, 129, 33666, 12, 0, 0, 635}},
@@ -1527,20 +1664,26 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {},
+            /* room 0 */
+            {},
             /* room 1 */
             {RoomTransitionZone{0, 0, 80, 12, 2, 0},
              RoomTransitionZone{0, 128, 272, 12, 2, 1}},
             /* room 2 */
             {RoomTransitionZone{2032, 0, 80, 12, 1, 0},
              RoomTransitionZone{2032, 128, 272, 12, 1, 1}},
-            /* room 3 */ {},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
+            /* room 3 */
+            {},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{368, 112, 49003, 0, 0, 0, 49099}},
+            /* room 0 */
+            {RoomEntitySpawnDef{368, 112, 49003, 0, 0, 0, 49099}},
             /* room 1 */
             {RoomEntitySpawnDef{1344, 176, 48923, 0, 0, 0, 49113},
              RoomEntitySpawnDef{1152, 112, 48923, 0, 0, 0, 49125},
@@ -1675,8 +1818,9 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{576, 16, 48939, 0, 0, 0, 50623}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{656, 96, 16, 20816, 21330, 11},
-                          RoomEntitySpawnDef{7, 1, 635, 48, 112, 16}},
+            /* room 0 */
+            {RoomEntitySpawnDef{656, 96, 16, 20816, 21330, 11},
+            RoomEntitySpawnDef{7, 1, 635, 48, 112, 16}},
             /* room 1 */
             {RoomEntitySpawnDef{1936, 240, 16, 255, 0, 12},
              RoomEntitySpawnDef{0, 1, 0, 1088, 176, 16},
@@ -1685,17 +1829,20 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomEntitySpawnDef{80, 96, 16, 255, 0, 12},
              RoomEntitySpawnDef{5, 0, 0, 80, 240, 16},
              RoomEntitySpawnDef{255, 0, 12, 5, 1, 0}},
-            /* room 3 */ {RoomEntitySpawnDef{928, 64, 16, 255, 0, 12}},
-            /* room 4 */ {RoomEntitySpawnDef{208, 112, 16, 255, 0, 12}},
+            /* room 3 */
+            {RoomEntitySpawnDef{928, 64, 16, 255, 0, 12}},
+            /* room 4 */
+            {RoomEntitySpawnDef{208, 112, 16, 255, 0, 12}},
             /* room 5 */
             {RoomEntitySpawnDef{96, 96, 16, 255, 0, 12},
              RoomEntitySpawnDef{2, 0, 0, 96, 272, 16}},
-            /* room 6 */ {RoomEntitySpawnDef{48, 128, 16, 255, 0, 12}},
+            /* room 6 */
+            {RoomEntitySpawnDef{48, 128, 16, 255, 0, 12}},
         },
         .doorways = {
-            /* room 0 */ {
-                RoomDoorwayDef{656, 96, 16, 80, 81, 21330, 11, 7, 1, 635},
-                RoomDoorwayDef{48, 112, 16, 255, 0, 0, 12, 1, 0, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{656, 96, 16, 80, 81, 21330, 11, 7, 1, 635},
+            RoomDoorwayDef{48, 112, 16, 255, 0, 0, 12, 1, 0, 0}},
             /* room 1 */
             {RoomDoorwayDef{1936, 240, 16, 255, 0, 0, 12, 0, 1, 0},
              RoomDoorwayDef{1088, 176, 16, 255, 0, 0, 12, 3, 0, 0},
@@ -1704,8 +1851,10 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             {RoomDoorwayDef{80, 96, 16, 255, 0, 0, 12, 5, 0, 0},
              RoomDoorwayDef{80, 240, 16, 255, 0, 0, 12, 5, 1, 0},
              RoomDoorwayDef{1696, 272, 16, 135, 136, 35465, 12, 6, 0, 639}},
-            /* room 3 */ {RoomDoorwayDef{928, 64, 16, 255, 0, 0, 12, 1, 1, 0}},
-            /* room 4 */ {RoomDoorwayDef{208, 112, 16, 255, 0, 0, 12, 1, 2, 0}},
+            /* room 3 */
+            {RoomDoorwayDef{928, 64, 16, 255, 0, 0, 12, 1, 1, 0}},
+            /* room 4 */
+            {RoomDoorwayDef{208, 112, 16, 255, 0, 0, 12, 1, 2, 0}},
             /* room 5 */
             {RoomDoorwayDef{96, 96, 16, 255, 0, 0, 12, 2, 0, 0},
              RoomDoorwayDef{96, 272, 16, 255, 0, 0, 12, 2, 1, 0}},
@@ -1721,42 +1870,45 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {255, 255, {0}},
         .mode2_trigger = {255, 255, {0}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{0, 2752, 2816, 65535, 0, 0}},
-            /* room 1 */ {},
+            /* room 0 */
+            {RoomTransitionZone{0, 2752, 2816, 65535, 0, 0}},
+            /* room 1 */
+            {},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{104, 2712, 50892, 0, 0, 0, 51036},
-                          RoomEntitySpawnDef{192, 912, 50924, 0, 0, 0, 51048},
-                          RoomEntitySpawnDef{128, 896, 50924, 0, 0, 0, 51060},
-                          RoomEntitySpawnDef{0, 912, 50924, 0, 0, 0, 51072},
-                          RoomEntitySpawnDef{64, 896, 50924, 0, 0, 0, 51084},
-                          RoomEntitySpawnDef{0, 800, 50924, 0, 0, 0, 51096},
-                          RoomEntitySpawnDef{64, 800, 50924, 0, 0, 0, 51108},
-                          RoomEntitySpawnDef{128, 800, 50924, 0, 0, 0, 51120},
-                          RoomEntitySpawnDef{192, 800, 50924, 0, 0, 0, 51132},
-                          RoomEntitySpawnDef{176, 624, 50924, 0, 0, 0, 51144},
-                          RoomEntitySpawnDef{112, 608, 50924, 0, 0, 0, 51156},
-                          RoomEntitySpawnDef{48, 592, 50924, 0, 0, 0, 51168},
-                          RoomEntitySpawnDef{0, 576, 50924, 0, 0, 0, 51180},
-                          RoomEntitySpawnDef{112, 560, 50924, 0, 0, 0, 51192},
-                          RoomEntitySpawnDef{160, 544, 50924, 0, 0, 0, 51204},
-                          RoomEntitySpawnDef{0, 224, 50924, 0, 0, 0, 51216},
-                          RoomEntitySpawnDef{48, 224, 50924, 0, 0, 0, 51228},
-                          RoomEntitySpawnDef{80, 224, 50924, 0, 0, 0, 51240},
-                          RoomEntitySpawnDef{112, 224, 50924, 0, 0, 0, 51252},
-                          RoomEntitySpawnDef{144, 224, 50924, 0, 0, 0, 51264},
-                          RoomEntitySpawnDef{176, 224, 50924, 0, 0, 0, 51276},
-                          RoomEntitySpawnDef{96, 1504, 50924, 0, 0, 0, 51288},
-                          RoomEntitySpawnDef{64, 1472, 50924, 0, 0, 0, 51300},
-                          RoomEntitySpawnDef{128, 1440, 50924, 0, 0, 0, 51312},
-                          RoomEntitySpawnDef{16, 1408, 50924, 0, 0, 0, 51324},
-                          RoomEntitySpawnDef{160, 1376, 50924, 0, 0, 0, 51336},
-                          RoomEntitySpawnDef{32, 1344, 50924, 0, 0, 0, 51348},
-                          RoomEntitySpawnDef{96, 1184, 50924, 0, 0, 0, 51360},
-                          RoomEntitySpawnDef{64, 1152, 50924, 0, 0, 0, 51372},
-                          RoomEntitySpawnDef{128, 1120, 50924, 0, 0, 0, 51384},
-                          RoomEntitySpawnDef{16, 1088, 50924, 0, 0, 0, 51396},
-                          RoomEntitySpawnDef{160, 1056, 50924, 0, 0, 0, 51408}},
+            /* room 0 */
+            {RoomEntitySpawnDef{104, 2712, 50892, 0, 0, 0, 51036},
+            RoomEntitySpawnDef{192, 912, 50924, 0, 0, 0, 51048},
+            RoomEntitySpawnDef{128, 896, 50924, 0, 0, 0, 51060},
+            RoomEntitySpawnDef{0, 912, 50924, 0, 0, 0, 51072},
+            RoomEntitySpawnDef{64, 896, 50924, 0, 0, 0, 51084},
+            RoomEntitySpawnDef{0, 800, 50924, 0, 0, 0, 51096},
+            RoomEntitySpawnDef{64, 800, 50924, 0, 0, 0, 51108},
+            RoomEntitySpawnDef{128, 800, 50924, 0, 0, 0, 51120},
+            RoomEntitySpawnDef{192, 800, 50924, 0, 0, 0, 51132},
+            RoomEntitySpawnDef{176, 624, 50924, 0, 0, 0, 51144},
+            RoomEntitySpawnDef{112, 608, 50924, 0, 0, 0, 51156},
+            RoomEntitySpawnDef{48, 592, 50924, 0, 0, 0, 51168},
+            RoomEntitySpawnDef{0, 576, 50924, 0, 0, 0, 51180},
+            RoomEntitySpawnDef{112, 560, 50924, 0, 0, 0, 51192},
+            RoomEntitySpawnDef{160, 544, 50924, 0, 0, 0, 51204},
+            RoomEntitySpawnDef{0, 224, 50924, 0, 0, 0, 51216},
+            RoomEntitySpawnDef{48, 224, 50924, 0, 0, 0, 51228},
+            RoomEntitySpawnDef{80, 224, 50924, 0, 0, 0, 51240},
+            RoomEntitySpawnDef{112, 224, 50924, 0, 0, 0, 51252},
+            RoomEntitySpawnDef{144, 224, 50924, 0, 0, 0, 51264},
+            RoomEntitySpawnDef{176, 224, 50924, 0, 0, 0, 51276},
+            RoomEntitySpawnDef{96, 1504, 50924, 0, 0, 0, 51288},
+            RoomEntitySpawnDef{64, 1472, 50924, 0, 0, 0, 51300},
+            RoomEntitySpawnDef{128, 1440, 50924, 0, 0, 0, 51312},
+            RoomEntitySpawnDef{16, 1408, 50924, 0, 0, 0, 51324},
+            RoomEntitySpawnDef{160, 1376, 50924, 0, 0, 0, 51336},
+            RoomEntitySpawnDef{32, 1344, 50924, 0, 0, 0, 51348},
+            RoomEntitySpawnDef{96, 1184, 50924, 0, 0, 0, 51360},
+            RoomEntitySpawnDef{64, 1152, 50924, 0, 0, 0, 51372},
+            RoomEntitySpawnDef{128, 1120, 50924, 0, 0, 0, 51384},
+            RoomEntitySpawnDef{16, 1088, 50924, 0, 0, 0, 51396},
+            RoomEntitySpawnDef{160, 1056, 50924, 0, 0, 0, 51408}},
             /* room 1 */
             {RoomEntitySpawnDef{160, 96, 50956, 0, 0, 0, 51434},
              RoomEntitySpawnDef{720, 16, 50908, 0, 0, 0, 51446},
@@ -1798,15 +1950,17 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{2672, 128, 50972, 0, 0, 0, 51878}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{0, 2816, 0, 255, 0, 65535},
-                          RoomEntitySpawnDef{0, 0, 0, 96, 80, 16}},
+            /* room 0 */
+            {RoomEntitySpawnDef{0, 2816, 0, 255, 0, 65535},
+            RoomEntitySpawnDef{0, 0, 0, 96, 80, 16}},
             /* room 1 */
             {RoomEntitySpawnDef{96, 80, 16, 255, 0, 13},
              RoomEntitySpawnDef{0, 1, 643, 2752, 112, 16}},
         },
         .doorways = {
-            /* room 0 */ {RoomDoorwayDef{0, 2816, 0, 255, 0, 0, 65535, 0, 0, 0},
-                          RoomDoorwayDef{96, 80, 16, 255, 0, 0, 13, 1, 0, 643}},
+            /* room 0 */
+            {RoomDoorwayDef{0, 2816, 0, 255, 0, 0, 65535, 0, 0, 0},
+            RoomDoorwayDef{96, 80, 16, 255, 0, 0, 13, 1, 0, 643}},
             /* room 1 */
             {RoomDoorwayDef{96, 80, 16, 255, 0, 0, 13, 0, 1, 643},
              RoomDoorwayDef{2752, 112, 16, 255, 0, 0, 14, 0, 0, 0}},
@@ -1820,37 +1974,48 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
         .projectile_trigger = {5, 9, {50, 16, 16, 16, 16}},
         .mode2_trigger = {123, 123, {3}},
         .transition_zones = {
-            /* room 0 */ {RoomTransitionZone{1392, 16, 112, 14, 1, 0}},
+            /* room 0 */
+            {RoomTransitionZone{1392, 16, 112, 14, 1, 0}},
             /* room 1 */
             {RoomTransitionZone{0, 16, 112, 14, 0, 0},
              RoomTransitionZone{496, 16, 112, 14, 8, 0}},
-            /* room 2 */ {},
-            /* room 3 */ {},
-            /* room 4 */ {},
-            /* room 5 */ {},
-            /* room 6 */ {},
-            /* room 7 */ {},
-            /* room 8 */ {RoomTransitionZone{0, 16, 112, 14, 1, 1}},
-            /* room 9 */ {RoomTransitionZone{2032, 0, 64, 14, 10, 0}},
+            /* room 2 */
+            {},
+            /* room 3 */
+            {},
+            /* room 4 */
+            {},
+            /* room 5 */
+            {},
+            /* room 6 */
+            {},
+            /* room 7 */
+            {},
+            /* room 8 */
+            {RoomTransitionZone{0, 16, 112, 14, 1, 1}},
+            /* room 9 */
+            {RoomTransitionZone{2032, 0, 64, 14, 10, 0}},
             /* room 10 */
             {RoomTransitionZone{0, 48, 192, 14, 9, 0},
              RoomTransitionZone{400, 368, 464, 14, 11, 0}},
-            /* room 11 */ {RoomTransitionZone{0, 16, 112, 14, 10, 1}},
+            /* room 11 */
+            {RoomTransitionZone{0, 16, 112, 14, 10, 1}},
         },
         .active_enemies = {
-            /* room 0 */ {RoomEntitySpawnDef{368, 128, 52711, 0, 0, 0, 53033},
-                          RoomEntitySpawnDef{880, 16, 52743, 0, 0, 0, 53045},
-                          RoomEntitySpawnDef{880, 48, 52743, 0, 0, 0, 53057},
-                          RoomEntitySpawnDef{880, 80, 52743, 0, 0, 0, 53069},
-                          RoomEntitySpawnDef{880, 128, 52743, 0, 0, 0, 53081},
-                          RoomEntitySpawnDef{1008, 16, 52743, 0, 0, 0, 53093},
-                          RoomEntitySpawnDef{1008, 48, 52743, 0, 0, 0, 53105},
-                          RoomEntitySpawnDef{1008, 80, 52743, 0, 0, 0, 53117},
-                          RoomEntitySpawnDef{1008, 128, 52743, 0, 0, 0, 53129},
-                          RoomEntitySpawnDef{1136, 16, 52743, 0, 0, 0, 53141},
-                          RoomEntitySpawnDef{1136, 48, 52743, 0, 0, 0, 53153},
-                          RoomEntitySpawnDef{1136, 80, 52743, 0, 0, 0, 53165},
-                          RoomEntitySpawnDef{1136, 128, 52743, 0, 0, 0, 53177}},
+            /* room 0 */
+            {RoomEntitySpawnDef{368, 128, 52711, 0, 0, 0, 53033},
+            RoomEntitySpawnDef{880, 16, 52743, 0, 0, 0, 53045},
+            RoomEntitySpawnDef{880, 48, 52743, 0, 0, 0, 53057},
+            RoomEntitySpawnDef{880, 80, 52743, 0, 0, 0, 53069},
+            RoomEntitySpawnDef{880, 128, 52743, 0, 0, 0, 53081},
+            RoomEntitySpawnDef{1008, 16, 52743, 0, 0, 0, 53093},
+            RoomEntitySpawnDef{1008, 48, 52743, 0, 0, 0, 53105},
+            RoomEntitySpawnDef{1008, 80, 52743, 0, 0, 0, 53117},
+            RoomEntitySpawnDef{1008, 128, 52743, 0, 0, 0, 53129},
+            RoomEntitySpawnDef{1136, 16, 52743, 0, 0, 0, 53141},
+            RoomEntitySpawnDef{1136, 48, 52743, 0, 0, 0, 53153},
+            RoomEntitySpawnDef{1136, 80, 52743, 0, 0, 0, 53165},
+            RoomEntitySpawnDef{1136, 128, 52743, 0, 0, 0, 53177}},
             /* room 1 */
             {RoomEntitySpawnDef{192, 64, 52743, 0, 0, 0, 53191},
              RoomEntitySpawnDef{112, 560, 52695, 0, 0, 0, 53203},
@@ -1983,15 +2148,18 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{1440, 16, 52807, 256, 0, 0, 54647},
              RoomEntitySpawnDef{1600, 16, 52807, 256, 0, 0, 54659},
              RoomEntitySpawnDef{1760, 16, 52807, 256, 0, 0, 54671}},
-            /* room 10 */ {RoomEntitySpawnDef{128, 96, 52871, 0, 0, 0, 54685}},
+            /* room 10 */
+            {RoomEntitySpawnDef{128, 96, 52871, 0, 0, 0, 54685}},
             /* room 11 */
             {RoomEntitySpawnDef{336, 48, 52887, 0, 0, 0, 54699},
              RoomEntitySpawnDef{328, 48, 52839, 256, 0, 0, 54711},
              RoomEntitySpawnDef{96, 128, 52903, 0, 0, 0, 54723}},
         },
         .special_entities = {
-            /* room 0 */ {RoomEntitySpawnDef{144, 112, 16, 255, 0, 13}},
-            /* room 1 */ {RoomEntitySpawnDef{64, 336, 16, 24414, 24414, 14}},
+            /* room 0 */
+            {RoomEntitySpawnDef{144, 112, 16, 255, 0, 13}},
+            /* room 1 */
+            {RoomEntitySpawnDef{64, 336, 16, 24414, 24414, 14}},
             /* room 2 */
             {RoomEntitySpawnDef{944, 80, 16, 24414, 24414, 14},
              RoomEntitySpawnDef{1, 0, 0, 688, 48, 16},
@@ -2009,7 +2177,8 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomEntitySpawnDef{2, 3, 0, 288, 128, 16},
              RoomEntitySpawnDef{15163, 15420, 14, 2, 4, 0},
              RoomEntitySpawnDef{480, 48, 16, 15163, 15420, 14}},
-            /* room 4 */ {RoomEntitySpawnDef{32, 128, 16, 16961, 17475, 14}},
+            /* room 4 */
+            {RoomEntitySpawnDef{32, 128, 16, 16961, 17475, 14}},
             /* room 5 */
             {RoomEntitySpawnDef{64, 80, 16, 24414, 24414, 14},
              RoomEntitySpawnDef{2, 7, 0, 1952, 80, 16}},
@@ -2024,12 +2193,16 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
             /* room 8 */
             {RoomEntitySpawnDef{944, 48, 16, 24672, 24929, 14},
              RoomEntitySpawnDef{7, 2, 0, 592, 112, 16}},
-            /* room 9 */ {RoomEntitySpawnDef{48, 112, 16, 24672, 24929, 14}},
-            /* room 10 */ {},
-            /* room 11 */ {},
+            /* room 9 */
+            {RoomEntitySpawnDef{48, 112, 16, 24672, 24929, 14}},
+            /* room 10 */
+            {},
+            /* room 11 */
+            {},
         },
         .doorways = {
-            /* room 0 */ {RoomDoorwayDef{144, 112, 16, 255, 0, 0, 13, 1, 1, 0}},
+            /* room 0 */
+            {RoomDoorwayDef{144, 112, 16, 255, 0, 0, 13, 1, 1, 0}},
             /* room 1 */
             {RoomDoorwayDef{64, 336, 16, 94, 95, 24414, 14, 2, 0, 0}},
             /* room 2 */
@@ -2067,8 +2240,10 @@ const std::array<LevelRuntimeData, 15> kLevelDataTable = {
              RoomDoorwayDef{592, 112, 16, 96, 96, 24929, 14, 9, 0, 651}},
             /* room 9 */
             {RoomDoorwayDef{48, 112, 16, 96, 96, 24929, 14, 8, 1, 651}},
-            /* room 10 */ {},
-            /* room 11 */ {},
+            /* room 10 */
+            {},
+            /* room 11 */
+            {},
         },
     },
 };
@@ -2925,10 +3100,11 @@ get_room_doorway_by_index(std::uint16_t level_id, std::uint16_t room_id,
 }
 
 bool is_cavern_room_dark(std::uint16_t level_id, std::uint16_t room_id) {
+  (void)level_id;
   (void)room_id;
-  // Level 1 corresponds to the underground mines and cavern system.
-  // Cavern chambers require the Cavern Lantern [DS:0x08b0] to illuminate.
-  return level_id == 1;
+  // The original DOS game has no dark-room blackout on Level 1 (Skrejgib
+  // Research Base, entered underwater from Level 0 Room 1) or any other level.
+  return false;
 }
 
 } // namespace comic2

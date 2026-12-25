@@ -253,19 +253,19 @@ void complete_pending_room_transition(RuntimeState &state) {
       is_cavern_room_dark(state.current_level, state.current_room);
   update_room_lighting_palette(state);
   state.player.x = align_player_x_to_grid(transition.target_player_x);
+  const std::int16_t player_h =
+      state.player.is_swimming ? 16 : kPlayerHeightPixels;
   const std::int16_t max_y =
       state.room_grid.tile_h > 0
           ? static_cast<std::int16_t>(std::max<std::int32_t>(
                 0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 -
-                       kPlayerHeightPixels))
-          : static_cast<std::int16_t>(kViewportHeightPixels -
-                                      kPlayerHeightPixels);
+                       player_h))
+          : static_cast<std::int16_t>(kViewportHeightPixels - player_h);
   state.player.y =
       std::clamp(state.player.y, static_cast<std::int16_t>(0), max_y);
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
-  state.player.is_swimming = false;
   state.player.is_hover_active = false;
   state.player.drop_through_ticks = 0;
   state.player.can_land_on_platform = true;
@@ -1312,9 +1312,9 @@ void update_progression_state(RuntimeState &state) {
     state.ui.inventory_mask =
         static_cast<std::uint8_t>(state.ui.inventory_mask | 0x02U);
   }
-  if (state.progression.lives_available) {
-    state.ui.active_mode_mask =
-        static_cast<std::uint8_t>(state.ui.active_mode_mask | 0x01U);
+  if (state.progression.lives_available && state.ui.active_mode_mask == 0U) {
+    state.ui.active_mode_mask = static_cast<std::uint8_t>(
+        1U << (state.player.active_action_mode & 0x03U));
   }
   if (state.progression.mode_inventory_mask != 0U) {
     state.ui.inventory_mask =

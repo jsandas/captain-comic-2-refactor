@@ -2641,6 +2641,95 @@ void test_non_physics_dispatch_advances_frame_counter_and_overlay() {
          "physics dispatch tick must not double-decrement overlay_ticks");
 }
 
+void test_progression_state_preserves_selected_tool_bit() {
+  for (std::uint8_t mode = 1U; mode <= 3U; ++mode) {
+    const std::uint8_t expected_bit = static_cast<std::uint8_t>(1U << mode);
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.player.lives = 3U;
+    state.player.pickaxe_equipped = true;
+    state.player.jetpack_equipped = true;
+    state.player.wand_equipped = true;
+    state.player.active_action_mode = mode;
+    state.ui.active_mode_mask = expected_bit;
+
+    comic2::update_progression_state(state);
+    expect(state.ui.active_mode_mask == expected_bit,
+           "update_progression_state must keep only the selected tool bit");
+
+    comic2::handle_input_fallback(state);
+    expect(state.ui.active_mode_mask == expected_bit,
+           "handle_input_fallback must not light Blastola Cola bit 0 when "
+           "another tool is selected");
+  }
+}
+
+void test_underwater_l0r1_to_l1r0_transition_preserves_swim_and_lighting() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 0U;
+  state.current_room = 1U;
+  state.level_data = comic2::get_level_runtime_data(0U);
+  state.player.x = 992;
+  state.player.y = 544;
+  state.player.is_swimming = true;
+  state.player.last_step_dir = 1;
+  state.pending_room_transition = comic2::PendingRoomTransition{
+      .target_room = 0U,
+      .target_player_x = 0,
+      .target_level = std::uint16_t{1U},
+      .target_player_y = std::int16_t{576},
+  };
+  state.flags.level_transition_pending = true;
+
+  for (const char *candidate : {
+           "reference/original",
+           "../reference/original",
+           "../../reference/original",
+       }) {
+    if (std::filesystem::exists(candidate)) {
+      state.assets_root = candidate;
+      break;
+    }
+  }
+  if (state.assets_root.empty()) {
+    state.room_grid.tile_w = 50;
+    state.room_grid.tile_h = 46;
+    state.room_grid.row_pointers.resize(46);
+    state.room_grid.tile_data.assign(50U * 46U, 0x20U);
+    for (std::uint16_t r = 0; r < 46U; ++r) {
+      state.room_grid.row_pointers[r] = static_cast<std::uint16_t>(r * 50U);
+    }
+    std::vector<std::uint8_t> room_bytes;
+    room_bytes.push_back(1);
+    room_bytes.push_back(0);
+    room_bytes.push_back(1);
+    room_bytes.push_back(0);
+    room_bytes.push_back(50);
+    room_bytes.push_back(0);
+    room_bytes.push_back(46);
+    room_bytes.push_back(0);
+    room_bytes.push_back(10);
+    room_bytes.push_back(0);
+    const auto rle =
+        encode_literal_signed_rle(std::vector<std::uint8_t>(50U * 46U, 0x20U));
+    room_bytes.insert(room_bytes.end(), rle.begin(), rle.end());
+    state.room_resource_bytes = std::move(room_bytes);
+  }
+
+  comic2::handle_level_transition(state);
+
+  expect(state.current_level == 1U && state.current_room == 0U,
+         "underwater transition must land in Level 1 Room 0");
+  expect(!state.is_dark_room,
+         "Level 1 (Skrejgib Research Base) must not set is_dark_room");
+  expect(state.palette.loaded &&
+             state.palette.entries != comic2::make_black_palette_mask(),
+         "Level 1 Room 0 palette must not be masked black");
+  expect(state.player.is_swimming,
+         "room transition must preserve is_swimming state underwater");
+  expect(state.player.x == 0 && state.player.y == 576,
+         "underwater transition must spawn player at (0, 576)");
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -2706,4 +2795,6 @@ void run_dispatcher_tests() {
   test_left_edge_fallback_transition_preserves_8px_alignment();
   test_shooting_fireball_underwater_keeps_swim_sprite();
   test_non_physics_dispatch_advances_frame_counter_and_overlay();
+  test_progression_state_preserves_selected_tool_bit();
+  test_underwater_l0r1_to_l1r0_transition_preserves_swim_and_lighting();
 }

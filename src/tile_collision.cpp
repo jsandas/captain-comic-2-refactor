@@ -36,7 +36,29 @@ bool try_apply_tile_trigger(RuntimeState &state, const TileTriggerRange &range,
   if (!replacement.has_value()) {
     return false;
   }
-  set_tile_at_pixels(state.room_grid, probe_x, probe_y, *replacement);
+  const std::int16_t aligned_x = static_cast<std::int16_t>(probe_x & ~0x0F);
+  const std::int16_t aligned_y = static_cast<std::int16_t>(probe_y & ~0x0F);
+  set_tile_at_pixels(state.room_grid, aligned_x, aligned_y, *replacement);
+
+  const bool already_active = std::any_of(
+      state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
+      [aligned_x, aligned_y](const TransientTileEffect &slot) {
+        return slot.type != 0U && slot.x == aligned_x && slot.y == aligned_y;
+      });
+  if (!already_active) {
+    const auto free_it = std::find_if(
+        state.transient_tile_effects.begin(),
+        state.transient_tile_effects.end(),
+        [](const TransientTileEffect &slot) { return slot.type == 0U; });
+    if (free_it != state.transient_tile_effects.end()) {
+      free_it->type = 1U;
+      free_it->replacement_tile = *replacement;
+      free_it->frame = 0U;
+      free_it->x = aligned_x;
+      free_it->y = aligned_y;
+      queue_audio_event(state, AudioEvent::TransientBreak);
+    }
+  }
   return true;
 }
 
@@ -228,8 +250,8 @@ FloorCollisionResult check_floor_collision(RuntimeState &state,
     if (tile_id <= threshold) {
       result.hit = true;
       if (trigger_arm >= 1U && state.level_data != nullptr) {
-        try_apply_tile_trigger(state, state.level_data->touch_trigger, px, py,
-                               tile_id);
+        try_apply_tile_trigger(state, state.level_data->projectile_trigger, px,
+                               py, tile_id);
       }
     }
     if (trigger_arm >= 2U && state.level_data != nullptr) {

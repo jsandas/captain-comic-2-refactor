@@ -122,7 +122,7 @@ void step_horizontal_momentum(RuntimeState &state,
   }
 }
 
-void allocate_transient_effect(RuntimeState &state, std::uint8_t type,
+bool allocate_transient_effect(RuntimeState &state, std::uint8_t type,
                                std::uint8_t replacement_tile, std::int16_t x,
                                std::int16_t y) {
   const bool already_active = std::any_of(
@@ -131,7 +131,7 @@ void allocate_transient_effect(RuntimeState &state, std::uint8_t type,
         return slot.type != 0U && slot.x == x && slot.y == y;
       });
   if (already_active) {
-    return;
+    return false;
   }
   const auto free_it = std::find_if(
       state.transient_tile_effects.begin(), state.transient_tile_effects.end(),
@@ -142,7 +142,9 @@ void allocate_transient_effect(RuntimeState &state, std::uint8_t type,
     free_it->frame = 0U;
     free_it->x = x;
     free_it->y = y;
+    return true;
   }
+  return false;
 }
 
 bool player_owns_action_mode(const PlayerState &player, std::uint8_t mode) {
@@ -1043,8 +1045,12 @@ void step_wand_action_lock(RuntimeState &state) {
       const auto replacement =
           evaluate_tile_trigger(state.level_data->touch_trigger, *tile);
       if (replacement.has_value()) {
-        allocate_transient_effect(state, /*type=*/1U, *replacement, tx, ty);
-        queue_audio_event(state, AudioEvent::TransientBreak);
+        const std::int16_t aligned_tx = static_cast<std::int16_t>(tx & ~0x0F);
+        const std::int16_t aligned_ty = static_cast<std::int16_t>(ty & ~0x0F);
+        if (allocate_transient_effect(state, /*type=*/1U, *replacement,
+                                      aligned_tx, aligned_ty)) {
+          queue_audio_event(state, AudioEvent::TransientBreak);
+        }
       }
     }
   }

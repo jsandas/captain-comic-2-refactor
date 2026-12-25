@@ -1176,15 +1176,15 @@ void hud_update_mode_icons(EgaPlanarSurface &surface,
       state.player.active_mode_effect != 0U) {
     static const auto kSelectedBar = make_8x15_mode_bar_image(true);
     static const auto kUnselectedBar = make_8x15_mode_bar_image(false);
-    const bool has_explicit_mode = state.ui.active_mode_mask != 0U ||
-                                   state.player.active_mode_effect != 0U;
+    const std::uint8_t explicit_mask = static_cast<std::uint8_t>(
+        (state.ui.active_mode_mask | state.player.active_mode_effect) & 0x0FU);
+    const std::uint8_t effective_mask =
+        explicit_mask != 0U
+            ? explicit_mask
+            : static_cast<std::uint8_t>(
+                  1U << (state.player.active_action_mode & 0x03U));
     for (std::size_t row = 0; row < 4U; ++row) {
-      const bool row_selected =
-          has_explicit_mode
-              ? (((state.ui.active_mode_mask & (1U << row)) != 0U) ||
-                 (state.player.active_mode_effect ==
-                  static_cast<std::uint8_t>(row + 1U)))
-              : (row == 0U);
+      const bool row_selected = (effective_mask & (1U << row)) != 0U;
       const auto &bar = row_selected ? kSelectedBar : kUnselectedBar;
       if (can_blit_opaque_image(surface, kBarX, kRowY[row], bar)) {
         gfx_rle_blit_opaque_4plane(surface, kBarX, kRowY[row], bar);
