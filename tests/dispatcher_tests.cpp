@@ -3194,7 +3194,7 @@ void test_npc_and_sign_contact_dialogs_freeze_advance_and_dismiss() {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.current_level = 1U;
     state.current_room = 6U;
-    state.room_grid = make_floor_grid(20U, 12U, 8U);
+    state.room_grid = make_floor_grid(20U, 12U, 7U);
     state.level_script_bytes = make_script_bytes(10U);
     if (!assets_root.empty()) {
       comic2::load_room_tilemap_from_asset_root(state, assets_root, 1U, 6U);
