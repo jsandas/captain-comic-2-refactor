@@ -43,6 +43,9 @@ jobs:
       
       - name: Check code formatting
         run: |
+          echo "Checking code formatting with clang-format..."
+          echo "Version:"
+          clang-format --version
           # Find all C++ files and check if they match clang-format style
           find src include tests \
             \( -name "*.cpp" -o -name "*.hpp" -o -name "*.cc" -o -name "*.h" \) \
