@@ -422,6 +422,10 @@ struct UiState {
   std::uint8_t joystick_calibration_step = 0;
   std::uint8_t gameplay_ui_pre_blit_ticks = 0;
   bool gameplay_initial_spawn_pending = false;
+  bool gameplay_paused = false;
+  bool quit_save_prompt_active = false;
+  std::uint16_t quit_earned_medals = 0;
+  std::uint16_t quit_medal_delta = 0;
 };
 
 struct RuntimeState {

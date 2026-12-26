@@ -1407,10 +1407,10 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
   hud_update_mode_icons(surface, state);
 }
 
-void ui_render_option_list(EgaPlanarSurface &surface,
-                           const RuntimeState &state) {
-  // Authentic DOS Game Selection / Player Save Slot screen
-  // (ui_draw_menu_frame at 1000:5f86 & ui_render_option_list at 1000:606b):
+namespace {
+
+void draw_dos_menu_frame(EgaPlanarSurface &surface) {
+  // Authentic DOS Game Selection frame from ui_draw_menu_frame (1000:5f86):
   surface.clear(0x00U);
 
   // Header strings above border box in color 0x07
@@ -1434,6 +1434,142 @@ void ui_render_option_list(EgaPlanarSurface &surface,
     blit_char(surface, col * 8, 192, ';', 0x09U);
   }
   blit_char(surface, 312, 192, '<', 0x09U);
+}
+
+std::size_t active_player_award_slot(const RuntimeState &state) {
+  if (state.ui.active_player_slot > 0U && state.ui.active_player_slot <= 5U) {
+    return static_cast<std::size_t>(state.ui.active_player_slot - 1U);
+  }
+  return 0U;
+}
+
+} // namespace
+
+std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
+  // Exact 1000:63AE..6474 medal/award count calculation.
+  // Note: MappedObject12 stores raw 12-byte CS:0x0AF0 records where
+  //   +0x08 (world_x) = SEG_STACK sprite pointer
+  //   +0x0A (world_y) = flags word (bits 8..11 = pickup handler ID)
+  std::uint16_t count = state.player.firepower;
+  auto is_rec_collected = [&](std::size_t rec_idx) -> bool {
+    if (rec_idx >= state.mapped_objects.size()) {
+      return false;
+    }
+    return (state.mapped_objects[rec_idx].world_y & 0x0F00U) == 0U;
+  };
+  auto is_rec_73_boots_collected = [&]() -> bool {
+    if (73U >= state.mapped_objects.size()) {
+      return false;
+    }
+    const auto &rec = state.mapped_objects[73U];
+    return (rec.world_y & 0x0F00U) == 0U && rec.world_x == 0xB094U;
+  };
+
+  if (is_rec_collected(38U) || (state.player.key_mask & (1U << 0U)) != 0U) {
+    ++count; // 0x0CB8: Green Base Key
+  }
+  if (is_rec_collected(91U) || (state.player.key_mask & (1U << 1U)) != 0U) {
+    ++count; // 0x0F34: Blue Mines Key
+  }
+  if (is_rec_collected(100U) || (state.player.key_mask & (1U << 3U)) != 0U) {
+    ++count; // 0x0FA0: Yellow Temple Key
+  }
+  if (is_rec_collected(123U)) {
+    ++count; // 0x10B4: Magic Crystal
+  }
+  if (is_rec_collected(148U)) {
+    ++count; // 0x11E0: Techno Crystal
+  }
+  if (is_rec_collected(164U)) {
+    ++count; // 0x12A0: Ice Crystal
+  }
+  if (is_rec_collected(175U)) {
+    ++count; // 0x1324: Nature Crystal
+  }
+  if (is_rec_collected(214U)) {
+    ++count; // 0x14F8: Time Crystal
+  }
+  if (is_rec_collected(222U)) {
+    ++count; // 0x1558: Dreams Crystal
+  }
+  if (is_rec_collected(110U) || state.player.corkscrew_equipped) {
+    ++count; // 0x1018: Corkscrew
+  }
+  if (is_rec_collected(168U) || state.player.ice_cleats_equipped) {
+    ++count; // 0x12D0: Snow Boots / Ice Cleats
+  }
+  if (is_rec_73_boots_collected() || state.player.boots_equipped) {
+    ++count; // 0x0E5C: Jumping Boots (transformed from 0xA142 -> 0xB094)
+  }
+  if (state.player.jetpack_equipped) {
+    ++count; // DS:0x021E == 1: Jetpack
+  }
+  if (state.story_script_progress >= 4U) {
+    ++count; // DS:0x0220 >= 4: story milestone
+  }
+  if (is_rec_collected(161U) || state.player.pinwheel_equipped) {
+    ++count; // 0x127C: Pinwheel
+  }
+  if (is_rec_collected(93U) || (state.player.key_mask & (1U << 2U)) != 0U) {
+    ++count; // 0x0F4C: Green Skull Key
+  }
+  if (is_rec_collected(191U) || (state.player.key_mask & (1U << 7U)) != 0U) {
+    ++count; // 0x13E4: Yellow Time Machine Key
+  }
+  if (is_rec_collected(207U) || (state.player.key_mask & (1U << 9U)) != 0U) {
+    ++count; // 0x14A4: Teddy Bear
+  }
+  if (state.player.pickaxe_equipped) {
+    ++count; // DS:0x021D == 1: Pickaxe
+  }
+  return count;
+}
+
+void ui_render_quit_save_prompt(EgaPlanarSurface &surface,
+                                const RuntimeState &state) {
+  // Authentic DOS "DO YOU WISH SAVE YOUR PROGRESS?" screen (1000:6477..6544):
+  draw_dos_menu_frame(surface);
+
+  if (state.ui.quit_medal_delta > 0U) {
+    blit_string(surface, 64, 40, "YOU HAVE EARNED ", 0x0EU);
+    if (state.ui.quit_medal_delta == 1U) {
+      blit_string(surface, 192, 40, "A MEDAL!!   ", 0x0EU);
+    } else {
+      const std::uint16_t shown =
+          std::min<std::uint16_t>(state.ui.quit_medal_delta, 9U);
+      blit_char(surface, 192, 40, static_cast<char>('0' + shown), 0x0EU);
+      blit_string(surface, 200, 40, " MEDALS!   ", 0x0EU);
+    }
+  }
+
+  blit_string(surface, 40, 56, "DO YOU WISH SAVE YOUR PROGRESS?", 0x07U);
+
+  static constexpr std::array<const char *, 2> kSaveOptions = {
+      "       SAVE GAME ",
+      "      DO NOT SAVE",
+  };
+  const auto &menu_sprites = get_embedded_menu_sprites();
+  const std::size_t selected = state.ui.save_option_index == 1U ? 1U : 0U;
+  for (std::size_t i = 0; i < kSaveOptions.size(); ++i) {
+    const std::int32_t row_y = static_cast<std::int32_t>(80U + i * 16U);
+    const bool is_selected = (i == selected);
+    blit_string(surface, 72, row_y, kSaveOptions[i],
+                is_selected ? 0x0AU : 0x07U);
+    if (is_selected) {
+      if (menu_sprites.size() >= 3U) {
+        gfx_blit_masked_sprite(surface, 56, row_y - 4, menu_sprites[2]);
+      } else {
+        blit_char(surface, 56, row_y, '+', 0x0FU);
+      }
+    }
+  }
+}
+
+void ui_render_option_list(EgaPlanarSurface &surface,
+                           const RuntimeState &state) {
+  // Authentic DOS Game Selection / Player Save Slot screen
+  // (ui_draw_menu_frame at 1000:5f86 & ui_render_option_list at 1000:606b):
+  draw_dos_menu_frame(surface);
 
   // Column header inside box
   blit_string(surface, 64, 32, "PLAYER         AWARDS", 0x07U);
@@ -2462,6 +2598,15 @@ bool transition_game_lifecycle(RuntimeState &state,
     queue_audio_event(state, AudioEvent::StartupChime);
     break;
   case GameLifecycleState::Menu:
+    state.ui.gameplay_paused = false;
+    state.ui.quit_save_prompt_active = false;
+    state.ui.modal_active = false;
+    state.ui.modal_prompt.clear();
+    state.ui.modal_lines.clear();
+    state.ui.modal_width_cells = 0U;
+    state.ui.modal_height_cells = 0U;
+    state.ui.npc_dialog_active = false;
+    state.transition_state.player_frozen = false;
     state.ui.menu_state = MenuState::GameSelect;
     state.ui.selected_option_index = 0;
     queue_audio_event(state, AudioEvent::MenuTheme);
@@ -2479,6 +2624,10 @@ bool transition_game_lifecycle(RuntimeState &state,
     }
     break;
   case GameLifecycleState::Gameplay:
+    state.ui.gameplay_paused = false;
+    state.ui.quit_save_prompt_active = false;
+    state.ui.quit_earned_medals = 0U;
+    state.ui.quit_medal_delta = 0U;
     if (state.ui.lifecycle_state == GameLifecycleState::Menu) {
       // Authentic post-menu selection sound stop (1000:5EEA: mov AX, 3; int 3)
       // and room-entry fuel top-up to 25 (1000:2286..2292).
@@ -2521,6 +2670,20 @@ bool transition_game_lifecycle(RuntimeState &state,
     state.flags.room_event_triggered = false;
     break;
   case GameLifecycleState::Save: {
+    if (state.ui.quit_save_prompt_active) {
+      // Authentic DOS quit-to-menu save prompt (1000:63AB..64F2): do NOT write
+      // to disk until the player explicitly confirms "SAVE GAME".
+      state.ui.save_option_index = 0U;
+      state.ui.modal_active = false;
+      state.ui.modal_prompt.clear();
+      state.ui.modal_lines.clear();
+      state.ui.modal_width_cells = 0U;
+      state.ui.modal_height_cells = 0U;
+      state.ui.room_event_modal_active = false;
+      state.ui.npc_dialog_active = false;
+      state.transition_state.player_frozen = false;
+      break;
+    }
     // Perform authentic snapshot serialization and award computation
     state.ui.save_option_index = 0U;
     const std::size_t award_slot =
@@ -2916,6 +3079,44 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
     return true;
 
   case GameLifecycleState::Gameplay: {
+    if (state.ui.gameplay_paused) {
+      const bool esc_pressed =
+          (input.last_dos_scancode == 0x01U) ||
+          (!input.sdl_keyboard_active && input.pause_pressed);
+      const bool quit_pressed = (input.last_dos_scancode == 0x10U);
+      if (quit_pressed) {
+        state.ui.gameplay_paused = false;
+        state.ui.modal_active = false;
+        state.ui.modal_prompt.clear();
+        state.ui.modal_lines.clear();
+        state.ui.modal_width_cells = 0U;
+        state.ui.modal_height_cells = 0U;
+
+        const std::uint16_t earned = compute_dos_medal_count(state);
+        const std::size_t slot_idx = active_player_award_slot(state);
+        const std::uint16_t saved_awards =
+            state.dos_config.player_awards[slot_idx];
+        const std::uint16_t delta =
+            earned > saved_awards
+                ? static_cast<std::uint16_t>(earned - saved_awards)
+                : 0U;
+        state.ui.quit_save_prompt_active = true;
+        state.ui.quit_earned_medals = earned;
+        state.ui.quit_medal_delta = delta;
+        state.ui.save_option_index = 0U;
+        return transition_game_lifecycle(state, GameLifecycleState::Save);
+      }
+      if (esc_pressed) {
+        state.ui.gameplay_paused = false;
+        state.ui.modal_active = false;
+        state.ui.modal_prompt.clear();
+        state.ui.modal_lines.clear();
+        state.ui.modal_width_cells = 0U;
+        state.ui.modal_height_cells = 0U;
+      }
+      return true;
+    }
+
     auto should_transition_to_save = [](const RuntimeState &s) {
       return s.flags.room_event_triggered || s.ui.room_event_modal_active ||
              s.ui.pending_event_message == "Room Event Triggered" ||
@@ -2935,6 +3136,29 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       state.ui.gameplay_initial_spawn_pending = false;
       return true;
     }
+
+    {
+      const bool can_pause =
+          !state.ui.npc_dialog_active && !state.door_animation.active() &&
+          !state.transition_state.active &&
+          state.player.death_freeze_ticks == 0U && !state.ui.modal_active;
+      const bool esc_pressed =
+          (input.last_dos_scancode == 0x01U) ||
+          (!input.sdl_keyboard_active && input.pause_pressed);
+      if (can_pause && esc_pressed) {
+        state.ui.gameplay_paused = true;
+        state.ui.modal_active = true;
+        state.ui.modal_prompt = "   GAME PAUSED   \nPRESS (Q) TO QUIT";
+        state.ui.modal_width_cells = 19U;
+        state.ui.modal_height_cells = 4U;
+        state.ui.modal_lines = {"   GAME PAUSED   ", "PRESS (Q) TO QUIT"};
+        state.ui.modal_game_over = false;
+        state.ui.level_complete_modal = false;
+        state.ui.room_event_modal_active = false;
+        queue_audio_event(state, AudioEvent::ModalPrompt);
+        return true;
+      }
+    }
     if (dispatcher != nullptr) {
       state.input = input;
       dispatcher->run_tick(state);
@@ -2952,6 +3176,61 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
   }
 
   case GameLifecycleState::Save:
+    if (state.ui.quit_save_prompt_active) {
+      const bool move_up =
+          input.sdl_keyboard_active
+              ? (input.last_dos_scancode == 0x48U ||
+                 input.last_dos_scancode == state.key_bindings.up)
+              : (input.up_pressed || input.left_pressed);
+      const bool move_down =
+          input.sdl_keyboard_active
+              ? (input.last_dos_scancode == 0x50U ||
+                 input.last_dos_scancode == state.key_bindings.down)
+              : (input.down_pressed || input.right_pressed);
+      const bool cancel =
+          input.sdl_keyboard_active
+              ? (input.last_dos_scancode == 0x01U)
+              : input.pause_pressed;
+      const bool confirm =
+          input.sdl_keyboard_active
+              ? (input.last_dos_scancode == 0x1CU ||
+                 input.last_dos_scancode == 0x39U ||
+                 input.last_dos_scancode == 0x52U ||
+                 input.last_dos_scancode == state.key_bindings.jump ||
+                 input.last_dos_scancode == state.key_bindings.fire)
+              : (input.jump_pressed || input.fire_pressed);
+
+      if (move_up) {
+        state.ui.save_option_index = 0U;
+      } else if (move_down) {
+        state.ui.save_option_index = 1U;
+      }
+      if (cancel) {
+        state.ui.quit_save_prompt_active = false;
+        state.ui.player_slot_menu_active = true;
+        return transition_game_lifecycle(state, GameLifecycleState::Menu);
+      }
+      if (confirm) {
+        if (state.ui.save_option_index == 0U) {
+          const std::size_t slot_idx = active_player_award_slot(state);
+          state.dos_config.player_awards[slot_idx] =
+              state.ui.quit_earned_medals;
+          state.dos_config.records[4U + slot_idx] =
+              state.ui.quit_earned_medals;
+          savegame_write_snapshot(state, state.saved_snapshot_bytes);
+          if (!state.ui.persistence_dir.empty()) {
+            std::filesystem::create_directories(state.ui.persistence_dir);
+            savegame_write_slot_file(state, state.ui.persistence_dir,
+                                     state.ui.active_player_slot);
+            cfg_save_options_file(state, state.ui.persistence_dir / "FR.CFG");
+          }
+        }
+        state.ui.quit_save_prompt_active = false;
+        state.ui.player_slot_menu_active = true;
+        return transition_game_lifecycle(state, GameLifecycleState::Menu);
+      }
+      return true;
+    }
     if (input.left_pressed || input.right_pressed || input.down_pressed) {
       state.ui.save_option_index = (state.ui.save_option_index == 0U) ? 1U : 0U;
     }
@@ -3026,6 +3305,12 @@ void render_game_lifecycle_frame(EgaPlanarSurface &surface,
     render_bootstrap_surface(surface, state);
     break;
   case GameLifecycleState::Save:
+    if (state.ui.quit_save_prompt_active) {
+      load_ega_palette_table(state, make_default_ega_palette());
+      ui_render_quit_save_prompt(surface, state);
+      render_debug_overlay(surface, state);
+      break;
+    }
     render_bootstrap_surface(surface, state);
     ui_render_modal_prompt(surface, state);
     break;

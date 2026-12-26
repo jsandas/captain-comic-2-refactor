@@ -1061,7 +1061,6 @@ bool poll_bootstrap_input(RuntimeState &state) {
         !(state.cheats.debug_enabled &&
           state.cheats.active_prompt != CheatPromptKind::None)) {
       if (!state.ui.lifecycle_enabled ||
-          state.ui.lifecycle_state == GameLifecycleState::Gameplay ||
           (state.ui.lifecycle_state == GameLifecycleState::Menu &&
            !state.ui.retire_player_mode && !state.ui.editing_player_name &&
            !state.ui.key_rebinding_active)) {
@@ -1500,7 +1499,7 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
         const bool was_gameplay =
             (state.ui.lifecycle_state == GameLifecycleState::Gameplay);
         const bool will_dispatch_tick =
-            was_gameplay &&
+            was_gameplay && !state.ui.gameplay_paused &&
             !(state.flags.room_event_triggered ||
               state.ui.room_event_modal_active ||
               state.ui.pending_event_message == "Room Event Triggered" ||
@@ -1532,7 +1531,7 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
     summary.max_frame_time_us = std::max(summary.max_frame_time_us,
                                          static_cast<std::uint64_t>(tick_us));
 
-    if (!cheat_paused_skip) {
+    if (!cheat_paused_skip && !state.ui.gameplay_paused) {
       // Two 18.2 Hz PIT ticks elapse per ~110 ms game frame.
       state.palette.cycle_ticks += 2U;
     }

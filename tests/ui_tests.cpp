@@ -1812,6 +1812,231 @@ void test_hud_mode_indicator_lights_only_selected_tool() {
   }
 }
 
+void test_esc_pause_and_q_quit_save_prompt_flow() {
+  const auto temp_dir =
+      std::filesystem::temp_directory_path() / "test_comic2_esc_pause_quit";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir);
+
+  auto make_gameplay_state = [&]() {
+    comic2::RuntimeState s = comic2::make_default_runtime_state();
+    s.ui.lifecycle_enabled = true;
+    s.ui.lifecycle_state = comic2::GameLifecycleState::Gameplay;
+    s.ui.persistence_dir = temp_dir;
+    s.ui.active_player_slot = 1U;
+    s.dos_config.player_count = 1U;
+    s.dos_config.player_names[0] = "COMIC";
+    s.dos_config.player_awards[0] = 1U;
+    s.dos_config.records[4] = 1U;
+    s.player.firepower = 2U;
+    s.player.pickaxe_equipped = true;
+    s.player.key_mask = 1U; // Green Base Key
+    s.mapped_objects.resize(250U);
+    for (auto &rec : s.mapped_objects) {
+      rec.world_y = 0x0F00U; // mark uncollected
+    }
+    s.player.x = 128;
+    s.player.y = 96;
+    s.player.is_physics_active = true;
+    return s;
+  };
+
+  comic2::GameDispatcher dispatcher = comic2::make_default_game_dispatcher();
+
+  // 1. Medal calculation matches 1000:63AE..6474
+  {
+    auto s = make_gameplay_state();
+    expect(comic2::compute_dos_medal_count(s) == 4U,
+           "Medal count should be firepower(2) + pickaxe(1) + key0(1) = 4");
+    s.mapped_objects[123].world_y = 0x0080U; // Magic crystal collected
+    s.mapped_objects[73].world_x = 0xB094U;  // Jumping boots transformed
+    s.mapped_objects[73].world_y = 0x0080U;  // Jumping boots collected
+    s.story_script_progress = 4U;
+    s.player.jetpack_equipped = true;
+    expect(comic2::compute_dos_medal_count(s) == 8U,
+           "Medal count should include crystals, boots, jetpack, and progress");
+  }
+
+  // 2. ESC pauses gameplay, plays ModalPrompt, freezes dispatcher, ESC resumes
+  {
+    auto s = make_gameplay_state();
+    const std::uint8_t initial_fc = s.player.frame_counter;
+    comic2::InputState esc{};
+    esc.sdl_keyboard_active = true;
+    esc.any_key_pressed = true;
+    esc.last_dos_scancode = 0x01U;
+
+    expect(comic2::update_game_lifecycle(s, esc, &dispatcher),
+           "ESC in gameplay must keep game running");
+    expect(s.ui.gameplay_paused && s.ui.modal_active,
+           "ESC must pause gameplay and show pause modal");
+    expect(s.ui.modal_prompt == "   GAME PAUSED   \nPRESS (Q) TO QUIT",
+           "Pause modal text must match DOS DS:0x962C");
+    expect(s.ui.modal_width_cells == 19U && s.ui.modal_height_cells == 4U,
+           "Pause modal size must match DOS 19x4 box");
+    expect(!s.audio.pending_events.empty() &&
+               s.audio.pending_events.back() == comic2::AudioEvent::ModalPrompt,
+           "Pause must queue AudioEvent::ModalPrompt (DS:0xAAC0)");
+
+    // Non-ESC / non-Q key while paused keeps game paused and frozen
+    comic2::InputState other{};
+    other.sdl_keyboard_active = true;
+    other.any_key_pressed = true;
+    other.right_pressed = true;
+    other.last_dos_scancode = 0x4DU;
+    comic2::update_game_lifecycle(s, other, &dispatcher);
+    expect(s.ui.gameplay_paused && s.player.frame_counter == initial_fc,
+           "Movement keys while paused must not advance gameplay");
+
+    // ESC resumes gameplay without ticking on the unpause frame
+    comic2::update_game_lifecycle(s, esc, &dispatcher);
+    expect(!s.ui.gameplay_paused && !s.ui.modal_active &&
+               s.player.frame_counter == initial_fc,
+           "ESC while paused must resume gameplay");
+  }
+
+  // 3. ESC -> Q -> DO NOT SAVE does not write disk and returns to Menu
+  {
+    auto s = make_gameplay_state();
+    // Seed FR.CFG on disk just like ui_enter_new_player does (1000:5E6D reloads
+    // FR.CFG when returning to the Game Selection menu).
+    expect(comic2::cfg_save_options_file(s, temp_dir / "FR.CFG"),
+           "Seeding initial FR.CFG must succeed");
+    const auto initial_cfg_bytes =
+        comic2::load_file_bytes(temp_dir / "FR.CFG");
+    expect(initial_cfg_bytes.has_value(), "Seeded FR.CFG must be readable");
+
+    comic2::InputState esc{};
+    esc.sdl_keyboard_active = true;
+    esc.any_key_pressed = true;
+    esc.last_dos_scancode = 0x01U;
+    comic2::InputState press_q{};
+    press_q.sdl_keyboard_active = true;
+    press_q.any_key_pressed = true;
+    press_q.last_dos_scancode = 0x10U;
+
+    comic2::update_game_lifecycle(s, esc, &dispatcher);
+    comic2::update_game_lifecycle(s, press_q, &dispatcher);
+    expect(s.ui.lifecycle_state == comic2::GameLifecycleState::Save &&
+               s.ui.quit_save_prompt_active && !s.ui.gameplay_paused,
+           "Q from pause must enter quit save prompt");
+    expect(s.ui.quit_earned_medals == 4U && s.ui.quit_medal_delta == 3U,
+           "Quit save prompt must compute earned medals and delta");
+    expect(s.ui.save_option_index == 0U,
+           "Default quit save selection must be SAVE GAME (0)");
+    expect(!std::filesystem::exists(temp_dir / "GAME.001"),
+           "Entering quit save prompt must NOT write GAME.001 yet");
+    expect(comic2::load_file_bytes(temp_dir / "FR.CFG") == initial_cfg_bytes,
+           "Entering quit save prompt must NOT modify FR.CFG");
+
+    // Render quit save prompt and verify border (0x09), medal banner (0x0E),
+    // text (0x07), and selected highlight (0x0A) are present.
+    comic2::EgaPlanarSurface surface(320, 200);
+    comic2::render_game_lifecycle_frame(surface, s);
+    bool saw_border = false, saw_medal = false, saw_text = false,
+         saw_sel = false;
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        const std::size_t xb = x / 8U;
+        const std::uint8_t bit = static_cast<std::uint8_t>(7U - (x % 8U));
+        std::uint8_t c = 0U;
+        for (std::size_t p = 0; p < 4U; ++p) {
+          c |= static_cast<std::uint8_t>(
+              ((surface.get_plane_byte(p, xb, y) >> bit) & 1U) << p);
+        }
+        saw_border = saw_border || (c == 0x09U);
+        saw_medal = saw_medal || (c == 0x0EU);
+        saw_text = saw_text || (c == 0x07U);
+        saw_sel = saw_sel || (c == 0x0AU);
+      }
+    }
+    expect(saw_border && saw_medal && saw_text && saw_sel,
+           "Quit save prompt must render border, medal banner, text, and "
+           "selected option");
+
+    // Down selects DO NOT SAVE (1), Enter returns to Menu without writing
+    comic2::InputState down{};
+    down.sdl_keyboard_active = true;
+    down.any_key_pressed = true;
+    down.last_dos_scancode = 0x50U;
+    comic2::update_game_lifecycle(s, down, &dispatcher);
+    expect(s.ui.save_option_index == 1U,
+           "Down must select DO NOT SAVE (1)");
+
+    comic2::InputState enter{};
+    enter.sdl_keyboard_active = true;
+    enter.any_key_pressed = true;
+    enter.last_dos_scancode = 0x1CU;
+    comic2::update_game_lifecycle(s, enter, &dispatcher);
+    expect(s.ui.lifecycle_state == comic2::GameLifecycleState::Menu &&
+               s.ui.player_slot_menu_active && !s.ui.quit_save_prompt_active,
+           "DO NOT SAVE must return to Game Selection menu");
+    expect(s.dos_config.player_awards[0] == 1U,
+           "DO NOT SAVE must not update player_awards");
+    expect(!std::filesystem::exists(temp_dir / "GAME.001"),
+           "DO NOT SAVE must not write GAME.001");
+    expect(comic2::load_file_bytes(temp_dir / "FR.CFG") == initial_cfg_bytes,
+           "DO NOT SAVE must not modify FR.CFG");
+  }
+
+  // 4. ESC -> Q -> ESC cancels without saving and returns to Menu
+  {
+    auto s = make_gameplay_state();
+    comic2::InputState esc{};
+    esc.sdl_keyboard_active = true;
+    esc.any_key_pressed = true;
+    esc.last_dos_scancode = 0x01U;
+    comic2::InputState press_q{};
+    press_q.sdl_keyboard_active = true;
+    press_q.any_key_pressed = true;
+    press_q.last_dos_scancode = 0x10U;
+
+    comic2::update_game_lifecycle(s, esc, &dispatcher);
+    comic2::update_game_lifecycle(s, press_q, &dispatcher);
+    comic2::update_game_lifecycle(s, esc, &dispatcher);
+    expect(s.ui.lifecycle_state == comic2::GameLifecycleState::Menu &&
+               s.ui.player_slot_menu_active && !s.ui.quit_save_prompt_active,
+           "ESC in quit save prompt must return to Menu without saving");
+    expect(!std::filesystem::exists(temp_dir / "GAME.001"),
+           "ESC cancel must not write GAME.001");
+  }
+
+  // 5. ESC -> Q -> SAVE GAME updates awards, persists files, returns to Menu
+  {
+    auto s = make_gameplay_state();
+    comic2::InputState esc{};
+    esc.sdl_keyboard_active = true;
+    esc.any_key_pressed = true;
+    esc.last_dos_scancode = 0x01U;
+    comic2::InputState press_q{};
+    press_q.sdl_keyboard_active = true;
+    press_q.any_key_pressed = true;
+    press_q.last_dos_scancode = 0x10U;
+    comic2::InputState enter{};
+    enter.sdl_keyboard_active = true;
+    enter.any_key_pressed = true;
+    enter.last_dos_scancode = 0x1CU;
+
+    comic2::update_game_lifecycle(s, esc, &dispatcher);
+    comic2::update_game_lifecycle(s, press_q, &dispatcher);
+    comic2::update_game_lifecycle(s, enter, &dispatcher);
+    expect(s.ui.lifecycle_state == comic2::GameLifecycleState::Menu &&
+               s.ui.player_slot_menu_active && !s.ui.quit_save_prompt_active,
+           "SAVE GAME must return to Game Selection menu");
+    expect(s.dos_config.player_awards[0] == 4U &&
+               s.dos_config.records[4] == 4U,
+           "SAVE GAME must update player_awards and records[4]");
+    expect(std::filesystem::exists(temp_dir / "GAME.001") &&
+               std::filesystem::exists(temp_dir / "FR.CFG"),
+           "SAVE GAME must write GAME.001 and FR.CFG");
+    expect(!s.audio.pending_events.empty() &&
+               s.audio.pending_events.back() == comic2::AudioEvent::MenuTheme,
+           "Returning to Menu must queue AudioEvent::MenuTheme");
+  }
+
+  std::filesystem::remove_all(temp_dir);
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -1846,4 +2071,5 @@ void run_ui_tests() {
   test_authentic_game_entry_spawn_checkpoints();
   test_hud_key_icon_and_door_lock_ptr_mapping();
   test_hud_mode_indicator_lights_only_selected_tool();
+  test_esc_pause_and_q_quit_save_prompt_flow();
 }

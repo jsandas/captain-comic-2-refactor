@@ -1777,8 +1777,10 @@ ProjectileCombatResult apply_projectile_entity_collisions(RuntimeState &state) {
         continue;
       }
 
+      const bool authentic = is_authentic_monster_slot(state, slot);
       const auto behavior = slot.behavior_state & 0x000F;
-      if (behavior == kBehaviorGem || behavior == kBehaviorPowerup) {
+      if (!authentic &&
+          (behavior == kBehaviorGem || behavior == kBehaviorPowerup)) {
         continue;
       }
 

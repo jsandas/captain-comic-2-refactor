@@ -24,6 +24,9 @@ void ui_draw_framed_text_box_and_text(EgaPlanarSurface &surface,
                                       std::uint8_t text_color = 0x07U);
 void ui_render_modal_prompt(EgaPlanarSurface &surface,
                             const RuntimeState &state);
+std::uint16_t compute_dos_medal_count(const RuntimeState &state);
+void ui_render_quit_save_prompt(EgaPlanarSurface &surface,
+                                const RuntimeState &state);
 void ui_render_option_list(EgaPlanarSurface &surface,
                            const RuntimeState &state);
 void ui_render_game_selection_panel(EgaPlanarSurface &surface,
