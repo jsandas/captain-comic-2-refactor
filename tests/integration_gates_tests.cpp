@@ -2050,9 +2050,9 @@ void test_gate_14b_cavern_lantern_and_palette_darkness() {
            "Gate 14-B: re-equipping lantern must restore visibility "
            "immediately");
 
-    // Level detection: level 1 cavern detection
-    expect(comic2::is_cavern_room_dark(1, 0),
-           "Gate 14-B: Level 1 rooms must be recognized as cavern dark rooms");
+    // Level detection: Level 1 (Skrejgib Research Base) is not masked dark.
+    expect(!comic2::is_cavern_room_dark(1, 0),
+           "Gate 14-B: Level 1 (Skrejgib Base) must not be masked dark");
     expect(!comic2::is_cavern_room_dark(0, 0),
            "Gate 14-B: Level 0 rooms must be recognized as outdoor lit rooms");
   }

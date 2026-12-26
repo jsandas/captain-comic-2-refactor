@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "comic2/audio.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
@@ -461,20 +462,51 @@ void test_check_floor_collision_straddle_open_space_and_triggers() {
   expect(!below_room.hit && below_room.last_tile_id == comic2::kOpenSpaceTileId,
          "out-of-bounds Y must return open space 0x0100");
 
-  // Trigger arm 1 replaces Level 0 touch_trigger tile 26 -> 57 on solid hit.
+  // Trigger arm 1 must NOT break Level 0 touch_trigger (pickaxe-only chest)
+  // tile 26 on solid foot hit.
   comic2::set_tile_at_coords(state.room_grid, 0, 2, 26);
+  const auto chest_trig = comic2::check_floor_collision(state, 0, 32, 30, 1);
+  expect(chest_trig.hit, "trigger_arm=1 solid chest hit should report true");
+  expect(*comic2::get_tile_at_pixels(state.room_grid, 0, 32) == 26,
+         "trigger_arm=1 must not break pickaxe-only touch_trigger tile 26");
+  expect(state.transient_tile_effects[0].type == 0U &&
+             state.audio.pending_events.empty(),
+         "landing on pickaxe-only chest must not spawn effect or play SFX");
+
+  // Trigger arm 1 transforms Level 0 projectile_trigger (crumbling) tile
+  // 25 -> 139 on solid hit, spawns type=1 puff, and queues TransientBreak.
+  comic2::set_tile_at_coords(state.room_grid, 0, 2, 25);
   const auto trig1 = comic2::check_floor_collision(state, 0, 32, 30, 1);
   expect(trig1.hit, "trigger_arm=1 hit should report true");
-  expect(*comic2::get_tile_at_pixels(state.room_grid, 0, 32) == 57,
-         "trigger_arm=1 should transform touch_trigger tile 26 -> 57");
+  expect(*comic2::get_tile_at_pixels(state.room_grid, 0, 32) == 139,
+         "trigger_arm=1 should transform projectile_trigger tile 25 -> 139");
+  expect(state.transient_tile_effects[0].type == 1U &&
+             state.transient_tile_effects[0].x == 0 &&
+             state.transient_tile_effects[0].y == 32 &&
+             state.transient_tile_effects[0].replacement_tile == 139U,
+         "trigger_arm=1 crumbling tile must spawn aligned type=1 effect");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::TransientBreak,
+         "trigger_arm=1 crumbling tile must queue TransientBreak SFX");
 
-  // Trigger arm 2 transforms Level 0 mode2_trigger tile 140 -> 24 and forces
-  // hit.
+  // Trigger arm 2 transforms Level 0 mode2_trigger (hidden block) tile
+  // 140 -> 24, forces hit, spawns type=1 puff, and queues TransientBreak.
+  state.audio.pending_events.clear();
   const auto trig2 = comic2::check_floor_collision(state, 32, 32, 30, 2);
   expect(trig2.hit,
          "mode2_trigger match must force hit even if tile > threshold");
   expect(*comic2::get_tile_at_pixels(state.room_grid, 32, 32) == 24,
          "trigger_arm=2 should transform mode2_trigger tile 140 -> 24");
+  expect(state.transient_tile_effects[1].type == 1U &&
+             state.transient_tile_effects[1].x == 32 &&
+             state.transient_tile_effects[1].y == 32 &&
+             state.transient_tile_effects[1].replacement_tile == 24U,
+         "trigger_arm=2 hidden block must spawn aligned type=1 effect");
+  expect(state.audio.pending_events.size() == 1U &&
+             state.audio.pending_events.back() ==
+                 comic2::AudioEvent::TransientBreak,
+         "trigger_arm=2 hidden block must queue TransientBreak SFX");
 }
 
 void test_horizontal_step_clear_and_swim_probes() {

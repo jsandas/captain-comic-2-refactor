@@ -146,30 +146,32 @@ void update_room_transition_from_player_bounds(RuntimeState &state) {
           : static_cast<std::int16_t>(kViewportWidthPixels);
   if (state.level_data != nullptr) {
 
-    std::optional<RoomTransitionZone> matched_zone =
-        check_room_transition_zone(state.current_level, state.current_room,
-                                   state.player.x, state.player.y);
+    std::optional<RoomTransitionZone> matched_zone = check_room_transition_zone(
+        state.current_level, state.current_room, state.player.x, state.player.y,
+        state.story_script_progress);
 
     if (!matched_zone.has_value() && state.player.x <= 0) {
       matched_zone = check_room_transition_zone(
-          state.current_level, state.current_room, 0, state.player.y);
+          state.current_level, state.current_room, 0, state.player.y,
+          state.story_script_progress);
     }
     const std::int16_t right_edge_x = static_cast<std::int16_t>(
         room_width - (state.player.is_swimming ? 32 : 16));
     if (!matched_zone.has_value() && state.player.x >= right_edge_x) {
-      matched_zone =
-          check_room_transition_zone(state.current_level, state.current_room,
-                                     right_edge_x, state.player.y);
+      matched_zone = check_room_transition_zone(
+          state.current_level, state.current_room, right_edge_x, state.player.y,
+          state.story_script_progress);
       if (!matched_zone.has_value() &&
           right_edge_x != static_cast<std::int16_t>(room_width - 16)) {
         matched_zone = check_room_transition_zone(
             state.current_level, state.current_room,
-            static_cast<std::int16_t>(room_width - 16), state.player.y);
+            static_cast<std::int16_t>(room_width - 16), state.player.y,
+            state.story_script_progress);
       }
       if (!matched_zone.has_value()) {
-        matched_zone =
-            check_room_transition_zone(state.current_level, state.current_room,
-                                       room_width, state.player.y);
+        matched_zone = check_room_transition_zone(
+            state.current_level, state.current_room, room_width, state.player.y,
+            state.story_script_progress);
       }
     }
 
@@ -253,19 +255,22 @@ void complete_pending_room_transition(RuntimeState &state) {
       is_cavern_room_dark(state.current_level, state.current_room);
   update_room_lighting_palette(state);
   state.player.x = align_player_x_to_grid(transition.target_player_x);
+  // DOS map_load_room (1000:1b8d) preserves [0x89d] (is_swimming) across
+  // underwater room transitions; handle_swimming_movement (1000:2fa9..2feb)
+  // automatically exits swimming on the first tick in a dry room.
+  const std::int16_t player_h =
+      state.player.is_swimming ? 16 : kPlayerHeightPixels;
   const std::int16_t max_y =
       state.room_grid.tile_h > 0
           ? static_cast<std::int16_t>(std::max<std::int32_t>(
                 0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16 -
-                       kPlayerHeightPixels))
-          : static_cast<std::int16_t>(kViewportHeightPixels -
-                                      kPlayerHeightPixels);
+                       player_h))
+          : static_cast<std::int16_t>(kViewportHeightPixels - player_h);
   state.player.y =
       std::clamp(state.player.y, static_cast<std::int16_t>(0), max_y);
   state.player.x_vel = 0;
   state.player.y_vel = 0;
   state.player.is_airborne = false;
-  state.player.is_swimming = false;
   state.player.is_hover_active = false;
   state.player.drop_through_ticks = 0;
   state.player.can_land_on_platform = true;
@@ -279,6 +284,7 @@ void complete_pending_room_transition(RuntimeState &state) {
   state.player.death_freeze_ticks = 0;
   state.player.splash_overlay = SplashOverlayState{};
   state.transient_tile_effects = {};
+  state.ui.npc_dialog_active = false;
   state.room_entrance_x = state.player.x;
   state.room_entrance_y = state.player.y;
   state.warp_beacon = std::nullopt;
@@ -484,6 +490,7 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.ui = UiState{};
   state.progression = ProgressionState{};
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.projectiles.clear();
   state.runtime_slots.clear();
   state.active_entities.clear();
@@ -549,6 +556,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
     state.player.fuel = 25U;
   }
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.flags.level_transition_pending = false;
   state.flags.player_special_state_active = false;
   state.flags.room_event_triggered = false;
@@ -570,6 +578,7 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.ui.pending_event_message.clear();
   state.ui.room_event_consumed = false;
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.level_complete = false;
   state.level_completion_gems_required = 0;
   state.projectiles.clear();
@@ -636,6 +645,7 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.player.mode_effect_ticks = 0;
   state.player.is_physics_active = true;
   state.transition_state.player_frozen = false;
+  state.door_animation = DoorAnimationState{};
   state.ui.modal_active = false;
   state.ui.modal_prompt.clear();
   state.ui.modal_lines.clear();
@@ -646,12 +656,66 @@ void reset_player_respawn_state(RuntimeState &state) {
   state.ui.level_complete_modal = false;
   state.ui.pending_event_message.clear();
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.level_complete = false;
   state.level_completion_gems_required = 0;
   state.flags.player_special_state_active = false;
 }
 
 void handle_level_transition(RuntimeState &state) {
+  if (state.door_animation.active()) {
+    ++state.door_animation.tick;
+    switch (state.door_animation.phase) {
+    case DoorAnimationPhase::SlidingEnter:
+      if (state.door_animation.tick < 5U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      break;
+    case DoorAnimationPhase::WaterfallEnter:
+      if (state.door_animation.tick < 2U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      break;
+    case DoorAnimationPhase::SlidingExit:
+      if (state.door_animation.tick == 2U) {
+        queue_audio_event(state, AudioEvent::DoorOpen);
+      }
+      if (state.door_animation.tick < 6U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      // DOS parity: 1000:21a9 clears cs:0x25a (up key) and 1000:2539 sets
+      // door cooldown [0x962a] = 5 upon doorway entry.
+      state.input.up_pressed = false;
+      state.player.door_cooldown = 5U;
+      return;
+    case DoorAnimationPhase::None:
+      break;
+    }
+  } else if (state.pending_room_transition.has_value() &&
+             state.pending_room_transition->has_source_door_anim) {
+    auto &pending_ref = *state.pending_room_transition;
+    pending_ref.has_source_door_anim = false;
+    state.door_animation = DoorAnimationState{
+        .phase = pending_ref.source_door_is_waterfall
+                     ? DoorAnimationPhase::WaterfallEnter
+                     : DoorAnimationPhase::SlidingEnter,
+        .tick = pending_ref.source_door_is_waterfall ? std::uint8_t{0U}
+                                                     : std::uint8_t{1U},
+        .door_x = pending_ref.source_door_x,
+        .door_y = pending_ref.source_door_y,
+        .tile_tl = pending_ref.source_tile_tl,
+        .tile_bl = pending_ref.source_tile_bl,
+        .tile_tr = pending_ref.source_tile_tr,
+        .tile_br = pending_ref.source_tile_br,
+    };
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    return;
+  }
+
   const auto pending = state.pending_room_transition;
   state.flags.level_transition_pending = false;
   state.pending_room_transition.reset();
@@ -718,7 +782,26 @@ void handle_level_transition(RuntimeState &state) {
     if (pending->play_level_start_audio) {
       queue_audio_event(state, AudioEvent::LevelStart);
     }
-    if (pending->play_arrival_door_audio) {
+    if (pending->has_arrival_door_anim) {
+      if (state.current_level == 11U && state.current_room == 7U &&
+          pending->arrival_door_x == 656 && pending->arrival_door_y == 96) {
+        // DOS 1000:218b..2195 (SI == 0xB8A4): play TeleportWave (DS:0x9834) on
+        // arrival at the Level 11 Room 7 Time Machine door.
+        queue_audio_event(state, AudioEvent::Teleport);
+      }
+      state.door_animation = DoorAnimationState{
+          .phase = DoorAnimationPhase::SlidingExit,
+          .tick = 0U,
+          .door_x = pending->arrival_door_x,
+          .door_y = pending->arrival_door_y,
+          .tile_tl = pending->arrival_tile_tl,
+          .tile_bl = pending->arrival_tile_bl,
+          .tile_tr = pending->arrival_tile_tr,
+          .tile_br = pending->arrival_tile_br,
+      };
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    } else if (pending->play_arrival_door_audio) {
       queue_audio_event(state, AudioEvent::DoorOpen);
     }
   } else {
@@ -908,7 +991,11 @@ resolve_interaction_script_message_index(RuntimeState &state,
     }
     if (!state.player.corkscrew_equipped &&
         !state.progression.corkscrew_acquired) {
+      // DOS 1000:487b sets [0x21d] = 1 (Pickaxe); corkscrew_equipped and
+      // corkscrew_acquired remain set here for legacy interaction-script test
+      // compatibility.
       state.player.corkscrew_equipped = true;
+      state.player.pickaxe_equipped = true;
       state.progression.corkscrew_acquired = true;
       return 6U;
     }
@@ -1312,9 +1399,9 @@ void update_progression_state(RuntimeState &state) {
     state.ui.inventory_mask =
         static_cast<std::uint8_t>(state.ui.inventory_mask | 0x02U);
   }
-  if (state.progression.lives_available) {
-    state.ui.active_mode_mask =
-        static_cast<std::uint8_t>(state.ui.active_mode_mask | 0x01U);
+  if (state.progression.lives_available && state.ui.active_mode_mask == 0U) {
+    state.ui.active_mode_mask = static_cast<std::uint8_t>(
+        1U << (state.player.active_action_mode & 0x03U));
   }
   if (state.progression.mode_inventory_mask != 0U) {
     state.ui.inventory_mask =

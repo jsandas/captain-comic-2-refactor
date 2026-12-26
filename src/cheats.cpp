@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::uint8_t kStatusMessageTicks = 20U;
 constexpr std::array<char, 4> kSnapshotMagic = {'C', '2', 'S', 'N'};
-constexpr std::uint32_t kSnapshotVersion = 5U;
+constexpr std::uint32_t kSnapshotVersion = 6U;
 constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
 
@@ -181,6 +181,7 @@ bool apply_warp_level_room(RuntimeState &state, std::uint16_t level,
   state.flags.room_event_triggered = false;
   state.flags.player_special_state_active = false;
   state.transition_state = RoomTransitionState{};
+  state.door_animation = DoorAnimationState{};
   state.projectiles.clear();
   state.enemy_projectiles.fill(EnemyProjectileSlot{});
   state.player.death_timer_ticks = 0U;
@@ -195,6 +196,7 @@ bool apply_warp_level_room(RuntimeState &state, std::uint16_t level,
       static_cast<std::uint8_t>(PlayerAnimationState::Idle);
   state.ui.modal_active = false;
   state.ui.room_event_modal_active = false;
+  state.ui.npc_dialog_active = false;
   state.ui.game_over = false;
   state.ui.modal_game_over = false;
   if (state.player.hp == 0U) {
@@ -859,6 +861,21 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
     w.i16(state.pending_room_transition->target_player_y.value_or(0));
     w.b(state.pending_room_transition->play_level_start_audio);
     w.b(state.pending_room_transition->play_arrival_door_audio);
+    w.b(state.pending_room_transition->has_source_door_anim);
+    w.b(state.pending_room_transition->source_door_is_waterfall);
+    w.i16(state.pending_room_transition->source_door_x);
+    w.i16(state.pending_room_transition->source_door_y);
+    w.u8(state.pending_room_transition->source_tile_tl);
+    w.u8(state.pending_room_transition->source_tile_bl);
+    w.u8(state.pending_room_transition->source_tile_tr);
+    w.u8(state.pending_room_transition->source_tile_br);
+    w.b(state.pending_room_transition->has_arrival_door_anim);
+    w.i16(state.pending_room_transition->arrival_door_x);
+    w.i16(state.pending_room_transition->arrival_door_y);
+    w.u8(state.pending_room_transition->arrival_tile_tl);
+    w.u8(state.pending_room_transition->arrival_tile_bl);
+    w.u8(state.pending_room_transition->arrival_tile_tr);
+    w.u8(state.pending_room_transition->arrival_tile_br);
   }
 
   w.u16(state.room_grid.tile_w);
@@ -1213,6 +1230,21 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
     }
     pending.play_level_start_audio = r.b();
     pending.play_arrival_door_audio = r.b();
+    pending.has_source_door_anim = r.b();
+    pending.source_door_is_waterfall = r.b();
+    pending.source_door_x = r.i16();
+    pending.source_door_y = r.i16();
+    pending.source_tile_tl = r.u8();
+    pending.source_tile_bl = r.u8();
+    pending.source_tile_tr = r.u8();
+    pending.source_tile_br = r.u8();
+    pending.has_arrival_door_anim = r.b();
+    pending.arrival_door_x = r.i16();
+    pending.arrival_door_y = r.i16();
+    pending.arrival_tile_tl = r.u8();
+    pending.arrival_tile_bl = r.u8();
+    pending.arrival_tile_tr = r.u8();
+    pending.arrival_tile_br = r.u8();
     restored.pending_room_transition = pending;
   } else {
     restored.pending_room_transition.reset();
@@ -1369,6 +1401,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.ui.pending_event_message = r.str();
   restored.ui.room_event_consumed = r.b();
   restored.ui.room_event_modal_active = r.b();
+  restored.ui.npc_dialog_active = false;
   restored.ui.modal_confirmed = r.b();
   restored.ui.modal_game_over = r.b();
   restored.ui.game_over = r.b();
@@ -1405,6 +1438,7 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.transition_state.tick_count = r.u16();
   restored.transition_state.target_room = r.u16();
   restored.transition_state.target_player_x = r.i16();
+  restored.door_animation = DoorAnimationState{};
 
   restored.room_event_anchor.active = r.b();
   restored.room_event_anchor.x = r.i16();

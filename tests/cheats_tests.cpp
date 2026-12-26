@@ -970,6 +970,22 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
       .target_level = std::uint16_t{2U},
       .target_player_y = std::int16_t{32},
       .play_level_start_audio = false,
+      .play_arrival_door_audio = true,
+      .has_source_door_anim = true,
+      .source_door_is_waterfall = false,
+      .source_door_x = 128,
+      .source_door_y = 64,
+      .source_tile_tl = 112U,
+      .source_tile_bl = 113U,
+      .source_tile_tr = 114U,
+      .source_tile_br = 115U,
+      .has_arrival_door_anim = true,
+      .arrival_door_x = 32,
+      .arrival_door_y = 48,
+      .arrival_tile_tl = 120U,
+      .arrival_tile_bl = 121U,
+      .arrival_tile_tr = 122U,
+      .arrival_tile_br = 123U,
   };
   state.cheats.noclip = true;
   state.cheats.god_mode = true;
@@ -1026,9 +1042,9 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
   expect(mutated.projectiles.size() == 1U && mutated.projectiles[0].x == 144,
          "Restored projectile state mismatch");
   expect(mutated.pending_room_transition.has_value() &&
-             mutated.pending_room_transition->target_room == 4U &&
-             !mutated.pending_room_transition->play_level_start_audio,
-         "Restored pending_room_transition.play_level_start_audio mismatch");
+             mutated.pending_room_transition == state.pending_room_transition,
+         "Restored pending_room_transition (including door animation fields) "
+         "mismatch");
   expect(comic2::get_tile_at_pixels(mutated.room_grid, 5 * 16, 7 * 16) == 0x1AU,
          "Restored room tile grid mismatch");
 

@@ -906,6 +906,30 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
          "respawn doorway (target_level == 0xFFFF) must queue TeleportBeamIn "
          "and suppress duplicate transition audio");
 
+  // 1b. Level 11 Room 7 Time Machine door (SI == 0xB8A4, x=656, y=96,
+  //     required_item_ptr=0x027B -> key index 7) queues DoorOpen + Teleport.
+  comic2::RuntimeState time_machine_door;
+  time_machine_door.current_level = 11U;
+  time_machine_door.current_room = 7U;
+  time_machine_door.player.x = 656;
+  time_machine_door.player.y = 96;
+  time_machine_door.player.key_mask = static_cast<std::uint16_t>(1U << 7U);
+  time_machine_door.input.up_pressed = true;
+  expect(comic2::try_enter_doorway(time_machine_door) &&
+             time_machine_door.pending_room_transition.has_value() &&
+             time_machine_door.pending_room_transition->target_level == 12U,
+         "L11:R7 Time Machine door must transition to Level 12");
+  expect(std::find(time_machine_door.audio.pending_events.begin(),
+                   time_machine_door.audio.pending_events.end(),
+                   comic2::AudioEvent::DoorOpen) !=
+             time_machine_door.audio.pending_events.end(),
+         "L11:R7 Time Machine door must queue DoorOpen");
+  expect(std::find(time_machine_door.audio.pending_events.begin(),
+                   time_machine_door.audio.pending_events.end(),
+                   comic2::AudioEvent::Teleport) !=
+             time_machine_door.audio.pending_events.end(),
+         "L11:R7 Time Machine door (SI == 0xB8A4) must queue Teleport SFX");
+
   // 2. Mode 1 (Pickaxe, DS:0x021D -> 1000:30c6) 3-tick lock + transient tile
   // swap (Level 0 touch 26 -> 57).
   comic2::RuntimeState wand;
@@ -936,6 +960,71 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
   const auto transformed = comic2::get_tile_at_pixels(wand.room_grid, 80, 128);
   expect(transformed.has_value() && *transformed == 57U,
          "Mode 1 transient slot must commit tile 26 -> 57 after 3 ticks");
+  expect(std::find(wand.audio.pending_events.begin(),
+                   wand.audio.pending_events.end(),
+                   comic2::AudioEvent::TransientBreak) !=
+             wand.audio.pending_events.end(),
+         "Mode 1 (Pickaxe) breaking chest tile 26 must queue TransientBreak");
+
+  // 2b. Jumping onto top of a Level 0 chest tile (26) must land safely
+  // without breaking the chest or playing TransientBreak.
+  comic2::RuntimeState land_chest;
+  land_chest.level_data = comic2::get_level_runtime_data(0U);
+  land_chest.has_loaded_tile_thresholds = true;
+  land_chest.tile_ceiling_threshold = 28;
+  land_chest.tile_hazard_bounds[0] = 42;
+  land_chest.tile_water_threshold = 51;
+  land_chest.room_grid = make_grid(16, 12, 0x50);
+  comic2::set_tile_at_coords(land_chest.room_grid, 4, 10, 26); // x=64, y=160
+  land_chest.player.x = 64;
+  land_chest.player.y = 128; // feet at y=160
+  land_chest.player.y_vel = 4;
+  land_chest.player.prev_y_vel = 4;
+  land_chest.player.is_airborne = true;
+  land_chest.player.is_physics_active = true;
+  land_chest.player.can_land_on_platform = true;
+  comic2::apply_airborne_physics_tick(land_chest, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(!land_chest.player.is_airborne,
+         "player must land solidly on top of chest tile 26");
+  expect(*comic2::get_tile_at_pixels(land_chest.room_grid, 64, 160) == 26U,
+         "landing on top of chest tile 26 must NOT break or remove it");
+  expect(std::find(land_chest.audio.pending_events.begin(),
+                   land_chest.audio.pending_events.end(),
+                   comic2::AudioEvent::TransientBreak) ==
+             land_chest.audio.pending_events.end(),
+         "landing on top of chest tile 26 must NOT queue TransientBreak");
+
+  // 2c. Jumping up into a Level 0 hidden block (140) reveals tile 24, spawns
+  // a type=1 transient puff, and queues TransientBreak.
+  comic2::RuntimeState bump_hidden;
+  bump_hidden.level_data = comic2::get_level_runtime_data(0U);
+  bump_hidden.has_loaded_tile_thresholds = true;
+  bump_hidden.tile_ceiling_threshold = 28;
+  bump_hidden.tile_hazard_bounds[0] = 42;
+  bump_hidden.tile_water_threshold = 51;
+  bump_hidden.room_grid = make_grid(16, 12, 0x50);
+  comic2::set_tile_at_coords(bump_hidden.room_grid, 4, 6, 140); // x=64, y=96
+  bump_hidden.player.x = 64;
+  bump_hidden.player.y = 104;
+  bump_hidden.player.y_vel = -8;
+  bump_hidden.player.prev_y_vel = -8;
+  bump_hidden.player.is_airborne = true;
+  bump_hidden.player.is_physics_active = true;
+  comic2::apply_airborne_physics_tick(bump_hidden, comic2::PlayerMotionConfig{},
+                                      comic2::TileCollisionConfig{});
+  expect(*comic2::get_tile_at_pixels(bump_hidden.room_grid, 64, 96) == 24U,
+         "bumping hidden block 140 from below must reveal tile 24");
+  expect(
+      bump_hidden.transient_tile_effects[0].type == 1U &&
+          bump_hidden.transient_tile_effects[0].x == 64 &&
+          bump_hidden.transient_tile_effects[0].y == 96,
+      "bumping hidden block 140 must spawn type=1 transient puff at (64,96)");
+  expect(std::find(bump_hidden.audio.pending_events.begin(),
+                   bump_hidden.audio.pending_events.end(),
+                   comic2::AudioEvent::TransientBreak) !=
+             bump_hidden.audio.pending_events.end(),
+         "bumping hidden block 140 must queue TransientBreak SFX");
 
   // 3. Mode 3 (Wand, DS:0x021F -> 1000:3468) 3-tick lock & 11-entry object
   // transformation table.

@@ -113,6 +113,8 @@ bool player_check_jump_tile_collision(
     const TileCollisionConfig &collision,
     const PlayerMotionConfig &motion = make_original_dos_motion_config());
 void run_player_frame_prologue(RuntimeState &state);
+void start_timed_overlay_sprite(RuntimeState &state, std::uint8_t sprite_frame,
+                                std::uint16_t required_item_ptr);
 void step_timed_overlay_countdown(RuntimeState &state);
 void replenish_jump_counter_epilogue(RuntimeState &state,
                                      const PlayerMotionConfig &motion);
