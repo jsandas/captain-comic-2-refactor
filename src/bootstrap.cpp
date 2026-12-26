@@ -1493,33 +1493,28 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
     const auto tick_start = std::chrono::steady_clock::now();
     DispatchStage current_stage = summary.last_stage;
     bool did_gameplay_tick = false;
+    bool did_lifecycle_step = false;
 
     if (!cheat_paused_skip) {
       if (state.ui.lifecycle_enabled) {
         const bool was_gameplay =
             (state.ui.lifecycle_state == GameLifecycleState::Gameplay);
-        const bool will_dispatch_tick =
-            was_gameplay && !state.ui.gameplay_paused &&
-            !(state.flags.room_event_triggered ||
-              state.ui.room_event_modal_active ||
-              state.ui.pending_event_message == "Room Event Triggered" ||
-              (state.ui.modal_active &&
-               state.ui.modal_prompt == "Room Event Triggered") ||
-              (state.progression.flags & 0x80U) != 0U ||
-              (state.player.hp == 0 && state.player.lives == 0));
+        const std::uint64_t ticks_before = state.cheats.tick_counter;
         if (!update_game_lifecycle(state, state.input, &dispatcher) ||
             state.ui.lifecycle_state == GameLifecycleState::Quit) {
           summary.quit_requested = true;
           break;
         }
-        did_gameplay_tick = will_dispatch_tick;
-        if (will_dispatch_tick && !dispatcher.trace_log().empty()) {
+        did_gameplay_tick = (state.cheats.tick_counter != ticks_before);
+        did_lifecycle_step = !was_gameplay || did_gameplay_tick;
+        if (did_gameplay_tick && !dispatcher.trace_log().empty()) {
           current_stage = dispatcher.trace_log().back();
         }
       } else {
         const auto result = dispatcher.run_tick(state);
         current_stage = result.stage;
         did_gameplay_tick = true;
+        did_lifecycle_step = true;
       }
     }
 
@@ -1574,7 +1569,9 @@ FrameLoopSummary run_render_loop(RuntimeState &state,
                                         single_frame_inputs, oracle_snapshots);
       }
 
-      summary.ticks_processed += 1;
+      if (did_lifecycle_step) {
+        summary.ticks_processed += 1;
+      }
       previous_hp = state.player.hp;
     }
 

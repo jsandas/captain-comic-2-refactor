@@ -759,12 +759,69 @@ void test_runtime_entity_masked_sprite_overwrites_bright_background() {
          "entity transparent pixel must preserve white background");
 }
 
+void test_authentic_behavior_4_and_5_monsters_ignore_item_fallbacks() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.level_sprites.resize(3);
+  state.level_sprites[0] = make_test_masked_record(0, 0x01U, 16U, 16U);
+  state.level_sprites[1] = make_test_masked_record(1, 0x02U, 16U, 16U);
+  state.level_sprites[2] = make_test_masked_record(2, 0x03U, 16U, 16U);
+
+  // Synthetic gem/powerup drops still map to candidates[0] / candidates[1].
+  comic2::RuntimeEntitySlot32 gem{};
+  gem.behavior_state = comic2::kBehaviorGem;
+  gem.mapped_object_ptr = 2;
+  gem.type_flags = 1;
+  gem.unknown_0c = 0;
+  expect(comic2::map_runtime_entity_slot_to_sprite_index(state, gem) == 0U,
+         "synthetic gem must select candidates.front()");
+
+  comic2::RuntimeEntitySlot32 powerup = gem;
+  powerup.behavior_state = comic2::kBehaviorPowerup;
+  expect(comic2::map_runtime_entity_slot_to_sprite_index(state, powerup) == 1U,
+         "synthetic powerup must select candidates[1]");
+
+  // Authentic monsters sharing low nibble 4/5 use normal hash selection.
+  comic2::RuntimeEntitySlot32 shrub = gem;
+  shrub.unknown_0c = 0x80C1U;
+  expect(comic2::map_runtime_entity_slot_to_sprite_index(state, shrub) == 1U,
+         "authentic behavior-4 monster must not be mapped as gem");
+
+  comic2::RuntimeEntitySlot32 fish = powerup;
+  fish.unknown_0c = 0x80D1U;
+  expect(comic2::map_runtime_entity_slot_to_sprite_index(state, fish) == 0U,
+         "authentic behavior-5 monster must not be mapped as powerup");
+
+  // Without level sprites, placeholder rendering draws a solid box for
+  // authentic behavior 4/5 monsters, not the sparse gem/powerup glyph.
+  state.level_sprites.clear();
+  gem.x = 0;
+  gem.y = 0;
+  shrub.x = 0;
+  shrub.y = 0;
+
+  comic2::EgaPlanarSurface gem_frame(320, 200);
+  gem_frame.clear(0x00U);
+  state.runtime_slots = {gem};
+  comic2::draw_runtime_entity_sprites(gem_frame, state);
+  expect(read_surface_color(gem_frame, 0, 1) == 0x00U &&
+             read_surface_color(gem_frame, 8, 4) == 0x03U,
+         "synthetic gem placeholder must use sparse cyan glyph");
+
+  comic2::EgaPlanarSurface shrub_frame(320, 200);
+  shrub_frame.clear(0x00U);
+  state.runtime_slots = {shrub};
+  comic2::draw_runtime_entity_sprites(shrub_frame, state);
+  expect(read_surface_color(shrub_frame, 0, 1) != 0x00U,
+         "authentic behavior-4 monster placeholder must render solid box");
+}
+
 } // namespace
 
 void run_renderer_tests() {
   test_make_masked_sprite_image_validation();
   test_gfx_blit_masked_sprite_clears_background_and_clips_to_viewport();
   test_runtime_entity_masked_sprite_overwrites_bright_background();
+  test_authentic_behavior_4_and_5_monsters_ignore_item_fallbacks();
   test_surface_geometry();
   test_surface_plane_rw();
   test_presenter_copies_frame();

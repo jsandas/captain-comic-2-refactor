@@ -264,7 +264,7 @@ Sources: `tools/extracted_level_data.json`, `reference/original/unpacked.exe`, `
 
 | Mode ID | Tool | Unlock Flag / Var | HUD Row Y | Icon `SEG_STACK` | Acquisition |
 | ---: | :--- | :--- | :--- | :--- | :--- |
-| `0` | Blastola Cola (Fireball) | `DS:0x021C` (`firepower`, 0–6 DOS / 0–5 C++) | `0x5E` (94) | Baked in `FRPAK.001` | Collected from `0xA09C` pickups (L0 R0, L5 R1, L8 R1–2, L12 R3) |
+| `0` | Blastola Cola (Fireball) | `DS:0x021C` (`firepower`, capped at `6` in DOS `1000:4637`, `5` for C++ active slots/cheats, `8` for legacy synthetic powerup drops in `src/entity_runtime.cpp`) | `0x5E` (94) | Baked in `FRPAK.001` | Collected from `0xA09C` pickups (L0 R0, L5 R1, L8 R1–2, L12 R3) |
 | `1` | Pickaxe | `DS:0x021D` (`pickaxe_equipped`) | `0x77` (119) | `0x9EAA` | Given by Skrejgib NPC in L1 R6 (escape pod) |
 | `2` | Jetpack | `DS:0x021E` (`jetpack_equipped`) | `0x90` (144) | `0x9F50` | L8 R2 (Techno hidden room) |
 | `3` | Wand | `DS:0x021F` (`wand_equipped`) | `0xA9` (169) | `0x9FF6` | L7 R2 (Magic, behind Wizard throne) |
@@ -298,8 +298,8 @@ When `(flags & 0x7FFF) >= 0x80` (bit 7 set), the object is an **inventory item**
 | `0x9D5E` | Large Gem (+10) | `72` | `#1` (`0x0AFC`) | `0x8006` | L0 R0/4/5, L1 R2/4, L2 R2/3, L6 R0/1, L7 R0/1, L8 R0/1/2/3, L9 R0/3, L11 R3/4/6, L12 R3, L13 R1, L14 R3 | → `0xA28E` (`0x0009`) | No |
 | `0x9E04` | Extra Life | `18` | `#6` (`0x0B38`) | `0x8007` | L0 R2/3, L1 R7, L2 R1, L3 R1, L6 R0, L7 R0, L8 R3, L9 R0/2, L10 R4, L11 R3 | — | No |
 | `0x9F50` | Jetpack | `1` | `#140` (`0x1180`) | `0x0001` | L8 R2 | — | Yes (`DS:0x021E == 1`) |
-| `0x9FF6` | Wand | `1` | `#124` (`0x10C0`) | `0x8002` | L7 R2 | — | Yes (`DS:0x021F == 1`) |
-| `0xA09C` | Blastola Cola | `6` | `#0` (`0x0AF0`) | `0x8003` | L0 R0, L5 R1, L8 R1/2, L12 R3 | — | Indirect (`DS:0x021C`) |
+| `0x9FF6` | Wand | `1` | `#124` (`0x10C0`) | `0x8002` | L7 R2 | — | No |
+| `0xA09C` | Blastola Cola | `6` | `#0` (`0x0AF0`) | `0x8003` | L0 R0, L5 R1, L8 R1/2, L12 R3 | — | Indirect (`DS:0x021C`, base count; cap `6` DOS / `5` C++ cheats & active slots / `8` synthetic drop) |
 | `0xA142` | Broken Lantern | `1` | `#73` (`0x0E5C`) | `0x8580` | L2 R0 | → `0xB094` (`0x0080`) | Yes (as `0xB094`, rec #73) |
 | `0xA1E8` | Lantern (Nature House) | `1` | `#171` (`0x12F4`) | `0x0080` | L10 R3 | → `0x9CB8` (`0x0005`) | No |
 | `0xA28E` | Shield | `36` | `#3` (`0x0B14`) | `0x8009` | L0 R0/2, L1 R0/5, L2 R0, L3 R0/1, L6 R0/1, L7 R0, L9 R2, L10 R2/3/4, L11 R0/3/4/6, L12 R4/5, L13 R1, L14 R4/6/9/10 | — | No |

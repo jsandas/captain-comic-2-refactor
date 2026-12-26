@@ -310,12 +310,13 @@ map_runtime_entity_slot_to_sprite_index(const RuntimeState &state,
     return static_cast<std::size_t>(state.level_sprites.size());
   }
 
+  const bool is_authentic_monster = (slot.unknown_0c != 0U);
   const auto behavior =
       static_cast<std::uint16_t>(slot.behavior_state & 0x000F);
-  if (behavior == kBehaviorGem) {
+  if (!is_authentic_monster && behavior == kBehaviorGem) {
     return candidates.front();
   }
-  if (behavior == kBehaviorPowerup) {
+  if (!is_authentic_monster && behavior == kBehaviorPowerup) {
     return candidates.size() > 1U ? candidates[1] : candidates.front();
   }
 
@@ -355,11 +356,12 @@ bool try_draw_level_sprite_record(EgaPlanarSurface &frame,
 }
 
 std::uint8_t resolve_entity_color(const RuntimeEntitySlot32 &slot) {
+  const bool is_authentic_monster = (slot.unknown_0c != 0U);
   const auto behavior = slot.behavior_state & 0x000F;
-  if (behavior == kBehaviorGem) {
+  if (!is_authentic_monster && behavior == kBehaviorGem) {
     return 0x03U;
   }
-  if (behavior == kBehaviorPowerup) {
+  if (!is_authentic_monster && behavior == kBehaviorPowerup) {
     return 0x0CU;
   }
 
@@ -403,8 +405,9 @@ Ega4PlaneImage make_entity_placeholder_sprite(const RuntimeEntitySlot32 &slot) {
                        0x00);
   }
 
+  const bool is_authentic_monster = (slot.unknown_0c != 0U);
   const auto behavior = slot.behavior_state & 0x000F;
-  if (behavior == kBehaviorGem) {
+  if (!is_authentic_monster && behavior == kBehaviorGem) {
     set_sprite_pixel(sprite, 0, 0, color);
     set_sprite_pixel(sprite, 8, 4, color);
     set_sprite_pixel(sprite, 9, 4, color);
@@ -414,7 +417,7 @@ Ega4PlaneImage make_entity_placeholder_sprite(const RuntimeEntitySlot32 &slot) {
     return sprite;
   }
 
-  if (behavior == kBehaviorPowerup) {
+  if (!is_authentic_monster && behavior == kBehaviorPowerup) {
     set_sprite_pixel(sprite, 0, 0, color);
     set_sprite_pixel(sprite, 7, 4, color);
     set_sprite_pixel(sprite, 8, 4, color);

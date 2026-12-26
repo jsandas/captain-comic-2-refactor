@@ -1447,77 +1447,72 @@ std::size_t active_player_award_slot(const RuntimeState &state) {
 
 std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
   // Exact 1000:63AE..6474 medal/award count calculation.
-  // Note: MappedObject12 stores raw 12-byte CS:0x0AF0 records where
-  //   +0x08 (world_x) = SEG_STACK sprite pointer
-  //   +0x0A (world_y) = flags word (bits 8..11 = pickup handler ID)
-  std::uint16_t count = state.player.firepower;
-  auto is_rec_collected = [&](std::size_t rec_idx) -> bool {
-    if (rec_idx >= state.mapped_objects.size()) {
-      return false;
+  // Reads the persistent 250-record CS:0x0AF0 table from
+  // savegame_mapped_objects_raw (falling back to mapped_objects only when raw
+  // bytes are unavailable and the full 250-record table is populated). Each
+  // 12-byte record has sprite_word at +0x08 (MappedObject12::world_x) and
+  // flags_word at +0x0A (MappedObject12::world_y).
+  std::uint16_t count = static_cast<std::uint16_t>(state.player.firepower);
+  const bool use_raw =
+      state.savegame_mapped_objects_raw.size() >= kDosMappedObjectsBytes;
+  const bool use_vec =
+      !use_raw && state.mapped_objects.size() >= kDosMappedObjectsCount;
+
+  auto read_rec_u16 = [&](std::size_t rec_idx,
+                          std::size_t field_off) -> std::uint16_t {
+    if (use_raw) {
+      const std::size_t off = rec_idx * 12U + field_off;
+      return static_cast<std::uint16_t>(
+          state.savegame_mapped_objects_raw[off] |
+          (static_cast<std::uint16_t>(
+               state.savegame_mapped_objects_raw[off + 1U])
+           << 8U));
     }
-    return (state.mapped_objects[rec_idx].world_y & 0x0F00U) == 0U;
-  };
-  auto is_rec_73_boots_collected = [&]() -> bool {
-    if (73U >= state.mapped_objects.size()) {
-      return false;
+    if (use_vec) {
+      return (field_off == 8U) ? state.mapped_objects[rec_idx].world_x
+                               : state.mapped_objects[rec_idx].world_y;
     }
-    const auto &rec = state.mapped_objects[73U];
-    return (rec.world_y & 0x0F00U) == 0U && rec.world_x == 0xB094U;
+    return 0xFFFFU;
   };
 
-  if (is_rec_collected(38U) || (state.player.key_mask & (1U << 0U)) != 0U) {
-    ++count; // 0x0CB8: Green Base Key
+  auto is_rec_collected = [&](std::size_t rec_idx) -> bool {
+    if (!use_raw && !use_vec) {
+      return false;
+    }
+    return (read_rec_u16(rec_idx, 10U) & 0x0F00U) == 0U;
+  };
+
+  constexpr std::array<std::size_t, 15> kMedalRecordIndices = {
+      38U,  // 0x0CB8: Green Base Key
+      91U,  // 0x0F34: Blue Mines Key
+      100U, // 0x0FA0: Yellow Temple Key
+      123U, // 0x10B4: Magic Crystal
+      148U, // 0x11E0: Techno Crystal
+      164U, // 0x12A0: Ice Crystal
+      175U, // 0x1324: Nature Crystal
+      214U, // 0x14F8: Time Crystal
+      222U, // 0x1558: Dreams Crystal
+      110U, // 0x1018: Corkscrew
+      168U, // 0x12D0: Snow Boots / Ice Cleats
+      161U, // 0x127C: Pinwheel
+      93U,  // 0x0F4C: Green Skull Key
+      191U, // 0x13E4: Yellow Time Machine Key
+      207U, // 0x14A4: Teddy Bear
+  };
+  for (std::size_t rec_idx : kMedalRecordIndices) {
+    if (is_rec_collected(rec_idx)) {
+      ++count;
+    }
   }
-  if (is_rec_collected(91U) || (state.player.key_mask & (1U << 1U)) != 0U) {
-    ++count; // 0x0F34: Blue Mines Key
-  }
-  if (is_rec_collected(100U) || (state.player.key_mask & (1U << 3U)) != 0U) {
-    ++count; // 0x0FA0: Yellow Temple Key
-  }
-  if (is_rec_collected(123U)) {
-    ++count; // 0x10B4: Magic Crystal
-  }
-  if (is_rec_collected(148U)) {
-    ++count; // 0x11E0: Techno Crystal
-  }
-  if (is_rec_collected(164U)) {
-    ++count; // 0x12A0: Ice Crystal
-  }
-  if (is_rec_collected(175U)) {
-    ++count; // 0x1324: Nature Crystal
-  }
-  if (is_rec_collected(214U)) {
-    ++count; // 0x14F8: Time Crystal
-  }
-  if (is_rec_collected(222U)) {
-    ++count; // 0x1558: Dreams Crystal
-  }
-  if (is_rec_collected(110U) || state.player.corkscrew_equipped) {
-    ++count; // 0x1018: Corkscrew
-  }
-  if (is_rec_collected(168U) || state.player.ice_cleats_equipped) {
-    ++count; // 0x12D0: Snow Boots / Ice Cleats
-  }
-  if (is_rec_73_boots_collected() || state.player.boots_equipped) {
+  if ((use_raw || use_vec) && (read_rec_u16(73U, 10U) & 0x0F00U) == 0U &&
+      read_rec_u16(73U, 8U) == 0xB094U) {
     ++count; // 0x0E5C: Jumping Boots (transformed from 0xA142 -> 0xB094)
   }
   if (state.player.jetpack_equipped) {
     ++count; // DS:0x021E == 1: Jetpack
   }
-  if (state.story_script_progress >= 4U) {
-    ++count; // DS:0x0220 >= 4: story milestone
-  }
-  if (is_rec_collected(161U) || state.player.pinwheel_equipped) {
-    ++count; // 0x127C: Pinwheel
-  }
-  if (is_rec_collected(93U) || (state.player.key_mask & (1U << 2U)) != 0U) {
-    ++count; // 0x0F4C: Green Skull Key
-  }
-  if (is_rec_collected(191U) || (state.player.key_mask & (1U << 7U)) != 0U) {
-    ++count; // 0x13E4: Yellow Time Machine Key
-  }
-  if (is_rec_collected(207U) || (state.player.key_mask & (1U << 9U)) != 0U) {
-    ++count; // 0x14A4: Teddy Bear
+  if (static_cast<std::int8_t>(state.story_script_progress) >= 4) {
+    ++count; // DS:0x0220 >= 4 (signed jl at 1000:643C..6441)
   }
   if (state.player.pickaxe_equipped) {
     ++count; // DS:0x021D == 1: Pickaxe
@@ -3079,6 +3074,8 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
     return true;
 
   case GameLifecycleState::Gameplay: {
+    InputState gameplay_input = input;
+    bool resumed_from_pause = false;
     if (state.ui.gameplay_paused) {
       const bool esc_pressed =
           (input.last_dos_scancode == 0x01U) ||
@@ -3106,15 +3103,20 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
         state.ui.save_option_index = 0U;
         return transition_game_lifecycle(state, GameLifecycleState::Save);
       }
-      if (esc_pressed) {
-        state.ui.gameplay_paused = false;
-        state.ui.modal_active = false;
-        state.ui.modal_prompt.clear();
-        state.ui.modal_lines.clear();
-        state.ui.modal_width_cells = 0U;
-        state.ui.modal_height_cells = 0U;
+      if (!esc_pressed) {
+        return true;
       }
-      return true;
+      // DOS 1000:39D4..39DA -> 1000:2728: clearing [cs:0x61] and returning from
+      // pause continues the same gameplay frame through the update/render tick.
+      state.ui.gameplay_paused = false;
+      state.ui.modal_active = false;
+      state.ui.modal_prompt.clear();
+      state.ui.modal_lines.clear();
+      state.ui.modal_width_cells = 0U;
+      state.ui.modal_height_cells = 0U;
+      gameplay_input.last_dos_scancode = 0U;
+      gameplay_input.pause_pressed = false;
+      resumed_from_pause = true;
     }
 
     auto should_transition_to_save = [](const RuntimeState &s) {
@@ -3137,7 +3139,10 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       return true;
     }
 
-    {
+    if (!resumed_from_pause) {
+      // In DOS, death freeze (1000:237A) and NPC dialog (1000:2384) jump past
+      // the ESC check at 1000:2714, while door/room transitions (1000:20FE,
+      // 1000:3C13) run outside game_main_loop.
       const bool can_pause =
           !state.ui.npc_dialog_active && !state.door_animation.active() &&
           !state.transition_state.active &&
@@ -3160,7 +3165,7 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       }
     }
     if (dispatcher != nullptr) {
-      state.input = input;
+      state.input = gameplay_input;
       dispatcher->run_tick(state);
     }
     if (should_transition_to_save(state)) {
@@ -3177,24 +3182,23 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
 
   case GameLifecycleState::Save:
     if (state.ui.quit_save_prompt_active) {
+      // Exact DOS 1000:615C..61C7 option-list input handling: bound
+      // up/down/jump/fire ([cs:0x25A..0x25D]), raw Enter (0x1C), raw ESC
+      // (0x01).
       const bool move_up =
           input.sdl_keyboard_active
-              ? (input.last_dos_scancode == 0x48U ||
-                 input.last_dos_scancode == state.key_bindings.up)
-              : (input.up_pressed || input.left_pressed);
+              ? (input.last_dos_scancode == state.key_bindings.up)
+              : input.up_pressed;
       const bool move_down =
           input.sdl_keyboard_active
-              ? (input.last_dos_scancode == 0x50U ||
-                 input.last_dos_scancode == state.key_bindings.down)
-              : (input.down_pressed || input.right_pressed);
+              ? (input.last_dos_scancode == state.key_bindings.down)
+              : input.down_pressed;
       const bool cancel = input.sdl_keyboard_active
                               ? (input.last_dos_scancode == 0x01U)
                               : input.pause_pressed;
       const bool confirm =
           input.sdl_keyboard_active
               ? (input.last_dos_scancode == 0x1CU ||
-                 input.last_dos_scancode == 0x39U ||
-                 input.last_dos_scancode == 0x52U ||
                  input.last_dos_scancode == state.key_bindings.jump ||
                  input.last_dos_scancode == state.key_bindings.fire)
               : (input.jump_pressed || input.fire_pressed);
@@ -3218,9 +3222,11 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
           savegame_write_snapshot(state, state.saved_snapshot_bytes);
           if (!state.ui.persistence_dir.empty()) {
             std::filesystem::create_directories(state.ui.persistence_dir);
+            // Match DOS 1000:64E9 -> 1000:64EF write order: FR.CFG, then
+            // GAME.00x.
+            cfg_save_options_file(state, state.ui.persistence_dir / "FR.CFG");
             savegame_write_slot_file(state, state.ui.persistence_dir,
                                      state.ui.active_player_slot);
-            cfg_save_options_file(state, state.ui.persistence_dir / "FR.CFG");
           }
         }
         state.ui.quit_save_prompt_active = false;
