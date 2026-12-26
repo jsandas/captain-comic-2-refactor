@@ -695,14 +695,14 @@ void test_authentic_player_enemy_audio_npc_and_boss_flow() {
 void test_fireball_hits_authentic_behaviors_4_5_20_21_and_skips_protected() {
   // Authentic monsters with behavior_id & 0x0F in {4, 5} must be hit and
   // defeated by player fireballs (shrubs, small green fish, etc.).
-  const std::vector<std::tuple<std::uint16_t, std::uint16_t, std::uint16_t,
-                               const char *>>
+  const std::vector<
+      std::tuple<std::uint16_t, std::uint16_t, std::uint16_t, const char *>>
       hittable_cases = {
           {0x80C1U, 4U, 0x0001U, "L0 shrub (0x80C1, beh 4)"},
           {0x80D1U, 5U, 0x0001U, "L0 small green fish (0x80D1, beh 5)"},
           {0xA97AU, 20U, 0x0001U, "L9 falling icicle (0xA97A, beh 20)"},
           {0xAF6BU, 21U, 0x0002U, "L10 blowing hazard (0xAF6B, beh 21)"},
-      };
+  };
   for (const auto &[arch_ptr, beh_id, type_flags, label] : hittable_cases) {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     comic2::RuntimeEntitySlot32 slot{};
@@ -733,7 +733,7 @@ void test_fireball_hits_authentic_behaviors_4_5_20_21_and_skips_protected() {
       passthrough_cases = {
           {0xAF5BU, 21U, 0x7C00U},
           {0x90F3U, 10U, 0x8001U},
-      };
+  };
   for (const auto &[arch_ptr, beh_id, type_flags] : passthrough_cases) {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     comic2::RuntimeEntitySlot32 slot{};

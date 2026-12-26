@@ -1902,8 +1902,7 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     // FR.CFG when returning to the Game Selection menu).
     expect(comic2::cfg_save_options_file(s, temp_dir / "FR.CFG"),
            "Seeding initial FR.CFG must succeed");
-    const auto initial_cfg_bytes =
-        comic2::load_file_bytes(temp_dir / "FR.CFG");
+    const auto initial_cfg_bytes = comic2::load_file_bytes(temp_dir / "FR.CFG");
     expect(initial_cfg_bytes.has_value(), "Seeded FR.CFG must be readable");
 
     comic2::InputState esc{};
@@ -1960,8 +1959,7 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     down.any_key_pressed = true;
     down.last_dos_scancode = 0x50U;
     comic2::update_game_lifecycle(s, down, &dispatcher);
-    expect(s.ui.save_option_index == 1U,
-           "Down must select DO NOT SAVE (1)");
+    expect(s.ui.save_option_index == 1U, "Down must select DO NOT SAVE (1)");
 
     comic2::InputState enter{};
     enter.sdl_keyboard_active = true;
@@ -2023,8 +2021,7 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     expect(s.ui.lifecycle_state == comic2::GameLifecycleState::Menu &&
                s.ui.player_slot_menu_active && !s.ui.quit_save_prompt_active,
            "SAVE GAME must return to Game Selection menu");
-    expect(s.dos_config.player_awards[0] == 4U &&
-               s.dos_config.records[4] == 4U,
+    expect(s.dos_config.player_awards[0] == 4U && s.dos_config.records[4] == 4U,
            "SAVE GAME must update player_awards and records[4]");
     expect(std::filesystem::exists(temp_dir / "GAME.001") &&
                std::filesystem::exists(temp_dir / "FR.CFG"),

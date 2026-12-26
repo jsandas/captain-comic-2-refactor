@@ -3187,10 +3187,9 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
               ? (input.last_dos_scancode == 0x50U ||
                  input.last_dos_scancode == state.key_bindings.down)
               : (input.down_pressed || input.right_pressed);
-      const bool cancel =
-          input.sdl_keyboard_active
-              ? (input.last_dos_scancode == 0x01U)
-              : input.pause_pressed;
+      const bool cancel = input.sdl_keyboard_active
+                              ? (input.last_dos_scancode == 0x01U)
+                              : input.pause_pressed;
       const bool confirm =
           input.sdl_keyboard_active
               ? (input.last_dos_scancode == 0x1CU ||
@@ -3215,8 +3214,7 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
           const std::size_t slot_idx = active_player_award_slot(state);
           state.dos_config.player_awards[slot_idx] =
               state.ui.quit_earned_medals;
-          state.dos_config.records[4U + slot_idx] =
-              state.ui.quit_earned_medals;
+          state.dos_config.records[4U + slot_idx] = state.ui.quit_earned_medals;
           savegame_write_snapshot(state, state.saved_snapshot_bytes);
           if (!state.ui.persistence_dir.empty()) {
             std::filesystem::create_directories(state.ui.persistence_dir);
