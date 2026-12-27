@@ -168,11 +168,57 @@ def main():
             'right_sprite_offsets': right_offsets,
         })
 
+    # Collectible item records at CS:0x0AF0..0x16A8 (250 * 12 = 3000 bytes).
+    items_start = 0x0AF0
+    items_count = 250
+    items_end = items_start + items_count * 12
+    assert items_end == table_start, (
+        f"Collectible table layout invariant failed: end={items_end:#x}, "
+        f"expected {table_start:#x}"
+    )
+    collectible_items = []
+    sprite_offsets = set()
+    for i in range(items_count):
+        cs_addr = items_start + i * 12
+        lvl, rm, ix, iy, spr_off, flg = struct.unpack_from('<HHhhHH', seg000, cs_addr)
+        sprite_offsets.add(spr_off)
+        collectible_items.append({
+            'index': i,
+            'cs_addr': cs_addr,
+            'level': lvl,
+            'room': rm,
+            'x': ix,
+            'y': iy,
+            'sprite_offset': spr_off,
+            'flags': flg,
+        })
+    assert len(collectible_items) == 250
+    assert len(sprite_offsets) == 35, (
+        f"Expected 35 distinct initial item sprites, got {len(sprite_offsets)}"
+    )
+    neg_y = [it for it in collectible_items if it['y'] < 0]
+    assert [(it['index'], it['level'], it['room'], it['x'], it['y'], it['sprite_offset']) for it in neg_y] == [
+        (148, 8, 3, 1792, -208, 0xAFEE),
+        (164, 9, 2, 1424, -176, 0xAFEE),
+    ], f"Unexpected negative-Y boss reward records: {neg_y}"
+
     out_json = script_dir / 'extracted_level_data.json'
     with open(out_json, 'w') as out:
-        json.dump({'levels': levels, 'monster_archetypes': monster_archetypes}, out, indent=2)
+        json.dump(
+            {
+                'levels': levels,
+                'monster_archetypes': monster_archetypes,
+                'collectible_items': collectible_items,
+            },
+            out,
+            indent=2,
+        )
 
-    print(f"Extracted {len(levels)} levels and {len(monster_archetypes)} monster archetypes successfully to {out_json}")
+    print(
+        f"Extracted {len(levels)} levels, {len(monster_archetypes)} monster "
+        f"archetypes, and {len(collectible_items)} collectible items "
+        f"successfully to {out_json}"
+    )
 
 if __name__ == '__main__':
     main()

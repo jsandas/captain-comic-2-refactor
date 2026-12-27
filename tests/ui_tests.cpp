@@ -2170,6 +2170,76 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
   std::filesystem::remove_all(temp_dir);
 }
 
+void test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award_slot() {
+  // 1. Orphaned awards/records in an empty player slot must not render
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.dos_config.player_count = 1U;
+    state.dos_config.player_names[0] = "GG";
+    state.dos_config.player_awards[0] = 0U;
+    state.dos_config.records[4] = 0U;
+    state.dos_config.player_names[1].clear();
+    state.dos_config.player_awards[1] = 2U;
+    state.dos_config.records[5] = 2U;
+    comic2::ui_init_player_slot_menu(state);
+
+    expect(!comic2::ui_is_option_selectable(state, 1U),
+           "Empty player slot 1 must not be selectable");
+
+    comic2::EgaPlanarSurface surface(320, 200);
+    surface.clear(0x00U);
+    comic2::ui_render_option_list(surface, state);
+
+    bool saw_row0_awards = false;
+    for (std::size_t y = 44U; y < 52U; ++y) {
+      for (std::size_t x = 200U; x < 216U; ++x) {
+        if (read_surface_pixel_color(surface, x, y) == 0x0EU) {
+          saw_row0_awards = true;
+        }
+      }
+    }
+    expect(saw_row0_awards,
+           "Populated player slot 0 must still render its award count");
+
+    bool saw_row1_artifact = false;
+    for (std::size_t y = 60U; y < 76U; ++y) {
+      for (std::size_t x = 200U; x < 304U; ++x) {
+        if (read_surface_pixel_color(surface, x, y) != 0x00U) {
+          saw_row1_artifact = true;
+        }
+      }
+    }
+    expect(!saw_row1_artifact,
+           "Empty player slot 1 must not render orphaned awards or medals");
+  }
+
+  // 2. Non-quit GameLifecycleState::Save must map 1-based active_player_slot
+  // (1 -> slot 0) when updating player_awards and records[4..8].
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.ui.lifecycle_enabled = true;
+    state.ui.lifecycle_state = comic2::GameLifecycleState::Gameplay;
+    state.ui.quit_save_prompt_active = false;
+    state.dos_config.player_count = 1U;
+    state.dos_config.player_names[0] = "GG";
+    for (std::size_t slot = 1U; slot < 5U; ++slot) {
+      state.dos_config.player_names[slot].clear();
+    }
+    state.ui.active_player_slot = 1U;
+    state.current_level = 1U;
+
+    expect(comic2::transition_game_lifecycle(state,
+                                             comic2::GameLifecycleState::Save),
+           "Gameplay -> Save transition must succeed");
+    expect(state.dos_config.player_awards[0] == 2U &&
+               state.dos_config.records[4] == 2U,
+           "Save must record earned awards in slot 0 for active_player_slot=1");
+    expect(state.dos_config.player_awards[1] == 0U &&
+               state.dos_config.records[5] == 0U,
+           "Save must not spill awards into empty slot 1");
+  }
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -2205,4 +2275,5 @@ void run_ui_tests() {
   test_hud_key_icon_and_door_lock_ptr_mapping();
   test_hud_mode_indicator_lights_only_selected_tool();
   test_esc_pause_and_q_quit_save_prompt_flow();
+  test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award_slot();
 }

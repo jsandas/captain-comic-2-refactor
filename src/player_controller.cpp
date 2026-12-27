@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/renderer.hpp"
 #include "comic2/ui.hpp"
@@ -1119,6 +1120,14 @@ void step_pickaxe_action_lock(RuntimeState &state) {
         player.x + (player.action_dir == 1U ? 16 : -16));
     const std::int16_t ty = static_cast<std::int16_t>(player.y + 16);
 
+    if (try_transform_room_collectible(state, tx, ty)) {
+      if (player.pickaxe_action_active) {
+        player.animation_state =
+            static_cast<std::uint8_t>(PlayerAnimationState::Pickaxe);
+      }
+      return;
+    }
+
     for (auto &obj : state.mapped_objects) {
       if ((obj.state_flags & 0x8000U) != 0U) {
         continue;
@@ -1173,6 +1182,13 @@ void update_transient_tile_effects(RuntimeState &state) {
       if (slot.type == 1U && has_valid_room_grid(state.room_grid)) {
         set_tile_at_pixels(state.room_grid, slot.x, slot.y,
                            slot.replacement_tile);
+        // 1000:31D7..31DF: breaking a solid tile into an open tile
+        // (replacement > wall_threshold [DS:0x0292]) reveals any hidden
+        // collectible item at that tile position (1000:4579).
+        if (static_cast<std::int16_t>(slot.replacement_tile) >
+            effective_wall_threshold(state, TileCollisionConfig{})) {
+          reveal_room_collectibles_at(state, slot.x, slot.y);
+        }
       }
       slot = TransientTileEffect{};
     }

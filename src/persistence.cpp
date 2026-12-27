@@ -8,6 +8,7 @@
 #include <fstream>
 #include <vector>
 
+#include "comic2/collectibles.hpp"
 #include "comic2/resource_loader.hpp"
 
 namespace comic2 {
@@ -285,12 +286,25 @@ void savegame_read_snapshot(RuntimeState &state,
   }
 
   if (bytes.size() >= kDosSavegameSize) {
-    // 1. First 3000 bytes: 250 mapped object records
+    // 1. First 3000 bytes: 250 mapped object / collectible item records
     state.savegame_mapped_objects_raw.assign(
         bytes.begin(), bytes.begin() + kDosMappedObjectsBytes);
     state.mapped_objects.resize(kDosMappedObjectsCount);
     std::memcpy(state.mapped_objects.data(), bytes.data(),
                 kDosMappedObjectsBytes);
+    static_assert(sizeof(state.world_items) == kDosMappedObjectsBytes);
+    const bool all_zero_items =
+        std::all_of(bytes.begin(), bytes.begin() + kDosMappedObjectsBytes,
+                    [](std::uint8_t b) { return b == 0U; });
+    if (all_zero_items) {
+      // Legacy savegames written before collectibles (e.g. GAME.001) have all
+      // 3,000 item bytes zeroed; seed world_items from the canonical table
+      // while leaving savegame_mapped_objects_raw verbatim for roundtrips.
+      state.world_items = default_world_collectibles();
+    } else {
+      std::memcpy(state.world_items.data(), bytes.data(),
+                  kDosMappedObjectsBytes);
+    }
 
     // 2. Trailing 127 bytes: player/session state
     state.savegame_tail_bytes.assign(bytes.begin() + kDosMappedObjectsBytes,
@@ -339,6 +353,19 @@ void savegame_read_snapshot(RuntimeState &state,
     const auto progress_byte = bytes[tail + 16];
     state.story_script_progress = (progress_byte == 0xFFU) ? 0U : progress_byte;
 
+    state.player.key_count = bytes[tail + 17];
+    state.progression.keys_collected = bytes[tail + 17];
+    state.clock_placed = (bytes[tail + 17] == 1U);
+
+    // DS:0x0239..0x0252 (tail + 0x29..0x42): 13 bottom inventory slots.
+    for (std::size_t slot = 0; slot < state.inventory_slots.size(); ++slot) {
+      state.inventory_slots[slot] =
+          read_i16_at(bytes, tail + 0x29U + slot * 2U);
+    }
+    sync_collected_world_item_flags(state);
+    // Preserve raw tail byte 17 (DOS DS:0x0221 clock_placed; 0 in
+    // GAME.000..003) so byte-for-byte roundtrip of authentic saves with held
+    // keys is exact.
     state.player.key_count = bytes[tail + 17];
     state.progression.keys_collected = bytes[tail + 17];
 
@@ -411,6 +438,8 @@ void savegame_write_snapshot(const RuntimeState &state,
                                                     kDosMappedObjectsCount);
     std::memcpy(bytes.data(), state.mapped_objects.data(),
                 count * sizeof(MappedObject12));
+  } else {
+    std::memcpy(bytes.data(), state.world_items.data(), kDosMappedObjectsBytes);
   }
 
   // 2. Populate 127 bytes of tail state
@@ -453,7 +482,12 @@ void savegame_write_snapshot(const RuntimeState &state,
   } else {
     bytes[tail + 16] = state.story_script_progress;
   }
-  bytes[tail + 17] = state.player.key_count;
+  bytes[tail + 17] = (state.clock_placed && state.player.key_count == 0U)
+                         ? 1U
+                         : state.player.key_count;
+  for (std::size_t slot = 0; slot < state.inventory_slots.size(); ++slot) {
+    write_i16_at(bytes, tail + 0x29U + slot * 2U, state.inventory_slots[slot]);
+  }
 
   write_u16_at(bytes, tail + 18, state.player.score);
 

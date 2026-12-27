@@ -1187,6 +1187,9 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     }
   }
 
+  // Phase 10.1: draw collectible items behind entities (DOS 1000:437B).
+  draw_room_collectible_sprites(frame, state, vp_x, vp_y);
+
   // Phase 10.1: draw background first.
   draw_runtime_entity_sprites(frame, state, vp_x, vp_y);
 

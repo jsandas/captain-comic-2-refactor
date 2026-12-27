@@ -922,6 +922,12 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
     return kSoundOffsetDoorEnter;
   case AudioEvent::TransientBreak:
     return kSoundOffsetTransientBreak;
+  case AudioEvent::InventoryFull:
+    return kSoundOffsetInventoryFull;
+  case AudioEvent::SpecialRoomItem:
+    return kSoundOffsetSpecialRoomItem;
+  case AudioEvent::SpecialEvent:
+    return kSoundOffsetSpecialEvent;
   }
   return kSoundOffsetLevelWave;
 }
@@ -1270,6 +1276,12 @@ const char *to_string(AudioEvent event) noexcept {
     return "TeleportBeamIn";
   case AudioEvent::TransientBreak:
     return "TransientBreak";
+  case AudioEvent::InventoryFull:
+    return "InventoryFull";
+  case AudioEvent::SpecialRoomItem:
+    return "SpecialRoomItem";
+  case AudioEvent::SpecialEvent:
+    return "SpecialEvent";
   }
   return "Unknown";
 }

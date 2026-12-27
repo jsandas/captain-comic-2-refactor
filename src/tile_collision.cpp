@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/room_loader.hpp"
 
@@ -44,6 +45,13 @@ bool try_apply_tile_trigger(RuntimeState &state, const TileTriggerRange &range,
   // immediately and keep the deferred write in update_transient_tile_effects
   // idempotent.
   set_tile_at_pixels(state.room_grid, aligned_x, aligned_y, *replacement);
+
+  // 1000:31D7..31DF: breaking a solid tile into an open tile
+  // (replacement > wall_threshold [DS:0x0292]) reveals any hidden collectible
+  // item at that tile position (1000:4579).
+  if (*replacement > effective_wall_threshold(state, TileCollisionConfig{})) {
+    reveal_room_collectibles_at(state, aligned_x, aligned_y);
+  }
 
   if (allocate_transient_tile_effect(state, /*type=*/1U, *replacement,
                                      aligned_x, aligned_y)) {

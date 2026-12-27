@@ -17328,5 +17328,2507 @@
         8720
       ]
     }
+  ],
+  "collectible_items": [
+    {
+      "index": 0,
+      "cs_addr": 2800,
+      "level": 0,
+      "room": 0,
+      "x": 544,
+      "y": 32,
+      "sprite_offset": 41116,
+      "flags": 32771
+    },
+    {
+      "index": 1,
+      "cs_addr": 2812,
+      "level": 0,
+      "room": 0,
+      "x": 128,
+      "y": 176,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 2,
+      "cs_addr": 2824,
+      "level": 0,
+      "room": 0,
+      "x": 208,
+      "y": 288,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 3,
+      "cs_addr": 2836,
+      "level": 0,
+      "room": 0,
+      "x": 1056,
+      "y": 240,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 4,
+      "cs_addr": 2848,
+      "level": 0,
+      "room": 0,
+      "x": 928,
+      "y": 448,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 5,
+      "cs_addr": 2860,
+      "level": 0,
+      "room": 0,
+      "x": 1088,
+      "y": 240,
+      "sprite_offset": 41116,
+      "flags": 3
+    },
+    {
+      "index": 6,
+      "cs_addr": 2872,
+      "level": 0,
+      "room": 2,
+      "x": 1152,
+      "y": 32,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 7,
+      "cs_addr": 2884,
+      "level": 0,
+      "room": 2,
+      "x": 1712,
+      "y": 160,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 8,
+      "cs_addr": 2896,
+      "level": 0,
+      "room": 2,
+      "x": 240,
+      "y": 16,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 9,
+      "cs_addr": 2908,
+      "level": 0,
+      "room": 2,
+      "x": 1456,
+      "y": 128,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 10,
+      "cs_addr": 2920,
+      "level": 0,
+      "room": 2,
+      "x": 1504,
+      "y": 128,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 11,
+      "cs_addr": 2932,
+      "level": 0,
+      "room": 2,
+      "x": 640,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 12,
+      "cs_addr": 2944,
+      "level": 0,
+      "room": 2,
+      "x": 1744,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 13,
+      "cs_addr": 2956,
+      "level": 0,
+      "room": 2,
+      "x": 1760,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 14,
+      "cs_addr": 2968,
+      "level": 0,
+      "room": 3,
+      "x": 192,
+      "y": 64,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 15,
+      "cs_addr": 2980,
+      "level": 0,
+      "room": 3,
+      "x": 432,
+      "y": 64,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 16,
+      "cs_addr": 2992,
+      "level": 0,
+      "room": 4,
+      "x": 240,
+      "y": 992,
+      "sprite_offset": 39954,
+      "flags": 4
+    },
+    {
+      "index": 17,
+      "cs_addr": 3004,
+      "level": 0,
+      "room": 4,
+      "x": 224,
+      "y": 1008,
+      "sprite_offset": 39954,
+      "flags": 4
+    },
+    {
+      "index": 18,
+      "cs_addr": 3016,
+      "level": 0,
+      "room": 4,
+      "x": 240,
+      "y": 1024,
+      "sprite_offset": 39954,
+      "flags": 4
+    },
+    {
+      "index": 19,
+      "cs_addr": 3028,
+      "level": 0,
+      "room": 4,
+      "x": 224,
+      "y": 1040,
+      "sprite_offset": 39954,
+      "flags": 4
+    },
+    {
+      "index": 20,
+      "cs_addr": 3040,
+      "level": 0,
+      "room": 4,
+      "x": 224,
+      "y": 1104,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 21,
+      "cs_addr": 3052,
+      "level": 0,
+      "room": 4,
+      "x": 240,
+      "y": 1120,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 22,
+      "cs_addr": 3064,
+      "level": 0,
+      "room": 4,
+      "x": 224,
+      "y": 1136,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 23,
+      "cs_addr": 3076,
+      "level": 0,
+      "room": 4,
+      "x": 240,
+      "y": 1152,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 24,
+      "cs_addr": 3088,
+      "level": 0,
+      "room": 4,
+      "x": 336,
+      "y": 800,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 25,
+      "cs_addr": 3100,
+      "level": 0,
+      "room": 4,
+      "x": 352,
+      "y": 784,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 26,
+      "cs_addr": 3112,
+      "level": 0,
+      "room": 4,
+      "x": 336,
+      "y": 768,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 27,
+      "cs_addr": 3124,
+      "level": 0,
+      "room": 4,
+      "x": 352,
+      "y": 752,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 28,
+      "cs_addr": 3136,
+      "level": 0,
+      "room": 4,
+      "x": 288,
+      "y": 944,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 29,
+      "cs_addr": 3148,
+      "level": 0,
+      "room": 5,
+      "x": 32,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 30,
+      "cs_addr": 3160,
+      "level": 0,
+      "room": 5,
+      "x": 48,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 31,
+      "cs_addr": 3172,
+      "level": 0,
+      "room": 5,
+      "x": 384,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 32,
+      "cs_addr": 3184,
+      "level": 0,
+      "room": 5,
+      "x": 400,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 33,
+      "cs_addr": 3196,
+      "level": 0,
+      "room": 5,
+      "x": 416,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 34,
+      "cs_addr": 3208,
+      "level": 0,
+      "room": 5,
+      "x": 432,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 35,
+      "cs_addr": 3220,
+      "level": 0,
+      "room": 5,
+      "x": 416,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 36,
+      "cs_addr": 3232,
+      "level": 0,
+      "room": 5,
+      "x": 432,
+      "y": 48,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 37,
+      "cs_addr": 3244,
+      "level": 0,
+      "room": 0,
+      "x": 32,
+      "y": 368,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 38,
+      "cs_addr": 3256,
+      "level": 1,
+      "room": 0,
+      "x": 32,
+      "y": 64,
+      "sprite_offset": 42574,
+      "flags": 1152
+    },
+    {
+      "index": 39,
+      "cs_addr": 3268,
+      "level": 1,
+      "room": 1,
+      "x": 384,
+      "y": 912,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 40,
+      "cs_addr": 3280,
+      "level": 1,
+      "room": 1,
+      "x": 384,
+      "y": 928,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 41,
+      "cs_addr": 3292,
+      "level": 1,
+      "room": 1,
+      "x": 368,
+      "y": 928,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 42,
+      "cs_addr": 3304,
+      "level": 1,
+      "room": 1,
+      "x": 384,
+      "y": 1488,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 43,
+      "cs_addr": 3316,
+      "level": 1,
+      "room": 1,
+      "x": 384,
+      "y": 1472,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 44,
+      "cs_addr": 3328,
+      "level": 1,
+      "room": 1,
+      "x": 368,
+      "y": 1488,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 45,
+      "cs_addr": 3340,
+      "level": 1,
+      "room": 2,
+      "x": 1040,
+      "y": 192,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 46,
+      "cs_addr": 3352,
+      "level": 1,
+      "room": 2,
+      "x": 1056,
+      "y": 208,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 47,
+      "cs_addr": 3364,
+      "level": 1,
+      "room": 2,
+      "x": 1040,
+      "y": 208,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 48,
+      "cs_addr": 3376,
+      "level": 1,
+      "room": 3,
+      "x": 592,
+      "y": 64,
+      "sprite_offset": 43212,
+      "flags": 32896
+    },
+    {
+      "index": 49,
+      "cs_addr": 3388,
+      "level": 1,
+      "room": 3,
+      "x": 624,
+      "y": 64,
+      "sprite_offset": 43378,
+      "flags": 32896
+    },
+    {
+      "index": 50,
+      "cs_addr": 3400,
+      "level": 1,
+      "room": 3,
+      "x": 640,
+      "y": 64,
+      "sprite_offset": 43544,
+      "flags": 32896
+    },
+    {
+      "index": 51,
+      "cs_addr": 3412,
+      "level": 1,
+      "room": 3,
+      "x": 736,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 52,
+      "cs_addr": 3424,
+      "level": 1,
+      "room": 3,
+      "x": 720,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 53,
+      "cs_addr": 3436,
+      "level": 1,
+      "room": 3,
+      "x": 736,
+      "y": 64,
+      "sprite_offset": 43710,
+      "flags": 32776
+    },
+    {
+      "index": 54,
+      "cs_addr": 3448,
+      "level": 1,
+      "room": 4,
+      "x": 64,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 55,
+      "cs_addr": 3460,
+      "level": 1,
+      "room": 4,
+      "x": 64,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 56,
+      "cs_addr": 3472,
+      "level": 1,
+      "room": 4,
+      "x": 80,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 57,
+      "cs_addr": 3484,
+      "level": 1,
+      "room": 4,
+      "x": 80,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 58,
+      "cs_addr": 3496,
+      "level": 1,
+      "room": 4,
+      "x": 96,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 59,
+      "cs_addr": 3508,
+      "level": 1,
+      "room": 4,
+      "x": 32,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 60,
+      "cs_addr": 3520,
+      "level": 1,
+      "room": 4,
+      "x": 48,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 61,
+      "cs_addr": 3532,
+      "level": 1,
+      "room": 4,
+      "x": 16,
+      "y": 48,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 62,
+      "cs_addr": 3544,
+      "level": 1,
+      "room": 4,
+      "x": 32,
+      "y": 48,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 63,
+      "cs_addr": 3556,
+      "level": 1,
+      "room": 4,
+      "x": 48,
+      "y": 48,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 64,
+      "cs_addr": 3568,
+      "level": 1,
+      "room": 4,
+      "x": 16,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 65,
+      "cs_addr": 3580,
+      "level": 1,
+      "room": 5,
+      "x": 1288,
+      "y": 80,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 66,
+      "cs_addr": 3592,
+      "level": 1,
+      "room": 5,
+      "x": 1288,
+      "y": 128,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 67,
+      "cs_addr": 3604,
+      "level": 1,
+      "room": 7,
+      "x": 96,
+      "y": 128,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 68,
+      "cs_addr": 3616,
+      "level": 1,
+      "room": 7,
+      "x": 96,
+      "y": 48,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 69,
+      "cs_addr": 3628,
+      "level": 2,
+      "room": 0,
+      "x": 80,
+      "y": 48,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 70,
+      "cs_addr": 3640,
+      "level": 2,
+      "room": 0,
+      "x": 144,
+      "y": 240,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 71,
+      "cs_addr": 3652,
+      "level": 1,
+      "room": 0,
+      "x": 32,
+      "y": 160,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 72,
+      "cs_addr": 3664,
+      "level": 2,
+      "room": 0,
+      "x": 352,
+      "y": 368,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 73,
+      "cs_addr": 3676,
+      "level": 2,
+      "room": 0,
+      "x": 352,
+      "y": 384,
+      "sprite_offset": 41282,
+      "flags": 34176
+    },
+    {
+      "index": 74,
+      "cs_addr": 3688,
+      "level": 2,
+      "room": 0,
+      "x": 1312,
+      "y": 32,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 75,
+      "cs_addr": 3700,
+      "level": 2,
+      "room": 0,
+      "x": 1328,
+      "y": 16,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 76,
+      "cs_addr": 3712,
+      "level": 2,
+      "room": 0,
+      "x": 1328,
+      "y": 32,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 77,
+      "cs_addr": 3724,
+      "level": 2,
+      "room": 0,
+      "x": 1344,
+      "y": 16,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 78,
+      "cs_addr": 3736,
+      "level": 2,
+      "room": 0,
+      "x": 1344,
+      "y": 32,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 79,
+      "cs_addr": 3748,
+      "level": 2,
+      "room": 1,
+      "x": 912,
+      "y": 16,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 80,
+      "cs_addr": 3760,
+      "level": 2,
+      "room": 1,
+      "x": 912,
+      "y": 32,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 81,
+      "cs_addr": 3772,
+      "level": 2,
+      "room": 2,
+      "x": 848,
+      "y": 208,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 82,
+      "cs_addr": 3784,
+      "level": 2,
+      "room": 2,
+      "x": 848,
+      "y": 224,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 83,
+      "cs_addr": 3796,
+      "level": 2,
+      "room": 2,
+      "x": 864,
+      "y": 208,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 84,
+      "cs_addr": 3808,
+      "level": 2,
+      "room": 2,
+      "x": 864,
+      "y": 224,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 85,
+      "cs_addr": 3820,
+      "level": 2,
+      "room": 2,
+      "x": 1456,
+      "y": 48,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 86,
+      "cs_addr": 3832,
+      "level": 2,
+      "room": 2,
+      "x": 1456,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 87,
+      "cs_addr": 3844,
+      "level": 2,
+      "room": 2,
+      "x": 1456,
+      "y": 80,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 88,
+      "cs_addr": 3856,
+      "level": 2,
+      "room": 2,
+      "x": 1440,
+      "y": 64,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 89,
+      "cs_addr": 3868,
+      "level": 2,
+      "room": 2,
+      "x": 1440,
+      "y": 80,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 90,
+      "cs_addr": 3880,
+      "level": 2,
+      "room": 2,
+      "x": 1424,
+      "y": 80,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 91,
+      "cs_addr": 3892,
+      "level": 2,
+      "room": 2,
+      "x": 528,
+      "y": 272,
+      "sprite_offset": 43876,
+      "flags": 1152
+    },
+    {
+      "index": 92,
+      "cs_addr": 3904,
+      "level": 2,
+      "room": 3,
+      "x": 112,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 93,
+      "cs_addr": 3916,
+      "level": 2,
+      "room": 3,
+      "x": 128,
+      "y": 160,
+      "sprite_offset": 44208,
+      "flags": 1152
+    },
+    {
+      "index": 94,
+      "cs_addr": 3928,
+      "level": 3,
+      "room": 0,
+      "x": 16,
+      "y": 240,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 95,
+      "cs_addr": 3940,
+      "level": 3,
+      "room": 0,
+      "x": 176,
+      "y": 112,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 96,
+      "cs_addr": 3952,
+      "level": 3,
+      "room": 1,
+      "x": 720,
+      "y": 112,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 97,
+      "cs_addr": 3964,
+      "level": 3,
+      "room": 1,
+      "x": 720,
+      "y": 128,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 98,
+      "cs_addr": 3976,
+      "level": 3,
+      "room": 1,
+      "x": 736,
+      "y": 112,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 99,
+      "cs_addr": 3988,
+      "level": 3,
+      "room": 1,
+      "x": 736,
+      "y": 128,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 100,
+      "cs_addr": 4000,
+      "level": 3,
+      "room": 1,
+      "x": 960,
+      "y": 80,
+      "sprite_offset": 44042,
+      "flags": 2176
+    },
+    {
+      "index": 101,
+      "cs_addr": 4012,
+      "level": 5,
+      "room": 1,
+      "x": 1120,
+      "y": 144,
+      "sprite_offset": 41116,
+      "flags": 3
+    },
+    {
+      "index": 102,
+      "cs_addr": 4024,
+      "level": 6,
+      "room": 0,
+      "x": 224,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 103,
+      "cs_addr": 4036,
+      "level": 6,
+      "room": 0,
+      "x": 784,
+      "y": 96,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 104,
+      "cs_addr": 4048,
+      "level": 6,
+      "room": 0,
+      "x": 1184,
+      "y": 128,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 105,
+      "cs_addr": 4060,
+      "level": 6,
+      "room": 0,
+      "x": 816,
+      "y": 448,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 106,
+      "cs_addr": 4072,
+      "level": 6,
+      "room": 0,
+      "x": 800,
+      "y": 448,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 107,
+      "cs_addr": 4084,
+      "level": 6,
+      "room": 1,
+      "x": 144,
+      "y": 192,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 108,
+      "cs_addr": 4096,
+      "level": 6,
+      "room": 1,
+      "x": 176,
+      "y": 192,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 109,
+      "cs_addr": 4108,
+      "level": 6,
+      "room": 1,
+      "x": 1328,
+      "y": 192,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 110,
+      "cs_addr": 4120,
+      "level": 6,
+      "room": 1,
+      "x": 1488,
+      "y": 304,
+      "sprite_offset": 42242,
+      "flags": 2176
+    },
+    {
+      "index": 111,
+      "cs_addr": 4132,
+      "level": 6,
+      "room": 2,
+      "x": 16,
+      "y": 240,
+      "sprite_offset": 44374,
+      "flags": 1152
+    },
+    {
+      "index": 112,
+      "cs_addr": 4144,
+      "level": 7,
+      "room": 0,
+      "x": 320,
+      "y": 96,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 113,
+      "cs_addr": 4156,
+      "level": 7,
+      "room": 0,
+      "x": 48,
+      "y": 352,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 114,
+      "cs_addr": 4168,
+      "level": 7,
+      "room": 0,
+      "x": 416,
+      "y": 224,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 115,
+      "cs_addr": 4180,
+      "level": 7,
+      "room": 0,
+      "x": 1120,
+      "y": 352,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 116,
+      "cs_addr": 4192,
+      "level": 7,
+      "room": 1,
+      "x": 928,
+      "y": 320,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 117,
+      "cs_addr": 4204,
+      "level": 7,
+      "room": 1,
+      "x": 1024,
+      "y": 320,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 118,
+      "cs_addr": 4216,
+      "level": 7,
+      "room": 1,
+      "x": 1088,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 119,
+      "cs_addr": 4228,
+      "level": 7,
+      "room": 1,
+      "x": 992,
+      "y": 368,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 120,
+      "cs_addr": 4240,
+      "level": 7,
+      "room": 1,
+      "x": 1088,
+      "y": 368,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 121,
+      "cs_addr": 4252,
+      "level": 7,
+      "room": 1,
+      "x": 16,
+      "y": 208,
+      "sprite_offset": 44706,
+      "flags": 384
+    },
+    {
+      "index": 122,
+      "cs_addr": 4264,
+      "level": 7,
+      "room": 1,
+      "x": 80,
+      "y": 32,
+      "sprite_offset": 44872,
+      "flags": 384
+    },
+    {
+      "index": 123,
+      "cs_addr": 4276,
+      "level": 7,
+      "room": 2,
+      "x": 240,
+      "y": 32,
+      "sprite_offset": 44540,
+      "flags": 34944
+    },
+    {
+      "index": 124,
+      "cs_addr": 4288,
+      "level": 7,
+      "room": 2,
+      "x": 1504,
+      "y": 176,
+      "sprite_offset": 40950,
+      "flags": 32770
+    },
+    {
+      "index": 125,
+      "cs_addr": 4300,
+      "level": 8,
+      "room": 0,
+      "x": 144,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 126,
+      "cs_addr": 4312,
+      "level": 8,
+      "room": 0,
+      "x": 160,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 127,
+      "cs_addr": 4324,
+      "level": 8,
+      "room": 0,
+      "x": 176,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 128,
+      "cs_addr": 4336,
+      "level": 8,
+      "room": 0,
+      "x": 192,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 129,
+      "cs_addr": 4348,
+      "level": 8,
+      "room": 0,
+      "x": 384,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 130,
+      "cs_addr": 4360,
+      "level": 8,
+      "room": 0,
+      "x": 400,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 131,
+      "cs_addr": 4372,
+      "level": 8,
+      "room": 0,
+      "x": 416,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 132,
+      "cs_addr": 4384,
+      "level": 8,
+      "room": 0,
+      "x": 432,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 133,
+      "cs_addr": 4396,
+      "level": 8,
+      "room": 1,
+      "x": 992,
+      "y": 288,
+      "sprite_offset": 41116,
+      "flags": 3
+    },
+    {
+      "index": 134,
+      "cs_addr": 4408,
+      "level": 8,
+      "room": 1,
+      "x": 1984,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 135,
+      "cs_addr": 4420,
+      "level": 8,
+      "room": 1,
+      "x": 2000,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 136,
+      "cs_addr": 4432,
+      "level": 8,
+      "room": 1,
+      "x": 2016,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 137,
+      "cs_addr": 4444,
+      "level": 8,
+      "room": 1,
+      "x": 2000,
+      "y": 272,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 138,
+      "cs_addr": 4456,
+      "level": 8,
+      "room": 1,
+      "x": 2016,
+      "y": 272,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 139,
+      "cs_addr": 4468,
+      "level": 8,
+      "room": 2,
+      "x": 936,
+      "y": 304,
+      "sprite_offset": 41116,
+      "flags": 3
+    },
+    {
+      "index": 140,
+      "cs_addr": 4480,
+      "level": 8,
+      "room": 2,
+      "x": 544,
+      "y": 256,
+      "sprite_offset": 40784,
+      "flags": 1
+    },
+    {
+      "index": 141,
+      "cs_addr": 4492,
+      "level": 8,
+      "room": 2,
+      "x": 840,
+      "y": 304,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 142,
+      "cs_addr": 4504,
+      "level": 8,
+      "room": 2,
+      "x": 752,
+      "y": 192,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 143,
+      "cs_addr": 4516,
+      "level": 8,
+      "room": 2,
+      "x": 752,
+      "y": 320,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 144,
+      "cs_addr": 4528,
+      "level": 8,
+      "room": 2,
+      "x": 576,
+      "y": 256,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 145,
+      "cs_addr": 4540,
+      "level": 8,
+      "room": 2,
+      "x": 576,
+      "y": 384,
+      "sprite_offset": 40120,
+      "flags": 5
+    },
+    {
+      "index": 146,
+      "cs_addr": 4552,
+      "level": 8,
+      "room": 3,
+      "x": 80,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 147,
+      "cs_addr": 4564,
+      "level": 8,
+      "room": 3,
+      "x": 2016,
+      "y": 32,
+      "sprite_offset": 40452,
+      "flags": 7
+    },
+    {
+      "index": 148,
+      "cs_addr": 4576,
+      "level": 8,
+      "room": 3,
+      "x": 1792,
+      "y": -208,
+      "sprite_offset": 45038,
+      "flags": 2176
+    },
+    {
+      "index": 149,
+      "cs_addr": 4588,
+      "level": 9,
+      "room": 0,
+      "x": 1904,
+      "y": 272,
+      "sprite_offset": 40452,
+      "flags": 7
+    },
+    {
+      "index": 150,
+      "cs_addr": 4600,
+      "level": 9,
+      "room": 0,
+      "x": 1312,
+      "y": 240,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 151,
+      "cs_addr": 4612,
+      "level": 9,
+      "room": 0,
+      "x": 1296,
+      "y": 256,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 152,
+      "cs_addr": 4624,
+      "level": 9,
+      "room": 0,
+      "x": 1280,
+      "y": 272,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 153,
+      "cs_addr": 4636,
+      "level": 9,
+      "room": 0,
+      "x": 704,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 154,
+      "cs_addr": 4648,
+      "level": 9,
+      "room": 0,
+      "x": 720,
+      "y": 96,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 155,
+      "cs_addr": 4660,
+      "level": 9,
+      "room": 0,
+      "x": 736,
+      "y": 96,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 156,
+      "cs_addr": 4672,
+      "level": 9,
+      "room": 0,
+      "x": 752,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 157,
+      "cs_addr": 4684,
+      "level": 9,
+      "room": 1,
+      "x": 1952,
+      "y": 32,
+      "sprite_offset": 45702,
+      "flags": 1152
+    },
+    {
+      "index": 158,
+      "cs_addr": 4696,
+      "level": 9,
+      "room": 2,
+      "x": 432,
+      "y": 208,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 159,
+      "cs_addr": 4708,
+      "level": 9,
+      "room": 2,
+      "x": 432,
+      "y": 192,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 160,
+      "cs_addr": 4720,
+      "level": 9,
+      "room": 2,
+      "x": 624,
+      "y": 192,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 161,
+      "cs_addr": 4732,
+      "level": 9,
+      "room": 2,
+      "x": 624,
+      "y": 208,
+      "sprite_offset": 42408,
+      "flags": 34944
+    },
+    {
+      "index": 162,
+      "cs_addr": 4744,
+      "level": 9,
+      "room": 2,
+      "x": 1344,
+      "y": 224,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 163,
+      "cs_addr": 4756,
+      "level": 9,
+      "room": 2,
+      "x": 48,
+      "y": 352,
+      "sprite_offset": 45868,
+      "flags": 1152
+    },
+    {
+      "index": 164,
+      "cs_addr": 4768,
+      "level": 9,
+      "room": 2,
+      "x": 1424,
+      "y": -176,
+      "sprite_offset": 45038,
+      "flags": 2176
+    },
+    {
+      "index": 165,
+      "cs_addr": 4780,
+      "level": 9,
+      "room": 3,
+      "x": 1040,
+      "y": 64,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 166,
+      "cs_addr": 4792,
+      "level": 9,
+      "room": 3,
+      "x": 944,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 167,
+      "cs_addr": 4804,
+      "level": 9,
+      "room": 3,
+      "x": 848,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 168,
+      "cs_addr": 4816,
+      "level": 9,
+      "room": 3,
+      "x": 32,
+      "y": 176,
+      "sprite_offset": 45370,
+      "flags": 1408
+    },
+    {
+      "index": 169,
+      "cs_addr": 4828,
+      "level": 10,
+      "room": 2,
+      "x": 24,
+      "y": 80,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 170,
+      "cs_addr": 4840,
+      "level": 10,
+      "room": 3,
+      "x": 40,
+      "y": 112,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 171,
+      "cs_addr": 4852,
+      "level": 10,
+      "room": 3,
+      "x": 168,
+      "y": 48,
+      "sprite_offset": 41448,
+      "flags": 128
+    },
+    {
+      "index": 172,
+      "cs_addr": 4864,
+      "level": 10,
+      "room": 3,
+      "x": 280,
+      "y": 48,
+      "sprite_offset": 46034,
+      "flags": 1408
+    },
+    {
+      "index": 173,
+      "cs_addr": 4876,
+      "level": 10,
+      "room": 4,
+      "x": 176,
+      "y": 976,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 174,
+      "cs_addr": 4888,
+      "level": 10,
+      "room": 4,
+      "x": 16,
+      "y": 768,
+      "sprite_offset": 40452,
+      "flags": 7
+    },
+    {
+      "index": 175,
+      "cs_addr": 4900,
+      "level": 10,
+      "room": 5,
+      "x": 984,
+      "y": 96,
+      "sprite_offset": 45038,
+      "flags": 2176
+    },
+    {
+      "index": 176,
+      "cs_addr": 4912,
+      "level": 11,
+      "room": 3,
+      "x": 240,
+      "y": 48,
+      "sprite_offset": 40452,
+      "flags": 32775
+    },
+    {
+      "index": 177,
+      "cs_addr": 4924,
+      "level": 11,
+      "room": 3,
+      "x": 272,
+      "y": 48,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 178,
+      "cs_addr": 4936,
+      "level": 11,
+      "room": 3,
+      "x": 368,
+      "y": 128,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 179,
+      "cs_addr": 4948,
+      "level": 11,
+      "room": 3,
+      "x": 352,
+      "y": 128,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 180,
+      "cs_addr": 4960,
+      "level": 11,
+      "room": 4,
+      "x": 48,
+      "y": 224,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 181,
+      "cs_addr": 4972,
+      "level": 11,
+      "room": 4,
+      "x": 64,
+      "y": 224,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 182,
+      "cs_addr": 4984,
+      "level": 11,
+      "room": 4,
+      "x": 176,
+      "y": 224,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 183,
+      "cs_addr": 4996,
+      "level": 11,
+      "room": 4,
+      "x": 288,
+      "y": 224,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 184,
+      "cs_addr": 5008,
+      "level": 11,
+      "room": 4,
+      "x": 1424,
+      "y": 128,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 185,
+      "cs_addr": 5020,
+      "level": 11,
+      "room": 4,
+      "x": 1440,
+      "y": 128,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 186,
+      "cs_addr": 5032,
+      "level": 11,
+      "room": 4,
+      "x": 1472,
+      "y": 64,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 187,
+      "cs_addr": 5044,
+      "level": 11,
+      "room": 4,
+      "x": 1744,
+      "y": 80,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 188,
+      "cs_addr": 5056,
+      "level": 11,
+      "room": 4,
+      "x": 1696,
+      "y": 80,
+      "sprite_offset": 39954,
+      "flags": 32772
+    },
+    {
+      "index": 189,
+      "cs_addr": 5068,
+      "level": 11,
+      "room": 4,
+      "x": 1952,
+      "y": 288,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 190,
+      "cs_addr": 5080,
+      "level": 11,
+      "room": 4,
+      "x": 1920,
+      "y": 288,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 191,
+      "cs_addr": 5092,
+      "level": 11,
+      "room": 6,
+      "x": 16,
+      "y": 32,
+      "sprite_offset": 46200,
+      "flags": 33920
+    },
+    {
+      "index": 192,
+      "cs_addr": 5104,
+      "level": 11,
+      "room": 6,
+      "x": 240,
+      "y": 192,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 193,
+      "cs_addr": 5116,
+      "level": 11,
+      "room": 6,
+      "x": 224,
+      "y": 192,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 194,
+      "cs_addr": 5128,
+      "level": 11,
+      "room": 6,
+      "x": 240,
+      "y": 176,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 195,
+      "cs_addr": 5140,
+      "level": 11,
+      "room": 0,
+      "x": 432,
+      "y": 48,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 196,
+      "cs_addr": 5152,
+      "level": 11,
+      "room": 0,
+      "x": 464,
+      "y": 48,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 197,
+      "cs_addr": 5164,
+      "level": 11,
+      "room": 0,
+      "x": 416,
+      "y": 48,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 198,
+      "cs_addr": 5176,
+      "level": 11,
+      "room": 0,
+      "x": 448,
+      "y": 48,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 199,
+      "cs_addr": 5188,
+      "level": 11,
+      "room": 0,
+      "x": 480,
+      "y": 48,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 200,
+      "cs_addr": 5200,
+      "level": 11,
+      "room": 0,
+      "x": 432,
+      "y": 32,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 201,
+      "cs_addr": 5212,
+      "level": 11,
+      "room": 0,
+      "x": 464,
+      "y": 32,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 202,
+      "cs_addr": 5224,
+      "level": 12,
+      "room": 3,
+      "x": 496,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 203,
+      "cs_addr": 5236,
+      "level": 12,
+      "room": 3,
+      "x": 512,
+      "y": 112,
+      "sprite_offset": 41116,
+      "flags": 32771
+    },
+    {
+      "index": 204,
+      "cs_addr": 5248,
+      "level": 12,
+      "room": 3,
+      "x": 960,
+      "y": 224,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 205,
+      "cs_addr": 5260,
+      "level": 12,
+      "room": 3,
+      "x": 976,
+      "y": 224,
+      "sprite_offset": 40286,
+      "flags": 32774
+    },
+    {
+      "index": 206,
+      "cs_addr": 5272,
+      "level": 12,
+      "room": 3,
+      "x": 976,
+      "y": 208,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 207,
+      "cs_addr": 5284,
+      "level": 12,
+      "room": 4,
+      "x": 16,
+      "y": 256,
+      "sprite_offset": 46366,
+      "flags": 34176
+    },
+    {
+      "index": 208,
+      "cs_addr": 5296,
+      "level": 12,
+      "room": 4,
+      "x": 48,
+      "y": 256,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 209,
+      "cs_addr": 5308,
+      "level": 12,
+      "room": 4,
+      "x": 80,
+      "y": 256,
+      "sprite_offset": 40120,
+      "flags": 32773
+    },
+    {
+      "index": 210,
+      "cs_addr": 5320,
+      "level": 12,
+      "room": 5,
+      "x": 1984,
+      "y": 208,
+      "sprite_offset": 46532,
+      "flags": 1152
+    },
+    {
+      "index": 211,
+      "cs_addr": 5332,
+      "level": 12,
+      "room": 5,
+      "x": 32,
+      "y": 224,
+      "sprite_offset": 46864,
+      "flags": 34432
+    },
+    {
+      "index": 212,
+      "cs_addr": 5344,
+      "level": 12,
+      "room": 5,
+      "x": 1616,
+      "y": 288,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 213,
+      "cs_addr": 5356,
+      "level": 12,
+      "room": 5,
+      "x": 1632,
+      "y": 288,
+      "sprite_offset": 41614,
+      "flags": 32777
+    },
+    {
+      "index": 214,
+      "cs_addr": 5368,
+      "level": 12,
+      "room": 6,
+      "x": 624,
+      "y": 80,
+      "sprite_offset": 45038,
+      "flags": 2176
+    },
+    {
+      "index": 215,
+      "cs_addr": 5380,
+      "level": 8,
+      "room": 2,
+      "x": 464,
+      "y": 240,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 216,
+      "cs_addr": 5392,
+      "level": 8,
+      "room": 2,
+      "x": 464,
+      "y": 256,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 217,
+      "cs_addr": 5404,
+      "level": 8,
+      "room": 2,
+      "x": 480,
+      "y": 256,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 218,
+      "cs_addr": 5416,
+      "level": 10,
+      "room": 8,
+      "x": 112,
+      "y": 64,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 219,
+      "cs_addr": 5428,
+      "level": 10,
+      "room": 8,
+      "x": 160,
+      "y": 64,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 220,
+      "cs_addr": 5440,
+      "level": 10,
+      "room": 8,
+      "x": 208,
+      "y": 64,
+      "sprite_offset": 43710,
+      "flags": 8
+    },
+    {
+      "index": 221,
+      "cs_addr": 5452,
+      "level": 14,
+      "room": 4,
+      "x": 448,
+      "y": 144,
+      "sprite_offset": 47362,
+      "flags": 1152
+    },
+    {
+      "index": 222,
+      "cs_addr": 5464,
+      "level": 14,
+      "room": 11,
+      "x": 352,
+      "y": 48,
+      "sprite_offset": 47196,
+      "flags": 2176
+    },
+    {
+      "index": 223,
+      "cs_addr": 5476,
+      "level": 13,
+      "room": 1,
+      "x": 384,
+      "y": 16,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 224,
+      "cs_addr": 5488,
+      "level": 13,
+      "room": 1,
+      "x": 544,
+      "y": 128,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 225,
+      "cs_addr": 5500,
+      "level": 13,
+      "room": 1,
+      "x": 800,
+      "y": 16,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 226,
+      "cs_addr": 5512,
+      "level": 13,
+      "room": 1,
+      "x": 880,
+      "y": 128,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 227,
+      "cs_addr": 5524,
+      "level": 13,
+      "room": 1,
+      "x": 960,
+      "y": 16,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 228,
+      "cs_addr": 5536,
+      "level": 13,
+      "room": 1,
+      "x": 1200,
+      "y": 6,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 229,
+      "cs_addr": 5548,
+      "level": 13,
+      "room": 1,
+      "x": 1360,
+      "y": 128,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 230,
+      "cs_addr": 5560,
+      "level": 13,
+      "room": 1,
+      "x": 1680,
+      "y": 16,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 231,
+      "cs_addr": 5572,
+      "level": 13,
+      "room": 1,
+      "x": 1760,
+      "y": 128,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 232,
+      "cs_addr": 5584,
+      "level": 13,
+      "room": 1,
+      "x": 1840,
+      "y": 16,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 233,
+      "cs_addr": 5596,
+      "level": 13,
+      "room": 1,
+      "x": 2088,
+      "y": 120,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 234,
+      "cs_addr": 5608,
+      "level": 14,
+      "room": 4,
+      "x": 16,
+      "y": 64,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 235,
+      "cs_addr": 5620,
+      "level": 14,
+      "room": 3,
+      "x": 16,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 236,
+      "cs_addr": 5632,
+      "level": 14,
+      "room": 3,
+      "x": 176,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 237,
+      "cs_addr": 5644,
+      "level": 14,
+      "room": 3,
+      "x": 16,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 238,
+      "cs_addr": 5656,
+      "level": 14,
+      "room": 3,
+      "x": 176,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 239,
+      "cs_addr": 5668,
+      "level": 14,
+      "room": 3,
+      "x": 208,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 240,
+      "cs_addr": 5680,
+      "level": 14,
+      "room": 3,
+      "x": 208,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 241,
+      "cs_addr": 5692,
+      "level": 14,
+      "room": 3,
+      "x": 640,
+      "y": 32,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 242,
+      "cs_addr": 5704,
+      "level": 14,
+      "room": 3,
+      "x": 640,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 243,
+      "cs_addr": 5716,
+      "level": 14,
+      "room": 3,
+      "x": 544,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 244,
+      "cs_addr": 5728,
+      "level": 14,
+      "room": 3,
+      "x": 432,
+      "y": 112,
+      "sprite_offset": 40286,
+      "flags": 6
+    },
+    {
+      "index": 245,
+      "cs_addr": 5740,
+      "level": 14,
+      "room": 6,
+      "x": 656,
+      "y": 544,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 246,
+      "cs_addr": 5752,
+      "level": 14,
+      "room": 6,
+      "x": 560,
+      "y": 544,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 247,
+      "cs_addr": 5764,
+      "level": 14,
+      "room": 9,
+      "x": 1072,
+      "y": 128,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 248,
+      "cs_addr": 5776,
+      "level": 14,
+      "room": 10,
+      "x": 112,
+      "y": 112,
+      "sprite_offset": 41614,
+      "flags": 9
+    },
+    {
+      "index": 249,
+      "cs_addr": 5788,
+      "level": 3,
+      "room": 1,
+      "x": 848,
+      "y": 80,
+      "sprite_offset": 41614,
+      "flags": 9
+    }
   ]
 }
