@@ -43,22 +43,28 @@ cppcheck:
 		src tests"
 
 format-check:
-	@if ! command -v clang-format > /dev/null; then \
-		echo "Error: clang-format is not installed." >&2; \
-		exit 1; \
-	fi
-	@find src include tests \
-        \( -name "*.cpp" -o -name "*.hpp" -o -name "*.cc" -o -name "*.h" \) \
-        -print0 | xargs -0 clang-format --dry-run --Werror
+	@docker run --name clang-format_$(shell basename ${PWD}) --rm -v ${PWD}:/workspace \
+		--workdir /workspace \
+		--pull always --quiet \
+		alpine:edge \
+		sh -c "apk add --no-cache clang23 clang23-dev > /dev/null 2>&1; \
+		echo \"Checking code formatting with clang-format...\"; \
+		clang-format --version; \
+		find src include tests \
+        \( -name \"*.cpp\" -o -name \"*.hpp\" -o -name \"*.cc\" -o -name \"*.h\" \) \
+        -print0 | xargs -0 clang-format --dry-run --Werror"
 
 format:
-	@if ! command -v clang-format > /dev/null; then \
-		echo "Error: clang-format is not installed." >&2; \
-		exit 1; \
-	fi
-	@find src include tests \
-        \( -name "*.cpp" -o -name "*.hpp" -o -name "*.cc" -o -name "*.h" \) \
-        -print0 | xargs -0 clang-format -i
+	@docker run --name clang-format_$(shell basename ${PWD}) --rm -v ${PWD}:/workspace \
+		--workdir /workspace \
+		--pull always --quiet \
+		alpine:edge \
+		sh -c "apk add --no-cache clang23 clang23-dev > /dev/null 2>&1; \
+		echo \"Formatting code with clang-format...\"; \
+		clang-format --version; \
+		find src include tests \
+        \( -name \"*.cpp\" -o -name \"*.hpp\" -o -name \"*.cc\" -o -name \"*.h\" \) \
+        -print0 | xargs -0 clang-format -i"
 
 check-compiler_warnings:
 	@cmake -B build -S . \

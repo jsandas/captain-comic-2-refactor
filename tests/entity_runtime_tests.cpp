@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 #include "comic2/audio.hpp"
@@ -691,6 +692,98 @@ void test_authentic_player_enemy_audio_npc_and_boss_flow() {
   }
 }
 
+void test_fireball_hits_authentic_behaviors_4_5_20_21_and_skips_protected() {
+  // Authentic monsters with behavior_id & 0x0F in {4, 5} must be hit and
+  // defeated by player fireballs (shrubs, small green fish, etc.).
+  const std::vector<
+      std::tuple<std::uint16_t, std::uint16_t, std::uint16_t, const char *>>
+      hittable_cases = {
+          {0x80C1U, 4U, 0x0001U, "L0 shrub (0x80C1, beh 4)"},
+          {0x80D1U, 5U, 0x0001U, "L0 small green fish (0x80D1, beh 5)"},
+          {0xA97AU, 20U, 0x0001U, "L9 falling icicle (0xA97A, beh 20)"},
+          {0xAF6BU, 21U, 0x0002U, "L10 blowing hazard (0xAF6B, beh 21)"},
+  };
+  for (const auto &[arch_ptr, beh_id, type_flags, label] : hittable_cases) {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    comic2::RuntimeEntitySlot32 slot{};
+    slot.hitbox_w = 16;
+    slot.hitbox_h = 16;
+    slot.type_flags = type_flags;
+    slot.behavior_state = beh_id;
+    slot.unknown_0c = arch_ptr;
+    slot.x = 100;
+    slot.y = 80;
+    slot.mapped_object_ptr = 1;
+    state.runtime_slots.push_back(slot);
+
+    state.projectiles.push_back(comic2::ProjectileState{
+        .x = 100, .y = 82, .x_vel = 16, .y_vel = 0, .active = true});
+
+    const auto res = comic2::apply_projectile_entity_collisions(state);
+    expect(res.projectiles_hit == 1U && res.entities_defeated == 1U, label);
+    expect(!state.projectiles[0].active,
+           "Fireball must be consumed on hitting authentic enemy");
+    expect(!comic2::is_runtime_slot_active(state.runtime_slots[0]),
+           "Authentic enemy slot must be deactivated after 1 fireball hit");
+  }
+
+  // Authentic bouncer (0x7C00) and invulnerable monster (0x8000) must still let
+  // fireballs pass straight through (1000:500E..5023).
+  const std::vector<std::tuple<std::uint16_t, std::uint16_t, std::uint16_t>>
+      passthrough_cases = {
+          {0xAF5BU, 21U, 0x7C00U},
+          {0x90F3U, 10U, 0x8001U},
+  };
+  for (const auto &[arch_ptr, beh_id, type_flags] : passthrough_cases) {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    comic2::RuntimeEntitySlot32 slot{};
+    slot.hitbox_w = 16;
+    slot.hitbox_h = 16;
+    slot.type_flags = type_flags;
+    slot.behavior_state = beh_id;
+    slot.unknown_0c = arch_ptr;
+    slot.x = 100;
+    slot.y = 80;
+    slot.mapped_object_ptr = 1;
+    state.runtime_slots.push_back(slot);
+
+    state.projectiles.push_back(comic2::ProjectileState{
+        .x = 100, .y = 82, .x_vel = 16, .y_vel = 0, .active = true});
+
+    const auto res = comic2::apply_projectile_entity_collisions(state);
+    expect(res.projectiles_hit == 0U && res.entities_defeated == 0U,
+           "Fireball must pass through authentic bouncer/invulnerable slot");
+    expect(state.projectiles[0].active,
+           "Fireball must stay active passing through protected slot");
+  }
+
+  // Synthetic (non-authentic, unknown_0c == 0) kBehaviorGem / kBehaviorPowerup
+  // item drops must still let fireballs pass through.
+  for (std::uint16_t item_beh :
+       {comic2::kBehaviorGem, comic2::kBehaviorPowerup}) {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    comic2::RuntimeEntitySlot32 slot{};
+    slot.hitbox_w = 8;
+    slot.hitbox_h = 8;
+    slot.type_flags = 0;
+    slot.behavior_state = item_beh;
+    slot.unknown_0c = 0;
+    slot.x = 100;
+    slot.y = 80;
+    slot.mapped_object_ptr = 0xFFFF;
+    state.runtime_slots.push_back(slot);
+
+    state.projectiles.push_back(comic2::ProjectileState{
+        .x = 100, .y = 80, .x_vel = 16, .y_vel = 0, .active = true});
+
+    const auto res = comic2::apply_projectile_entity_collisions(state);
+    expect(res.projectiles_hit == 0U && res.entities_defeated == 0U,
+           "Fireball must pass through synthetic gem/powerup drops");
+    expect(state.projectiles[0].active,
+           "Fireball must remain active after passing through synthetic drop");
+  }
+}
+
 } // namespace
 
 void run_entity_runtime_tests() {
@@ -704,4 +797,5 @@ void run_entity_runtime_tests() {
   test_spawn_item_drop_in_empty_slot();
   test_authentic_level0_spawn_scroll_cull_and_respawn();
   test_authentic_player_enemy_audio_npc_and_boss_flow();
+  test_fireball_hits_authentic_behaviors_4_5_20_21_and_skips_protected();
 }
