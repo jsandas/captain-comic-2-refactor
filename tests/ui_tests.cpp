@@ -3,7 +3,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "comic2/bootstrap.hpp"
@@ -24,6 +26,37 @@ void expect(bool condition, const char *message) {
     throw std::runtime_error(message);
   }
 }
+
+void set_env_var(const char *name, const char *value) {
+#ifdef _WIN32
+  _putenv_s(name, value == nullptr ? "" : value);
+#else
+  if (value == nullptr) {
+    unsetenv(name);
+  } else {
+    setenv(name, value, 1);
+  }
+#endif
+}
+
+struct ScopedEnvVar {
+  std::string name;
+  std::optional<std::string> prior;
+
+  ScopedEnvVar(const char *var_name, const char *new_value) : name(var_name) {
+    if (const char *existing = std::getenv(var_name); existing != nullptr) {
+      prior = existing;
+    }
+    set_env_var(name.c_str(), new_value);
+  }
+  ~ScopedEnvVar() {
+    if (prior.has_value()) {
+      set_env_var(name.c_str(), prior->c_str());
+    } else {
+      set_env_var(name.c_str(), nullptr);
+    }
+  }
+};
 
 std::filesystem::path find_reference_original_dir() {
   const std::vector<std::filesystem::path> candidates = {
@@ -1942,12 +1975,10 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     s.ui.lifecycle_enabled = true;
     s.ui.lifecycle_state = comic2::GameLifecycleState::Gameplay;
     comic2::MemoryFramePresenter presenter;
-    setenv("COMIC2_FORCE_ENV_INPUT", "1", 1);
-    setenv("COMIC2_INPUT_SCANCODE", "0x01", 1);
+    ScopedEnvVar force_env("COMIC2_FORCE_ENV_INPUT", "1");
+    ScopedEnvVar scancode_env("COMIC2_INPUT_SCANCODE", "0x01");
     const auto summary = comic2::run_render_loop(
         s, dispatcher, presenter, 1, std::chrono::milliseconds(0), nullptr);
-    unsetenv("COMIC2_FORCE_ENV_INPUT");
-    unsetenv("COMIC2_INPUT_SCANCODE");
     expect(s.ui.gameplay_paused,
            "run_render_loop ESC frame must enter gameplay pause");
     expect(summary.ticks_processed == 0U && s.cheats.tick_counter == 0U,
