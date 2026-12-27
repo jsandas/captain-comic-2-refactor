@@ -22,6 +22,8 @@ jobs:
           --workdir /workspace \
           alpine:edge \
           sh -c "apk add --no-cache cppcheck; \
+          echo \"Running cppcheck...\"; \
+          cppcheck --version; \
           cppcheck --enable=all \
             --inconclusive \
             --suppress=missingIncludeSystem \
@@ -43,13 +45,15 @@ jobs:
       
       - name: Check code formatting
         run: |
-          echo "Checking code formatting with clang-format..."
-          echo "Version:"
-          clang-format --version
-          # Find all C++ files and check if they match clang-format style
-          find src include tests \
-            \( -name "*.cpp" -o -name "*.hpp" -o -name "*.cc" -o -name "*.h" \) \
-            -print0 | xargs -0 clang-format --dry-run --Werror
+          docker run --rm -v ${{ github.workspace }}:/workspace \
+            --workdir /workspace \
+            alpine:edge \
+            sh -c "apk add --no-cache clang23 clang23-dev > /dev/null 2>&1; \
+            echo \"Checking code formatting with clang-format...\"; \
+            clang-format --version; \
+            find src include tests \
+                \( -name \"*.cpp\" -o -name \"*.hpp\" -o -name \"*.cc\" -o -name \"*.h\" \) \
+                -print0 | xargs -0 clang-format --dry-run --Werror"
 
   compiler-warnings:
     name: Compiler Warnings Check
