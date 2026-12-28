@@ -301,8 +301,8 @@ struct DispatcherFlags {
 struct PendingRoomTransition {
   std::uint16_t target_room = 0;
   std::int16_t target_player_x = 0;
-  std::optional<std::uint16_t> target_level;
-  std::optional<std::int16_t> target_player_y;
+  std::optional<std::uint16_t> target_level = std::nullopt;
+  std::optional<std::int16_t> target_player_y = std::nullopt;
   bool play_level_start_audio = true;
   bool play_arrival_door_audio = false;
   bool has_source_door_anim = false;
