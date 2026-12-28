@@ -358,6 +358,8 @@ void test_authentic_56_sound_table_and_continuous_18_2hz_stepping() {
               comic2::kSoundOffsetRoomTransition, 9U, 0x0BA7u, "WaterfallDoor");
   check_event(comic2::AudioEvent::TeleportBeamIn, comic2::kSoundOffsetDoorEnter,
               9U, 0x174Eu, "TeleportBeamIn");
+  check_event(comic2::AudioEvent::TeleportBeamOut, comic2::kSoundOffsetDoorExit,
+              9U, 0x0354u, "TeleportBeamOut");
   check_event(comic2::AudioEvent::TransientBreak,
               comic2::kSoundOffsetTransientBreak, 5U, 0x33CAu,
               "TransientBreak");

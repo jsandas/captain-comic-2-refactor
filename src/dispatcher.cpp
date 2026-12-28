@@ -106,6 +106,21 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
                           .hook_executed = false};
   }
 
+  // Authentic DOS 7-frame crystal shatter loop (1000:401B..406E):
+  // blocks gameplay across frames 0..6 (frame 0 is rendered on the trigger
+  // tick; frames 1..6 advance here, then tick 7 deactivates and falls
+  // through to finale_cutscene or normal gameplay with screen_shake_ticks).
+  if (state.crystal_shatter_effect.active) {
+    ++state.crystal_shatter_effect.frame;
+    if (state.crystal_shatter_effect.frame < 7U) {
+      record_stage(DispatchStage::InputHandling);
+      ++state.player.frame_counter;
+      return DispatchResult{.stage = DispatchStage::InputHandling,
+                            .hook_executed = false};
+    }
+    state.crystal_shatter_effect = CrystalShatterEffect{};
+  }
+
   // Authentic DOS 6-crystal rising beam finale cutscene (1000:409C..4205):
   // blocks gameplay until Comic is lifted offscreen to Level 0 Room 7.
   if (state.finale_cutscene.active) {
@@ -160,6 +175,14 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
     break;
   }
 
+  // If crystal shatter was just triggered on this tick (frame 0), stop
+  // processing the rest of the tick so frame 0 renders cleanly and gameplay
+  // stays frozen across all 7 shatter frames (1000:401B..406E).
+  if (state.crystal_shatter_effect.active) {
+    ++state.player.frame_counter;
+    return DispatchResult{.stage = stage, .hook_executed = hook_executed};
+  }
+
   const std::int16_t vp_min_x = static_cast<std::int16_t>(state.camera_x);
   const std::int16_t vp_min_y = static_cast<std::int16_t>(state.camera_y);
   const std::int16_t vp_w = state.bezel_frame.has_value()
@@ -204,6 +227,9 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
     step_crystal_shatter_and_screen_shake(state);
     update_entity_behaviors(state);
     apply_entity_combat(state);
+    // DOS 1000:297F..2988: Stage 2 carrier offscreen check runs after screen
+    // shake / entity updates, at render time.
+    respawn_stage2_carrier_if_offscreen(state);
 
     // Ensure explosion puffs animate even while Comic is dematerializing.
     if (state.player.death_freeze_ticks > 0U) {

@@ -14,6 +14,7 @@
 #include "comic2/game_state.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/resource_loader.hpp"
+#include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
@@ -759,6 +760,9 @@ void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
     if (state.crystal_shatter_effect.frame >= 7U) {
       state.crystal_shatter_effect = CrystalShatterEffect{};
     }
+    // DOS 1000:35B7..35C4: DS:0x093B = 0x14 is set and decremented only after
+    // the blocking 7-frame shatter loop finishes.
+    return;
   }
   if (state.screen_shake_ticks == 0U) {
     return;
@@ -779,16 +783,62 @@ void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
 
 void step_finale_cutscene(RuntimeState &state) {
   // DOS 1000:4073..4205: blocking 6-crystal rising beam finale cutscene.
+  // Note on misleading heuristic ASM names:
+  // - spr_render_explosion (1000:3DFB) draws Comic's standing sprite
+  //   (0x4882 right / 0x4860 left), NOT an explosion.
+  // - snd_play_jump (1000:3DB6) draws collectibles (1000:437B) + flips page +
+  //   delays 1 tick, NOT a jump sound.
   if (!state.finale_cutscene.active) {
     return;
   }
   if (state.crystal_shatter_effect.active) {
-    step_crystal_shatter_and_screen_shake(state);
-    return;
+    ++state.crystal_shatter_effect.frame;
+    if (state.crystal_shatter_effect.frame < 7U) {
+      return;
+    }
+    state.crystal_shatter_effect = CrystalShatterEffect{};
+  }
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  auto &fc = state.finale_cutscene;
+  if (fc.started) {
+    if (fc.phase == 0U) {
+      // 1000:40B1..415E: 50-frame rising beam curtain.
+      fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+      ++fc.frame;
+      if (fc.frame >= 50U) {
+        fc.phase = 1U;
+        fc.beam_y_offset = 0x50;
+        fc.frame = 0U;
+      }
+    } else if (fc.phase == 1U) {
+      // 1000:415F..41A0: single beam rising under Comic (0x50 down to -8).
+      // DOS preserves fc.frame parity into phase 2 (1000:41A1).
+      fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+      ++fc.frame;
+      if (fc.beam_y_offset <= -8) {
+        fc.phase = 2U;
+      }
+    } else {
+      // 1000:41A1..4201: lift Comic off top of screen then warp to L0 R7.
+      ++fc.frame;
+      state.player.y = static_cast<std::int16_t>(state.player.y - 8);
+      if (state.player.y <= -0x20) {
+        state.finale_cutscene = FinaleCutsceneState{};
+        state.story_script_progress = 6U; // DS:0x0220 = 6
+        execute_dos_room_spawn_reset(state, /*level=*/0U, /*room=*/7U,
+                                     /*spawn_x=*/0xA0, /*spawn_y=*/0x00,
+                                     /*force_level_reload=*/true);
+        return;
+      }
+    }
+  } else {
+    fc.started = true;
   }
 
   // 1000:4073..4094: +/-2px camera_y oscillation driven by frame parity.
-  const bool add_step = (state.finale_cutscene.frame & 0x01U) == 0U;
+  const bool add_step = (fc.frame & 0x01U) == 0U;
   const bool can_add =
       add_step && (state.room_grid.tile_h == 0U ||
                    state.camera_y + 2 + 0xA0 <=
@@ -798,53 +848,8 @@ void step_finale_cutscene(RuntimeState &state) {
   } else if (state.camera_y >= 2) {
     state.camera_y -= 2;
   }
-
-  auto &fc = state.finale_cutscene;
-  if (fc.phase == 0U) {
-    // 1000:40B1..415E: 50-frame rising beam curtain.
-    if ((fc.frame & 0x01U) == 0U) {
-      fc.x_jitter = static_cast<std::int16_t>(fc.x_jitter ^ 4);
-    }
-    fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
-    ++fc.frame;
-    if (fc.frame >= 50U) {
-      fc.phase = 1U;
-      fc.beam_y_offset = 0x50;
-      fc.frame = 0U;
-    }
-  } else if (fc.phase == 1U) {
-    // 1000:415F..41A0: single beam rising under Comic (0x50 down to -8).
-    fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
-    ++fc.frame;
-    if (fc.beam_y_offset <= -8) {
-      fc.phase = 2U;
-    }
-  } else {
-    // 1000:41A1..4201: lift Comic off top of screen then warp to L0 R7.
-    ++fc.frame;
-    state.player.y = static_cast<std::int16_t>(state.player.y - 8);
-    if (state.player.y <= -0x20) {
-      state.finale_cutscene = FinaleCutsceneState{};
-      state.story_script_progress = 6U; // DS:0x0220 = 6
-      state.player.facing_right = true;
-      state.player.is_swimming = false;
-      state.player.x_vel = 0;
-      state.player.y_vel = 0;
-      state.player.is_airborne = false;
-      state.player.is_hover_active = false;
-      state.player.active_action_mode = 0U;
-      state.player.shield_fill_countdown = 12U;
-      state.player.fuel = std::max<std::uint8_t>(state.player.fuel, 25U);
-      state.screen_shake_ticks = 0U;
-      state.pending_room_transition = PendingRoomTransition{
-          .target_room = 7U,
-          .target_player_x = 0xA0,
-          .target_level = std::uint16_t{0U},
-          .target_player_y = std::int16_t{0x00},
-          .play_level_start_audio = false,
-      };
-      state.flags.level_transition_pending = true;
-    }
+  if (fc.phase == 0U && (fc.frame & 0x01U) == 0U) {
+    fc.x_jitter = static_cast<std::int16_t>(fc.x_jitter ^ 4);
   }
 }
 

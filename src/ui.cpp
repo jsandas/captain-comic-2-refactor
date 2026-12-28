@@ -1886,13 +1886,13 @@ void step_teleporter_panel(RuntimeState &state) {
       move_right = true;
       state.input.right_pressed = false;
     } else if (state.input.jump_pressed || state.input.fire_pressed ||
-               state.input.pause_pressed ||
                state.input.last_dos_scancode == 0x1CU ||
                state.input.last_dos_scancode == 0x01U) {
+      // DOS 1000:670C..6725: only Jump, Fire, Enter (0x1C), or ESC (0x01)
+      // confirm/exit the teleporter panel; pause is not in the input mask.
       confirm = true;
       state.input.jump_pressed = false;
       state.input.fire_pressed = false;
-      state.input.pause_pressed = false;
       state.input.last_dos_scancode = 0U;
     }
   }
@@ -1910,39 +1910,14 @@ void step_teleporter_panel(RuntimeState &state) {
 
   if (confirm) {
     state.ui.teleporter_panel_active = false;
-    // DOS 1000:2332..233E: place Comic on Stage 5 Room 3 pedestal.
-    state.player.x = 0x288;
-    state.player.y = 0x70;
-    state.player.x_vel = 0;
-    state.player.y_vel = 0;
-    state.player.is_airborne = false;
-    state.player.is_physics_active = false;
-    state.player.is_swimming = false;
-    state.player.is_hover_active = false;
-    state.player.wand_action_active = false;
-    state.player.pickaxe_action_active = false;
-    state.player.action_lock_ticks = 0U;
+    state.input.last_dos_scancode = 0U; // DOS 1000:6771
+    // DOS 1000:6777 -> 1000:2323..233E -> 1000:227B..2320: force room reload
+    // (setting [0x6FA]=0xFFFF), place Comic at pedestal (0x288, 0x70), and run
+    // the full spr_animate_player reset sequence.
+    execute_dos_room_spawn_reset(state, state.current_level, state.current_room,
+                                 /*spawn_x=*/0x288, /*spawn_y=*/0x70,
+                                 /*force_level_reload=*/true);
     state.player.door_cooldown = 5U;
-    state.player.animation_state =
-        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
-    state.player.shield_fill_countdown = 12U;
-    if (state.player.fuel < 25U) {
-      state.player.fuel = 25U;
-    }
-    const std::int32_t vp_w =
-        state.bezel_frame.has_value()
-            ? kPlayfieldWidth
-            : static_cast<std::int32_t>(EgaPlanarSurface::kDefaultWidthPixels);
-    const std::int32_t vp_h =
-        state.bezel_frame.has_value()
-            ? kPlayfieldHeight
-            : static_cast<std::int32_t>(EgaPlanarSurface::kDefaultHeightRows);
-    camera_update_x_follow_comic_clamped(
-        state, vp_w, std::max<std::int32_t>(0, state.room_grid.tile_w * 16),
-        kCameraCenterOffsetX);
-    camera_update_y_follow_comic_clamped(
-        state, vp_h, std::max<std::int32_t>(0, state.room_grid.tile_h * 16),
-        kCameraCenterOffsetY);
   }
 }
 
@@ -3314,9 +3289,13 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
           state.player.animation_state = 0U;
           state.player.invuln_ticks = 0U;
           if (!state.assets_root.empty()) {
-            load_room_tilemap_from_asset_root(state, state.assets_root,
-                                              state.current_level,
-                                              state.current_room);
+            // DOS initializes [0x6FA] = 0xFFFF before the initial room load, so
+            // Level 5 save starts still evaluate map_parse_room_header.
+            state.current_level = 0xFFFFU;
+            if (!load_room_tilemap_from_asset_root(state, state.assets_root,
+                                                   spawn_level, spawn_room)) {
+              state.current_level = spawn_level;
+            }
             const std::int32_t vp_w =
                 state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
             const std::int32_t vp_h =

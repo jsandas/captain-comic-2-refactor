@@ -886,25 +886,61 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
          "portal doorway (anim_type == 0xFF) must queue LevelStart and "
          "suppress duplicate transition audio");
 
-  // Respawn doorway (L10 R0 D0, target_level == 0xFFFF) queues TeleportBeamIn.
+  // Respawn doorway (L10 R0 D0, target_level == 0xFFFF, anim_type == 0xFF)
+  // queues LevelStart first (1000:213F), then runs the blocking 24-frame
+  // TeleportBeamIn sequence (0x9764 at tick 10) at Level 5 Room 3 (0x28, 0x60)
+  // facing right, setting pedestal_suppress on completion (1000:21C0..21EF).
   comic2::RuntimeState respawn_door;
   respawn_door.current_level = 10U;
   respawn_door.current_room = 0U;
   respawn_door.player.x = 32;
   respawn_door.player.y = 112;
+  respawn_door.player.facing_right = false;
   if (const auto d = comic2::get_room_doorway_by_index(10U, 0U, 0U)) {
     respawn_door.player.x = d->x;
     respawn_door.player.y = d->y;
   }
   respawn_door.input.up_pressed = true;
-  expect(comic2::try_enter_doorway(respawn_door) &&
-             respawn_door.pending_room_transition.has_value() &&
-             !respawn_door.pending_room_transition->play_level_start_audio &&
-             respawn_door.audio.pending_events.size() == 1U &&
-             respawn_door.audio.pending_events.front() ==
-                 comic2::AudioEvent::TeleportBeamIn,
-         "respawn doorway (target_level == 0xFFFF) must queue TeleportBeamIn "
-         "and suppress duplicate transition audio");
+  expect(
+      comic2::try_enter_doorway(respawn_door) &&
+          respawn_door.pending_room_transition.has_value() &&
+          !respawn_door.pending_room_transition->play_level_start_audio &&
+          respawn_door.pending_room_transition->has_arrival_teleport_beam_in &&
+          respawn_door.audio.pending_events.size() == 1U &&
+          respawn_door.audio.pending_events.front() ==
+              comic2::AudioEvent::LevelStart,
+      "respawn doorway (target_level == 0xFFFF, anim_type == 0xFF) must "
+      "queue LevelStart and request arrival TeleportBeamIn");
+  respawn_door.audio.pending_events.clear();
+  comic2::handle_level_transition(respawn_door);
+  expect(respawn_door.door_animation.phase ==
+                 comic2::DoorAnimationPhase::TeleportBeamIn &&
+             respawn_door.current_level == 5U &&
+             respawn_door.current_room == 3U && respawn_door.player.x == 0x28 &&
+             respawn_door.player.y == 0x60 &&
+             respawn_door.player.facing_right &&
+             !respawn_door.player.pedestal_suppress,
+         "0xFFFF doorway must load L5 R3 (0x28, 0x60) facing right and start "
+         "TeleportBeamIn");
+  for (int t = 1; t <= 10; ++t) {
+    comic2::handle_level_transition(respawn_door);
+  }
+  expect(std::find(respawn_door.audio.pending_events.begin(),
+                   respawn_door.audio.pending_events.end(),
+                   comic2::AudioEvent::TeleportBeamIn) !=
+             respawn_door.audio.pending_events.end(),
+         "TeleportBeamIn must queue AudioEvent::TeleportBeamIn at tick 10");
+  for (int t = 11; t <= 24; ++t) {
+    comic2::handle_level_transition(respawn_door);
+  }
+  expect(respawn_door.door_animation.phase ==
+                 comic2::DoorAnimationPhase::None &&
+             respawn_door.player.pedestal_suppress &&
+             !respawn_door.player.is_airborne &&
+             !respawn_door.player.is_physics_active &&
+             !respawn_door.player.teleport_on_land,
+         "TeleportBeamIn completion must set pedestal_suppress and clear "
+         "airborne/physics/teleport_on_land");
 
   // 1b. Level 11 Room 7 Time Machine door (SI == 0xB8A4, x=656, y=96,
   //     required_item_ptr=0x027B -> key index 7) queues DoorOpen + Teleport.
@@ -1325,6 +1361,69 @@ void test_align_player_x_to_grid_and_bouncer_gap_walk() {
          "walking right after 0x7D bouncer must fall through the 1-tile gap");
 }
 
+void test_teleport_on_land_runs_beam_out_and_beam_in() {
+  comic2::RuntimeState s = comic2::make_default_runtime_state();
+  s.current_level = 10U;
+  s.current_room = 0U;
+  s.player.x = 32;
+  s.player.y = 64;
+  s.player.facing_right = false;
+  s.player.teleport_on_land = true;
+  s.room_grid = make_grid(12, 10, 0x50);
+  for (std::uint16_t c = 0; c < 12; ++c) {
+    comic2::set_tile_at_coords(s.room_grid, c, 6, 0x05);
+  }
+  s.audio.pending_events.clear();
+
+  comic2::apply_grounded_physics_tick(s,
+                                      comic2::make_original_dos_motion_config(),
+                                      comic2::TileCollisionConfig{});
+  expect(s.flags.level_transition_pending &&
+             s.pending_room_transition.has_value() &&
+             s.pending_room_transition->has_source_teleport_beam_out &&
+             s.pending_room_transition->has_arrival_teleport_beam_in &&
+             !s.player.teleport_on_land && s.player.facing_right,
+         "teleport_on_land must schedule beam-out -> L5 R3 -> beam-in");
+  expect(std::find(s.audio.pending_events.begin(), s.audio.pending_events.end(),
+                   comic2::AudioEvent::Teleport) ==
+             s.audio.pending_events.end(),
+         "teleport_on_land must not queue AudioEvent::Teleport (0x9834)");
+
+  // Start TeleportBeamOut (20 frames, 0x97CC at tick 10).
+  comic2::handle_level_transition(s);
+  expect(s.door_animation.phase == comic2::DoorAnimationPhase::TeleportBeamOut,
+         "teleport_on_land must enter TeleportBeamOut");
+  for (int t = 1; t <= 10; ++t) {
+    comic2::handle_level_transition(s);
+  }
+  expect(std::find(s.audio.pending_events.begin(), s.audio.pending_events.end(),
+                   comic2::AudioEvent::TeleportBeamOut) !=
+             s.audio.pending_events.end(),
+         "teleport_on_land must queue TeleportBeamOut at tick 10");
+  for (int t = 11; t <= 20; ++t) {
+    comic2::handle_level_transition(s);
+  }
+  expect(s.door_animation.phase == comic2::DoorAnimationPhase::TeleportBeamIn &&
+             s.current_level == 5U && s.current_room == 3U &&
+             s.player.x == 0x28 && s.player.y == 0x60 && s.player.facing_right,
+         "after 20-frame TeleportBeamOut, must arrive L5 R3 and start "
+         "TeleportBeamIn");
+  for (int t = 1; t <= 10; ++t) {
+    comic2::handle_level_transition(s);
+  }
+  expect(std::find(s.audio.pending_events.begin(), s.audio.pending_events.end(),
+                   comic2::AudioEvent::TeleportBeamIn) !=
+             s.audio.pending_events.end(),
+         "teleport_on_land must queue TeleportBeamIn at arrival tick 10");
+  for (int t = 11; t <= 24; ++t) {
+    comic2::handle_level_transition(s);
+  }
+  expect(s.door_animation.phase == comic2::DoorAnimationPhase::None &&
+             s.player.pedestal_suppress && !s.player.is_airborne &&
+             !s.player.teleport_on_land,
+         "after 24-frame TeleportBeamIn, pedestal_suppress must be set");
+}
+
 } // namespace
 
 void run_player_controller_tests() {
@@ -1346,4 +1445,5 @@ void run_player_controller_tests() {
   test_stage9_ice_stage2_carrier_and_stage9_minecart();
   test_walking_over_one_tile_solid_block_gap_falls_after_enemy_hits();
   test_align_player_x_to_grid_and_bouncer_gap_walk();
+  test_teleport_on_land_runs_beam_out_and_beam_in();
 }

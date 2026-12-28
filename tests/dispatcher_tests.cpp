@@ -12,6 +12,7 @@
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
+#include "comic2/renderer.hpp"
 #include "comic2/room_loader.hpp"
 #include "comic2/ui.hpp"
 
@@ -3495,8 +3496,50 @@ void test_projectile_wall_trigger_and_impact_spark() {
   comic2::advance_runtime_projectiles(state, bounds, 0, 0, 208, 160);
   expect(!state.projectiles[0].active,
          "projectile must deactivate on wall hit");
-  expect(state.projectile_impact_sparks.size() == 1U,
-         "in-viewport wall hit must record impact spark");
+  expect(state.projectile_impact_sparks.size() == 1U &&
+             state.projectile_impact_sparks[0].x == 66 &&
+             state.projectile_impact_sparks[0].y == 32,
+         "in-viewport wall hit must record exact impact spark world coords");
+  // Verify bezel playfield offset (8, 8) applies uniformly to spark rendering
+  // (matching DOS 1000:5E38..5E3B and fireball 1000:5DDB..5DDE).
+  {
+    comic2::Ega4PlaneImage bezel{};
+    bezel.width_bytes = 40U;
+    bezel.height_rows = 200U;
+    bezel.row_span_bytes = 8000U;
+    for (auto &plane : bezel.planes) {
+      plane.assign(8000U, 0x00U);
+    }
+    state.bezel_frame = bezel;
+    state.camera_x = 0;
+    state.camera_y = 0;
+    comic2::EgaPlanarSurface frame(320, 200);
+    frame.clear(0x00U);
+    comic2::draw_runtime_projectile_sprites(frame, state, comic2::kPlayfieldX,
+                                            comic2::kPlayfieldY);
+    bool saw_spark_at_bezel_offset = false;
+    bool saw_spark_outside_bezel_offset = false;
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        const std::uint8_t b0 = frame.get_plane_byte(0, x / 8U, y);
+        const std::uint8_t b1 = frame.get_plane_byte(1, x / 8U, y);
+        const std::uint8_t b2 = frame.get_plane_byte(2, x / 8U, y);
+        const std::uint8_t b3 = frame.get_plane_byte(3, x / 8U, y);
+        const std::uint8_t bit = static_cast<std::uint8_t>(0x80U >> (x % 8U));
+        if (((b0 | b1 | b2 | b3) & bit) != 0U) {
+          if (x >= 74U && x < 82U && y >= 40U && y < 48U) {
+            saw_spark_at_bezel_offset = true;
+          } else {
+            saw_spark_outside_bezel_offset = true;
+          }
+        }
+      }
+    }
+    expect(saw_spark_at_bezel_offset && !saw_spark_outside_bezel_offset,
+           "impact spark must render strictly within (66+8, 32+8)..(73+8, "
+           "39+8) under bezel offset");
+    state.bezel_frame.reset();
+  }
   expect(state.transient_tile_effects[0].type == 1U &&
              state.transient_tile_effects[0].replacement_tile == 139U &&
              state.transient_tile_effects[0].x == 64 &&
@@ -3645,6 +3688,50 @@ void test_stage2_carrier_offscreen_respawn_and_vehicle_rendering() {
   comic2::render_bootstrap_surface(frame, state);
   expect(frame.get_plane_byte(0, 8, 48) == 0xFFU,
          "mounted Stage 9 minecart must render at (64, 48)");
+
+  // Partial horizontal clipping triggers respawn via render_bootstrap_surface
+  // (DOS vid_blit_planar_block returns 0 at 1000:7DDA/7DE5), while partial
+  // vertical clipping stays visible and does NOT respawn.
+  state.minecart = comic2::MinecartState{};
+  comic2::Ega4PlaneImage bezel{};
+  bezel.width_bytes = 40U;
+  bezel.height_rows = 200U;
+  bezel.row_span_bytes = 8000U;
+  for (auto &plane : bezel.planes) {
+    plane.assign(8000U, 0x00U);
+  }
+  state.bezel_frame = bezel;
+  state.camera_x = 400;
+  state.camera_y = 0;
+  state.player.x = 0x0240;
+  state.player.y = 128;
+  // Horizontal partial clip on right edge: rel_x = 184, 184 + 32 = 216 > 208.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 8, .x = 584, .y = 64};
+  comic2::render_bootstrap_surface(frame, state);
+  expect(state.carrier.x == 0x0100 && state.carrier.y == 0x60,
+         "render_bootstrap_surface must respawn carrier on horizontal partial "
+         "clip");
+
+  // Vertical partial clip on top edge: rel_x = 100 (fully inside), rel_y = -16,
+  // -16 + 32 = 16 > 0 -> stays visible and must not respawn.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 500, .y = 0};
+  state.camera_x = 400;
+  state.camera_y = 16;
+  comic2::render_bootstrap_surface(frame, state);
+  expect(state.carrier.x == 500 && state.carrier.y == 0,
+         "vertical partial clip must remain visible and not respawn carrier");
+
+  // Dispatcher run_tick triggers carrier respawn after update/combat stages.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 800, .y = 64};
+  state.camera_x = 400;
+  state.camera_y = 0;
+  comic2::GameDispatcher disp = comic2::make_default_game_dispatcher();
+  disp.run_tick(state);
+  expect(state.carrier.x == 0x0100 && state.carrier.y == 0x60,
+         "dispatcher.run_tick must run Stage 2 carrier offscreen respawn");
 }
 
 } // namespace

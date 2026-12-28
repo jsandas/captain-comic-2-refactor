@@ -176,6 +176,7 @@ struct CrystalShatterEffect {
 
 struct FinaleCutsceneState {
   bool active = false;
+  bool started = false;
   std::uint8_t phase = 0; // 0=curtain (50 frames), 1=under Comic, 2=lift Comic
   std::uint16_t frame = 0;
   std::int16_t beam_y_offset = 0xC0;
@@ -320,6 +321,10 @@ struct PendingRoomTransition {
   std::uint8_t arrival_tile_tr = 0;
   std::uint8_t arrival_tile_br = 0;
   bool stay_in_current_room = false;
+  bool has_source_teleport_beam_out = false;
+  bool has_arrival_teleport_beam_in = false;
+  bool set_facing_right_on_arrival = false;
+  bool set_pedestal_suppress_on_arrival = false;
 
   bool operator==(const PendingRoomTransition &) const = default;
 };
@@ -342,6 +347,8 @@ enum class DoorAnimationPhase : std::uint8_t {
   SlidingEnter = 1,
   SlidingExit = 2,
   WaterfallEnter = 3,
+  TeleportBeamOut = 4, // 1000:3E98..3F08 (20 frames, 0x97CC at tick 10)
+  TeleportBeamIn = 5,  // 1000:3E1F..3E97 (24 frames, 0x9764 at tick 10)
 };
 
 struct DoorAnimationState {
@@ -353,6 +360,7 @@ struct DoorAnimationState {
   std::uint8_t tile_bl = 0;
   std::uint8_t tile_tr = 0;
   std::uint8_t tile_br = 0;
+  bool set_pedestal_suppress_on_finish = false;
 
   bool active() const noexcept { return phase != DoorAnimationPhase::None; }
   bool operator==(const DoorAnimationState &) const = default;

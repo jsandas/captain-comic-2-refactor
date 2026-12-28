@@ -275,8 +275,9 @@ bool savegame_read_snapshot(RuntimeState &state,
 
   if (bytes.size() >= kDosSavegameSize) {
     const std::size_t tail = kDosMappedObjectsBytes;
-    // DOS 1000:639F..63AA: strict savegame magic validation (DS:0x0227 ==
-    // 0x0150).
+    // DOS 1000:639F..63AA -> 1000:0202..0212: strict savegame magic validation
+    // (DS:0x0227 == 0x0150). Intentional host-API deviation: returns false
+    // instead of calling sys_fatal_error and terminating the process.
     if (read_u16_at(bytes, tail + 23) != kDosSavegameMagicDefault) {
       return false;
     }

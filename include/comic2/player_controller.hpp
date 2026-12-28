@@ -151,6 +151,10 @@ bool try_start_pickaxe_action(RuntimeState &state);
 void step_pickaxe_action_lock(RuntimeState &state);
 void update_transient_tile_effects(RuntimeState &state);
 bool check_stage2_carrier_catch(RuntimeState &state);
+bool is_planar_block_visible_in_playfield(
+    std::int32_t world_x, std::int32_t world_y, std::int32_t sprite_w,
+    std::int32_t sprite_h, std::int32_t camera_x, std::int32_t camera_y,
+    std::int32_t vp_w, std::int32_t vp_h) noexcept;
 void respawn_stage2_carrier_if_offscreen(RuntimeState &state);
 void update_stage2_carrier(RuntimeState &state,
                            const TileCollisionConfig &collision = {});

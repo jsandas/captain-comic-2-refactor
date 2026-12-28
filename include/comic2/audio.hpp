@@ -38,6 +38,7 @@ enum class AudioEvent {
   WaterSplashOut,
   WaterfallDoor,
   TeleportBeamIn,
+  TeleportBeamOut,
   TransientBreak,
   InventoryFull,
   SpecialRoomItem,

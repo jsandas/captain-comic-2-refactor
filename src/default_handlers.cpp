@@ -693,6 +693,41 @@ void handle_level_transition(RuntimeState &state) {
       state.input.up_pressed = false;
       state.player.door_cooldown = 5U;
       return;
+    case DoorAnimationPhase::TeleportBeamOut:
+      // DOS 1000:3E98..3F08 (snd_play_teleport): 20-frame beam-out sequence;
+      // ticks 0..9 Comic stands, tick 10 queues 0x97CC and starts 9 rising
+      // beam frames (ticks 10..18), tick 19 empty, tick 20 loads destination.
+      if (state.door_animation.tick == 10U) {
+        queue_audio_event(state, AudioEvent::TeleportBeamOut);
+      }
+      if (state.door_animation.tick < 20U) {
+        return;
+      }
+      state.door_animation = DoorAnimationState{};
+      break;
+    case DoorAnimationPhase::TeleportBeamIn:
+      // DOS 1000:3E1F..3E97 (snd_play_door_open): 24-frame beam-in sequence;
+      // tick 10 queues 0x9764, ticks 15..23 draw 9 reverse beam frames (8..0),
+      // tick 24 clears death_freeze/airborne/teleport_on_land and optionally
+      // sets pedestal_suppress [0x291] = 1 (1000:21E0..21EE).
+      if (state.door_animation.tick == 10U) {
+        queue_audio_event(state, AudioEvent::TeleportBeamIn);
+      }
+      if (state.door_animation.tick < 24U) {
+        return;
+      }
+      {
+        const bool suppress =
+            state.door_animation.set_pedestal_suppress_on_finish;
+        state.door_animation = DoorAnimationState{};
+        state.player.is_airborne = false;
+        state.player.is_physics_active = false;
+        state.player.teleport_on_land = false;
+        if (suppress) {
+          state.player.pedestal_suppress = true;
+        }
+      }
+      return;
     case DoorAnimationPhase::None:
       break;
     }
@@ -716,6 +751,17 @@ void handle_level_transition(RuntimeState &state) {
     state.player.animation_state =
         static_cast<std::uint8_t>(PlayerAnimationState::Idle);
     return;
+  } else if (state.pending_room_transition.has_value() &&
+             state.pending_room_transition->has_source_teleport_beam_out) {
+    auto &pending_ref = *state.pending_room_transition;
+    pending_ref.has_source_teleport_beam_out = false;
+    state.door_animation = DoorAnimationState{
+        .phase = DoorAnimationPhase::TeleportBeamOut,
+        .tick = 0U,
+    };
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    return;
   }
 
   const auto pending = state.pending_room_transition;
@@ -725,9 +771,10 @@ void handle_level_transition(RuntimeState &state) {
     return;
   }
 
-  // DOS 1000:213A..213D (e.g. Level 11 R7 Time Machine door without Clock
-  // placed): replay the exit door animation in the current room without
-  // reloading or leaving the room.
+  // DOS 1000:2121 (snd_play_hit = SlidingEnter) -> 1000:213A..213D ->
+  // 1000:2198..21B5 (snd_play_blast = SlidingExit): e.g. Level 11 R7 Time
+  // Machine door without Clock placed replays the door exit animation in the
+  // current room without reloading or leaving the room.
   if (pending->stay_in_current_room) {
     if (pending->has_arrival_door_anim) {
       state.door_animation = DoorAnimationState{
@@ -749,35 +796,35 @@ void handle_level_transition(RuntimeState &state) {
   }
 
   RuntimeState candidate_state = state;
-  if (pending->target_level.has_value()) {
-    candidate_state.current_level = *pending->target_level;
-  }
-  candidate_state.current_room = pending->target_room;
-  update_level5_crystal_progression(candidate_state,
-                                    candidate_state.current_level);
+  const std::uint16_t prev_level = state.current_level;
+  const std::uint16_t target_level =
+      pending->target_level.value_or(state.current_level);
+  const bool level_changed = (prev_level != target_level);
   const std::int16_t aligned_target_x =
       align_player_x_to_grid(pending->target_player_x);
   candidate_state.player.x = aligned_target_x;
   if (pending->target_player_y.has_value()) {
     candidate_state.player.y = *pending->target_player_y;
   }
-  candidate_state.level_data =
-      get_level_runtime_data(candidate_state.current_level);
+  if (pending->set_facing_right_on_arrival) {
+    candidate_state.player.facing_right = true;
+  }
+  candidate_state.level_data = get_level_runtime_data(target_level);
 
   bool loaded = false;
   if (!candidate_state.assets_root.empty()) {
     loaded = load_room_tilemap_from_asset_root(
-        candidate_state, candidate_state.assets_root,
-        candidate_state.current_level, candidate_state.current_room);
+        candidate_state, candidate_state.assets_root, target_level,
+        pending->target_room);
   }
   if (!loaded && !candidate_state.room_resource_bytes.empty()) {
     loaded = load_room_tilemap_from_resource_buffer(
-        candidate_state, candidate_state.room_resource_bytes,
-        candidate_state.current_level, candidate_state.current_room);
+        candidate_state, candidate_state.room_resource_bytes, target_level,
+        pending->target_room);
   }
 
-  const std::uint16_t effect_type = static_cast<std::uint16_t>(
-      (candidate_state.current_room + candidate_state.current_level) % 2U);
+  const std::uint16_t effect_type =
+      static_cast<std::uint16_t>((pending->target_room + target_level) % 2U);
 
   if (loaded) {
     // Asset-backed room loads complete immediately without a multi-tick
@@ -809,7 +856,16 @@ void handle_level_transition(RuntimeState &state) {
     if (pending->play_level_start_audio) {
       queue_audio_event(state, AudioEvent::LevelStart);
     }
-    if (pending->has_arrival_door_anim) {
+    if (pending->has_arrival_teleport_beam_in) {
+      state.door_animation = DoorAnimationState{
+          .phase = DoorAnimationPhase::TeleportBeamIn,
+          .tick = 0U,
+          .set_pedestal_suppress_on_finish =
+              pending->set_pedestal_suppress_on_arrival,
+      };
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    } else if (pending->has_arrival_door_anim) {
       if (state.current_level == 11U && state.current_room == 7U &&
           pending->arrival_door_x == 656 && pending->arrival_door_y == 96) {
         // DOS 1000:218b..2195 (SI == 0xB8A4): play TeleportWave (DS:0x9834) on
@@ -831,6 +887,32 @@ void handle_level_transition(RuntimeState &state) {
     } else if (pending->play_arrival_door_audio) {
       queue_audio_event(state, AudioEvent::DoorOpen);
     }
+  } else if (pending->has_arrival_teleport_beam_in) {
+    // Assetless teleport arrival (e.g. headless tests without FRDATA files):
+    // apply destination coordinates immediately and play the 24-frame beam-in.
+    state.current_level = target_level;
+    state.current_room = pending->target_room;
+    state.level_data = get_level_runtime_data(target_level);
+    if (level_changed && target_level == 5U) {
+      update_level5_crystal_progression(state, 5U);
+    }
+    state.player.x = aligned_target_x;
+    if (pending->target_player_y.has_value()) {
+      state.player.y = *pending->target_player_y;
+    }
+    if (pending->set_facing_right_on_arrival) {
+      state.player.facing_right = true;
+    }
+    state.projectiles.clear();
+    state.projectile_impact_sparks.clear();
+    state.door_animation = DoorAnimationState{
+        .phase = DoorAnimationPhase::TeleportBeamIn,
+        .tick = 0U,
+        .set_pedestal_suppress_on_finish =
+            pending->set_pedestal_suppress_on_arrival,
+    };
+    state.player.animation_state =
+        static_cast<std::uint8_t>(PlayerAnimationState::Idle);
   } else {
     // Without backing room assets (e.g. synthetic/headless tests), start a
     // timed transition that advances and completes across ticks.
@@ -842,7 +924,7 @@ void handle_level_transition(RuntimeState &state) {
     state.transition_state.effect_type = effect_type;
     state.transition_state.frame_index = 0;
     state.transition_state.tick_count = 0;
-    if (pending->target_level == 5U) {
+    if (level_changed && target_level == 5U) {
       update_level5_crystal_progression(state, 5U);
     }
   }

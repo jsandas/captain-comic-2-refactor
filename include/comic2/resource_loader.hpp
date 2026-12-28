@@ -87,6 +87,7 @@ const std::vector<MaskedSpriteRecord> &
 get_embedded_dematerialize_stand_sprites();
 const std::vector<MaskedSpriteRecord> &
 get_embedded_dematerialize_swim_sprites();
+const std::vector<MaskedSpriteRecord> &get_embedded_teleport_beam_sprites();
 const std::array<Ega4PlaneImage, 6> &get_embedded_teleporter_realm_icons();
 
 void load_ui_assets(RuntimeState &state,

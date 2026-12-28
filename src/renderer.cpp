@@ -915,6 +915,10 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
   }
 
   // DOS 1000:5E38..5E4F: render wall-impact spark (SEG_STACK:0xA4D4).
+  // The `add AX, 8; add BX, 8` instructions at 1000:5E38..5E3B apply the
+  // (8, 8) bezel playfield offset (matching fireball rendering at
+  // 1000:5DDB..5DDE and vid_blit_planar_block at 1000:7DE7/7E2D), which is
+  // already supplied here via x_offset / y_offset.
   if (fireball_sprites.size() >= 2U &&
       is_valid_masked_sprite_record(fireball_sprites[1])) {
     const auto &spark = fireball_sprites[1];

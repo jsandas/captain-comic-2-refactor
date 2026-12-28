@@ -13,6 +13,8 @@
 #include "comic2/collectibles.hpp"
 #include "comic2/entity_runtime.hpp"
 #include "comic2/level_data.hpp"
+#include "comic2/player_controller.hpp"
+#include "comic2/renderer.hpp"
 #include "comic2/resource_loader.hpp"
 
 namespace comic2 {
@@ -477,9 +479,14 @@ bool load_room_tilemap_from_resource_buffer(RuntimeState &state,
     return false;
   }
 
+  // DOS 1000:1B8D..1B93: only run map_parse_room_header (6-crystal L5 check)
+  // when [0x6FA] != AX (the level actually changes).
+  const bool level_changed = (state.current_level != level);
   state.current_level = level;
   state.current_room = room;
-  update_level5_crystal_progression(state, level);
+  if (level_changed) {
+    update_level5_crystal_progression(state, level);
+  }
   state.projectiles.clear();
   state.projectile_impact_sparks.clear();
   state.level_data = get_level_runtime_data(level);
@@ -549,9 +556,14 @@ bool load_room_tilemap_from_resource_file(
     return false;
   }
 
+  // DOS 1000:1B8D..1B93: only run map_parse_room_header (6-crystal L5 check)
+  // when [0x6FA] != AX (the level actually changes).
+  const bool level_changed = (state.current_level != level);
   state.current_level = level;
   state.current_room = room;
-  update_level5_crystal_progression(state, level);
+  if (level_changed) {
+    update_level5_crystal_progression(state, level);
+  }
   state.projectiles.clear();
   state.projectile_impact_sparks.clear();
   state.level_data = get_level_runtime_data(level);
@@ -790,6 +802,134 @@ void init_room_entry_mounted_vehicles(RuntimeState &state) {
     state.minecart.vel_y = 0;
     state.minecart.x = 0;
     state.minecart.y = 0xC0;
+  }
+}
+
+void execute_dos_room_spawn_reset(RuntimeState &state, std::uint16_t level,
+                                  std::uint16_t room, std::int16_t spawn_x,
+                                  std::int16_t spawn_y,
+                                  bool force_level_reload) {
+  // 1000:227B..2280: hud_draw_digits (1000:3AA0) & hud_draw_keys (1000:3A92).
+  state.player.fireball_meter_counter = 0U;
+  state.player.shield_meter_subbars = 0U;
+
+  // 1000:2281..2293: shield refill countdown = 12, fuel floor = 25 (0x0205).
+  state.player.shield_fill_countdown = 12U;
+  state.player.hp = 12U;
+  state.comic_hp = 12U;
+  if (state.player.fuel < 25U) {
+    state.player.fuel = 25U;
+  }
+
+  // 1000:22A1..22B6: restore spawn coordinates; preserve facing_right [0x218]
+  // and is_swimming [0x219].
+  const std::int16_t aligned_x = align_player_x_to_grid(spawn_x);
+  state.player.x = aligned_x;
+  state.player.y = spawn_y;
+  state.room_entrance_x = aligned_x;
+  state.room_entrance_y = spawn_y;
+  state.comic_x = aligned_x;
+  state.comic_y = spawn_y;
+
+  // 1000:22B9..22EE: reset all transient player and room-effect state.
+  state.player.x_vel = 0;
+  state.player.y_vel = 0;
+  state.player.is_airborne = false;
+  state.player.is_physics_active = false;
+  state.player.wand_action_active = false;
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0U;
+  state.player.is_hover_active = false;
+  state.dropped_item_timer = 0U;
+  state.dropped_item_room_slot = 0xFFFFU;
+  state.player.weapon_cooldown = 0U;
+  state.player.overlay_ticks = 0U;
+  state.player.overlay_active = false;
+  state.player.overlay_required_item_ptr = 0U;
+  state.ui.npc_dialog_active = false;
+  state.player.drop_through_ticks = 0U;
+  state.player.splash_overlay = SplashOverlayState{};
+  state.transient_tile_effects = {};
+  state.player.death_freeze_ticks = 0U;
+  state.player.pedestal_suppress = false;
+  state.player.teleport_on_land = false;
+  state.screen_shake_ticks = 0U;
+  state.player.can_land_on_platform = true;
+  state.player.active_action_mode = kActionModeBlaster;
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  state.player.animation_frame = 0U;
+  state.player.animation_ticks = 0U;
+
+  state.projectiles.clear();
+  state.projectile_impact_sparks.clear();
+  state.enemy_projectiles = {};
+  state.door_animation = DoorAnimationState{};
+  state.pending_room_transition.reset();
+  state.flags.level_transition_pending = false;
+  state.transition_state = RoomTransitionState{};
+
+  // 1000:22F0..22FD: synchronous map_load_room (1000:2329 / 1000:41EF set
+  // [0x6FA] = 0xFFFF when force_level_reload is requested).
+  const bool level_changed =
+      force_level_reload || (state.current_level != level);
+  if (force_level_reload) {
+    state.current_level = 0xFFFFU;
+  }
+
+  bool loaded = false;
+  if (!state.assets_root.empty()) {
+    loaded = load_room_tilemap_from_asset_root(state, state.assets_root, level,
+                                               room);
+  }
+  if (!loaded && !state.room_resource_bytes.empty()) {
+    loaded = load_room_tilemap_from_resource_buffer(
+        state, state.room_resource_bytes, level, room);
+  }
+  if (!loaded) {
+    state.current_level = level;
+    state.current_room = room;
+    state.level_data = get_level_runtime_data(level);
+    if (level_changed) {
+      update_level5_crystal_progression(state, level);
+    }
+    build_room_collectibles(state);
+    init_room_vehicles(state);
+    state.runtime_slots.clear();
+    state.active_entities.clear();
+  }
+
+  // 1000:2300 -> 1000:18E0 spr_render_player: mounted vehicles, clamped
+  // camera, and viewport monster slot rebuild.
+  init_room_entry_mounted_vehicles(state);
+  const std::int32_t vp_w =
+      state.bezel_frame.has_value()
+          ? kPlayfieldWidth
+          : static_cast<std::int32_t>(EgaPlanarSurface::kDefaultWidthPixels);
+  const std::int32_t vp_h =
+      state.bezel_frame.has_value()
+          ? kPlayfieldHeight
+          : static_cast<std::int32_t>(EgaPlanarSurface::kDefaultHeightRows);
+  camera_update_x_follow_comic_clamped(
+      state, vp_w,
+      std::max<std::int32_t>(
+          0, static_cast<std::int32_t>(state.room_grid.tile_w) * 16),
+      kCameraCenterOffsetX);
+  camera_update_y_follow_comic_clamped(
+      state, vp_h,
+      std::max<std::int32_t>(
+          0, static_cast<std::int32_t>(state.room_grid.tile_h) * 16),
+      kCameraCenterOffsetY);
+  ent_build_room_monster_slots_for_viewport(state);
+
+  // 1000:2311..231F: new-game beam-in when DS:0x0220 == 0xFF.
+  if (state.story_script_progress == 0xFFU) {
+    state.story_script_progress = 0U;
+    state.door_animation = DoorAnimationState{
+        .phase = DoorAnimationPhase::TeleportBeamIn,
+        .tick = 0U,
+        .set_pedestal_suppress_on_finish = false,
+    };
   }
 }
 

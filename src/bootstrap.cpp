@@ -18,6 +18,7 @@
 #include "comic2/input_handler.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/oracle.hpp"
+#include "comic2/player_controller.hpp"
 #include "comic2/resource_loader.hpp"
 #include "comic2/ui.hpp"
 
@@ -164,6 +165,10 @@ bool is_player_hidden_for_door_animation(const DoorAnimationState &anim) {
     return anim.tick < 2U;
   case DoorAnimationPhase::WaterfallEnter:
     return true;
+  case DoorAnimationPhase::TeleportBeamOut:
+    return anim.tick >= 10U;
+  case DoorAnimationPhase::TeleportBeamIn:
+    return true;
   case DoorAnimationPhase::None:
     return false;
   }
@@ -180,6 +185,11 @@ std::size_t select_player_sprite_frame(const RuntimeState &state) {
 }
 
 bool should_render_player_sprite(const RuntimeState &state) {
+  // DOS 1000:3DFB draws Comic's standing sprite unconditionally during crystal
+  // shatter and finale cutscene frames.
+  if (state.crystal_shatter_effect.active || state.finale_cutscene.active) {
+    return true;
+  }
   if (is_player_hidden_for_door_animation(state.door_animation)) {
     return false;
   }
@@ -1341,6 +1351,30 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
         }
       }
     }
+    // Authentic DOS TeleportBeamOut (1000:3EC4..3EF7, frames 0..8 on ticks
+    // 10..18) and TeleportBeamIn (1000:3E5B..3E8E, frames 8..0 on ticks
+    // 15..23).
+    if ((door_anim.phase == DoorAnimationPhase::TeleportBeamOut &&
+         door_anim.tick >= 10U && door_anim.tick <= 18U) ||
+        (door_anim.phase == DoorAnimationPhase::TeleportBeamIn &&
+         door_anim.tick >= 15U && door_anim.tick <= 23U)) {
+      const auto &beam_sprites = get_embedded_teleport_beam_sprites();
+      if (beam_sprites.size() >= 9U) {
+        const std::size_t beam_idx =
+            (door_anim.phase == DoorAnimationPhase::TeleportBeamOut)
+                ? static_cast<std::size_t>(door_anim.tick - 10U)
+                : static_cast<std::size_t>(8U - (door_anim.tick - 15U));
+        const auto &sprite = beam_sprites[beam_idx];
+        const std::int32_t sx = state.player.x - state.camera_x + vp_x;
+        const std::int32_t sy = state.player.y - state.camera_y + vp_y;
+        if (is_sprite_in_viewport(
+                sx, sy, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
+        }
+      }
+    }
   }
 
   // Render authentic 16x16 explosion/transient puff sprites (types 1..3,
@@ -1488,7 +1522,9 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     }
   }
 
-  // Unmounted Stage 2 carrier (1000:297F..2988 -> 1000:378E..37CB, FR002.2).
+  // Unmounted Stage 2 carrier (1000:297F..2988 -> 1000:378E..385E, FR002.2):
+  // mirror vid_blit_planar_block visibility check and trigger respawn only on
+  // blit failure (AX == 0).
   if (state.carrier.state == 1U) {
     std::uint16_t off = 0x0000U;
     std::int32_t dy = 6;
@@ -1499,8 +1535,31 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
       off = 0x050CU;
       dy = 6;
     }
-    draw_level_sprite_by_byte_offset(frame, state, off, state.carrier.x,
-                                     state.carrier.y + dy, vp_x, vp_y);
+    const auto vp = resolve_playfield_viewport(state, frame);
+    std::int32_t sprite_w = 32;
+    std::int32_t sprite_h = 32;
+    const auto it = std::find(state.level_sprite_offsets.begin(),
+                              state.level_sprite_offsets.end(), off);
+    if (it != state.level_sprite_offsets.end()) {
+      const std::size_t idx = static_cast<std::size_t>(
+          std::distance(state.level_sprite_offsets.begin(), it));
+      if (idx < state.level_sprites.size() &&
+          state.level_sprites[idx].width_pixels > 0U &&
+          state.level_sprites[idx].height_rows > 0U) {
+        sprite_w =
+            static_cast<std::int32_t>(state.level_sprites[idx].width_pixels);
+        sprite_h =
+            static_cast<std::int32_t>(state.level_sprites[idx].height_rows);
+      }
+    }
+    if (is_planar_block_visible_in_playfield(
+            state.carrier.x, state.carrier.y + dy, sprite_w, sprite_h,
+            state.camera_x, state.camera_y, vp.w, vp.h)) {
+      draw_level_sprite_by_byte_offset(frame, state, off, state.carrier.x,
+                                       state.carrier.y + dy, vp_x, vp_y);
+    } else {
+      respawn_stage2_carrier_if_offscreen(state);
+    }
   }
 
   // Unmounted / post-crash Stage 9 minecart (1000:2989..29A7, FR009.2).
