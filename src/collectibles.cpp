@@ -692,6 +692,38 @@ bool is_crystal_shatter_unlocked(const RuntimeState &state) noexcept {
   return static_cast<std::int8_t>(state.story_script_progress) >= 5;
 }
 
+bool update_level5_crystal_progression(RuntimeState &state,
+                                       std::uint16_t level_id) {
+  // DOS 1000:1BFB..1C62 (check_word_is_ffff_or_0005 /
+  // update_level5_memory_signature). Only the gameplay crystal check is ported;
+  // the BIOS checksum copy-protection branch (1000:1C63..1CFD) is omitted.
+  if (level_id != 5U) {
+    return false;
+  }
+  constexpr std::array<std::size_t, 6> kCrystalRecordIndices = {
+      123U, // CS:0x10B4
+      148U, // CS:0x11E0
+      164U, // CS:0x12A0
+      175U, // CS:0x1324
+      214U, // CS:0x14F8
+      222U, // CS:0x1558
+  };
+  const bool all_crystals_ready = std::all_of(
+      kCrystalRecordIndices.begin(), kCrystalRecordIndices.end(),
+      [&](std::size_t idx) {
+        const std::uint16_t rec_level = state.world_items[idx].level;
+        return rec_level == kCollectibleLevelCollected || rec_level == 5U;
+      });
+  if (!all_crystals_ready) {
+    return false;
+  }
+  if (static_cast<std::int8_t>(state.story_script_progress) < 5) {
+    state.story_script_progress = 5U; // DS:0x0220 = 5; CS:0x93DD = 0xFFFF
+    return true;
+  }
+  return false;
+}
+
 void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
                              std::int16_t item_y) {
   // 1000:35AB..35DB, 1000:401B..406E, 1000:409C.
@@ -709,11 +741,15 @@ void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
   state.screen_shake_ticks = 0x14U; // DS:0x093B = 0x14
   ++state.player.pickaxe_crystal_count;
   if (state.player.pickaxe_crystal_count >= 6U) {
-    state.boss_victory = true;
-    state.level_complete = true;
-    state.ui.level_complete_modal = true;
-    state.progression.flags =
-        static_cast<std::uint8_t>(state.progression.flags | 0x80U);
+    // 1000:35CD..35D8 -> 1000:409C: launch the rising beam finale cutscene
+    // leading to playable Level 0 Room 7 (story_script_progress = 6).
+    state.finale_cutscene = FinaleCutsceneState{
+        .active = true,
+        .phase = 0U,
+        .frame = 0U,
+        .beam_y_offset = 0xC0,
+        .x_jitter = 0,
+    };
   }
 }
 
@@ -738,6 +774,77 @@ void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
     state.camera_y += 2;
   } else if (state.camera_y >= 2) {
     state.camera_y -= 2;
+  }
+}
+
+void step_finale_cutscene(RuntimeState &state) {
+  // DOS 1000:4073..4205: blocking 6-crystal rising beam finale cutscene.
+  if (!state.finale_cutscene.active) {
+    return;
+  }
+  if (state.crystal_shatter_effect.active) {
+    step_crystal_shatter_and_screen_shake(state);
+    return;
+  }
+
+  // 1000:4073..4094: +/-2px camera_y oscillation driven by frame parity.
+  const bool add_step = (state.finale_cutscene.frame & 0x01U) == 0U;
+  const bool can_add =
+      add_step && (state.room_grid.tile_h == 0U ||
+                   state.camera_y + 2 + 0xA0 <=
+                       static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  if (can_add) {
+    state.camera_y += 2;
+  } else if (state.camera_y >= 2) {
+    state.camera_y -= 2;
+  }
+
+  auto &fc = state.finale_cutscene;
+  if (fc.phase == 0U) {
+    // 1000:40B1..415E: 50-frame rising beam curtain.
+    if ((fc.frame & 0x01U) == 0U) {
+      fc.x_jitter = static_cast<std::int16_t>(fc.x_jitter ^ 4);
+    }
+    fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+    ++fc.frame;
+    if (fc.frame >= 50U) {
+      fc.phase = 1U;
+      fc.beam_y_offset = 0x50;
+      fc.frame = 0U;
+    }
+  } else if (fc.phase == 1U) {
+    // 1000:415F..41A0: single beam rising under Comic (0x50 down to -8).
+    fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+    ++fc.frame;
+    if (fc.beam_y_offset <= -8) {
+      fc.phase = 2U;
+    }
+  } else {
+    // 1000:41A1..4201: lift Comic off top of screen then warp to L0 R7.
+    ++fc.frame;
+    state.player.y = static_cast<std::int16_t>(state.player.y - 8);
+    if (state.player.y <= -0x20) {
+      state.finale_cutscene = FinaleCutsceneState{};
+      state.story_script_progress = 6U; // DS:0x0220 = 6
+      state.player.facing_right = true;
+      state.player.is_swimming = false;
+      state.player.x_vel = 0;
+      state.player.y_vel = 0;
+      state.player.is_airborne = false;
+      state.player.is_hover_active = false;
+      state.player.active_action_mode = 0U;
+      state.player.shield_fill_countdown = 12U;
+      state.player.fuel = std::max<std::uint8_t>(state.player.fuel, 25U);
+      state.screen_shake_ticks = 0U;
+      state.pending_room_transition = PendingRoomTransition{
+          .target_room = 7U,
+          .target_player_x = 0xA0,
+          .target_level = std::uint16_t{0U},
+          .target_player_y = std::int16_t{0x00},
+          .play_level_start_audio = false,
+      };
+      state.flags.level_transition_pending = true;
+    }
   }
 }
 

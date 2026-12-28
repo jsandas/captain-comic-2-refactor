@@ -18,7 +18,6 @@ constexpr std::size_t kDosConfigSize = 102;
 constexpr std::size_t kDosKeyBindingsSize = 6;
 
 constexpr std::uint16_t kDosSavegameMagicDefault = 0x0150;
-constexpr std::uint16_t kDosSavegameMagicSaved = 0x0110;
 
 // Configuration options serialization (FR.CFG - 102 bytes)
 void cfg_load_options_or_defaults(RuntimeState &state,
@@ -34,7 +33,7 @@ bool cfg_save_options_file(const RuntimeState &state,
 std::string savegame_slot_filename(std::size_t slot_index);
 void savegame_write_snapshot(const RuntimeState &state,
                              std::vector<std::uint8_t> &bytes);
-void savegame_read_snapshot(RuntimeState &state,
+bool savegame_read_snapshot(RuntimeState &state,
                             const std::vector<std::uint8_t> &bytes);
 bool savegame_write_snapshot_file(const RuntimeState &state,
                                   const std::filesystem::path &path);

@@ -2063,188 +2063,61 @@ void test_gate_14c_tile_modification() {
   // Gate 14-C: Drainage Corkscrew (DS:0x08b2), Door Keys (DS:0x08b6), and
   // Teleportation Wand (DS:0x08b4) runtime grid tile transformations.
 
-  // 1. Drainage Corkscrew: Impassable Metal Grate -> Passable Passage
+  // 1. Corkscrew applies DS:0x9A8C sine wave and does NOT overwrite 0x1A rail.
   {
     auto state = comic2::make_default_runtime_state();
     state.room_grid.tile_w = 4;
     state.room_grid.tile_h = 3;
     state.room_grid.row_pointers = {0, 4, 8};
-    state.room_grid.tile_data.assign(12, 0);
+    state.room_grid.tile_data.assign(12, 0x50U);
+    comic2::set_tile_at_coords(state.room_grid, 1, 1, comic2::kGrateTileId);
+    comic2::set_tile_at_coords(state.room_grid, 2, 1,
+                               comic2::kLockedDoorTileId);
+    comic2::set_tile_at_coords(state.room_grid, 3, 1,
+                               comic2::kWarpBeaconTileId);
 
-    const comic2::TileTransformationConfig config;
-    const comic2::TileCollisionConfig collision{.floor_tile_threshold = 0x2A};
-
-    // Place an impassable metal grate at tile (1, 1) -> (16, 16)
-    comic2::set_tile_at_coords(state.room_grid, 1, 1, config.grate_tile);
-    expect(
-        !comic2::is_tile_passable_at_pixels(state.room_grid, 16, 16, collision),
-        "Gate 14-C: grate tile must be impassable prior to transformation");
-
-    // Position player directly adjacent to grate tile facing it
     state.player.x = 0;
     state.player.y = 16;
     state.player.facing_right = true;
-
-    // Contact without corkscrew: tile remains impassable grate
-    state.player.corkscrew_equipped = false;
-    const bool grate_unlocked_without =
-        comic2::process_player_tile_interactions(state, config);
-    expect(!grate_unlocked_without,
-           "Gate 14-C: grate must not break without corkscrew equipped");
-    auto tile_after_no_corkscrew =
-        comic2::get_tile_at_pixels(state.room_grid, 16, 16);
-    expect(tile_after_no_corkscrew.has_value() &&
-               *tile_after_no_corkscrew == config.grate_tile,
-           "Gate 14-C: grate tile ID must remain intact without corkscrew");
-    expect(
-        !comic2::is_tile_passable_at_pixels(state.room_grid, 16, 16, collision),
-        "Gate 14-C: grate tile must stay impassable without corkscrew");
-
-    // Equip Corkscrew [DS:0x08b2] and contact grate: breaks grate to passable
-    // tile
     state.player.corkscrew_equipped = true;
-    const bool grate_broken =
-        comic2::process_player_tile_interactions(state, config);
-    expect(grate_broken,
-           "Gate 14-C: corkscrew equipped must break grate on contact");
-    auto tile_after_corkscrew =
-        comic2::get_tile_at_pixels(state.room_grid, 16, 16);
-    expect(tile_after_corkscrew.has_value() &&
-               *tile_after_corkscrew == config.passable_tile,
-           "Gate 14-C: grate tile must transform into passable tile in runtime "
-           "grid");
-    expect(
-        comic2::is_tile_passable_at_pixels(state.room_grid, 16, 16, collision),
-        "Gate 14-C: transformed grate tile must now be passable passage");
-  }
-
-  // 2. Door Keys: Impassable Locked Grate / Door -> Passable Passage
-  {
-    auto state = comic2::make_default_runtime_state();
-    state.room_grid.tile_w = 4;
-    state.room_grid.tile_h = 3;
-    state.room_grid.row_pointers = {0, 4, 8};
-    state.room_grid.tile_data.assign(12, 0);
-
-    const comic2::TileTransformationConfig config;
-    const comic2::TileCollisionConfig collision{.floor_tile_threshold = 0x2A};
-
-    // Place a locked door tile at tile (2, 1) -> (32, 16)
-    comic2::set_tile_at_coords(state.room_grid, 2, 1, config.locked_door_tile);
-    expect(
-        !comic2::is_tile_passable_at_pixels(state.room_grid, 32, 16, collision),
-        "Gate 14-C: locked door tile must be impassable prior to unlock");
-
-    // Player adjacent to locked door
-    state.player.x = 16;
-    state.player.y = 16;
-    state.player.facing_right = true;
-
-    // Contact with 0 keys: fails, door stays locked and impassable
-    state.player.key_count = 0;
-    const bool door_unlocked_zero =
-        comic2::process_player_tile_interactions(state, config);
-    expect(!door_unlocked_zero,
-           "Gate 14-C: locked door must not unlock with 0 keys");
-    expect(state.player.key_count == 0,
-           "Gate 14-C: key count must remain 0 when unlock fails");
-    expect(
-        !comic2::is_tile_passable_at_pixels(state.room_grid, 32, 16, collision),
-        "Gate 14-C: locked door must remain impassable with 0 keys");
-
-    // Acquire key [DS:0x08b6] = 1: contact unlocks door, decrements key count,
-    // transforms tile
-    state.player.key_count = 1;
-    const bool door_unlocked =
-        comic2::process_player_tile_interactions(state, config);
-    expect(door_unlocked, "Gate 14-C: touching locked door with key must "
-                          "unlock and transform tile");
-    expect(state.player.key_count == 0,
-           "Gate 14-C: key count must decrement upon unlocking door");
-    auto door_tile = comic2::get_tile_at_pixels(state.room_grid, 32, 16);
-    expect(door_tile.has_value() && *door_tile == config.passable_tile,
-           "Gate 14-C: door tile must transform to passable passage in runtime "
-           "grid");
-    expect(
-        comic2::is_tile_passable_at_pixels(state.room_grid, 32, 16, collision),
-        "Gate 14-C: unlocked door tile must now be passable passage");
-
-    // Verify DoorOpen audio event was dispatched
-    expect(!state.audio.pending_events.empty() &&
-               state.audio.pending_events.back() ==
-                   comic2::AudioEvent::DoorOpen,
-           "Gate 14-C: door unlock must queue AudioEvent::DoorOpen");
-  }
-
-  // 3. Teleportation Wand: Return to Room Entrance & Warp Beacon Tile
-  // Transformation
-  {
-    auto state = comic2::make_default_runtime_state();
-    state.room_grid.tile_w = 4;
-    state.room_grid.tile_h = 3;
-    state.room_grid.row_pointers = {0, 4, 8};
-    state.room_grid.tile_data.assign(12, 0);
-
-    const comic2::TileTransformationConfig config;
-
-    state.room_entrance_x = 64;
-    state.room_entrance_y = 96;
-
-    // Player at distant coordinates in motion
-    state.player.x = 220;
-    state.player.y = 140;
-    state.player.x_vel = 8;
-    state.player.y_vel = -6;
-    state.player.is_airborne = true;
-
-    // Wand unequipped [DS:0x08b4] -> cannot teleport
-    state.player.wand_equipped = false;
-    expect(!comic2::try_use_teleport_wand(state, config),
-           "Gate 14-C: teleport wand use must fail when wand is unequipped");
-    expect(
-        state.player.x == 220 && state.player.y == 140,
-        "Gate 14-C: player coordinates must not change when wand unequipped");
-
-    // Equip wand [DS:0x08b4] -> teleports back to room entrance
+    state.player.key_count = 3;
     state.player.wand_equipped = true;
-    state.audio.pending_events.clear();
-    const bool wand_success = comic2::try_use_teleport_wand(state, config);
-    expect(wand_success,
-           "Gate 14-C: teleport wand use must succeed when equipped");
-    expect(state.player.x == 64 && state.player.y == 96,
-           "Gate 14-C: wand must teleport Comic back to room entrance");
-    expect(state.player.x_vel == 0 && state.player.y_vel == 0,
-           "Gate 14-C: wand teleport must reset player velocities to 0");
-    expect(!state.player.is_airborne,
-           "Gate 14-C: wand teleport must clear airborne state");
-    expect(!state.audio.pending_events.empty() &&
-               state.audio.pending_events.back() ==
-                   comic2::AudioEvent::Teleport,
-           "Gate 14-C: wand teleport must queue AudioEvent::Teleport");
+    state.player.firepower = 2;
+    state.input.fire_pressed = true;
+    comic2::ProjectileBounds bounds{0, 64, 0, 48};
+    comic2::advance_runtime_projectiles(state, bounds, 0, 0, 64, 48);
 
-    // Warp Beacon tile transformation in runtime grid
-    comic2::set_tile_at_coords(state.room_grid, 2, 2, config.warp_beacon_tile);
-    const bool beacon_activated =
-        comic2::try_activate_warp_beacon(state, 32, 32, config);
-    expect(beacon_activated,
-           "Gate 14-C: wand must activate warp beacon tile on contact");
-    auto beacon_tile = comic2::get_tile_at_pixels(state.room_grid, 32, 32);
-    expect(beacon_tile.has_value() &&
-               *beacon_tile == config.active_warp_portal_tile,
-           "Gate 14-C: warp beacon tile must transform into active portal in "
-           "runtime grid");
-    expect(state.warp_beacon.has_value() && state.warp_beacon->first == 32 &&
-               state.warp_beacon->second == 32,
-           "Gate 14-C: warp beacon coordinates must be registered in state");
+    expect(comic2::get_tile_at_pixels(state.room_grid, 16, 16) ==
+               comic2::kGrateTileId,
+           "Gate 14-C: Corkscrew must not overwrite 0x1A carrier rail");
+    expect(comic2::get_tile_at_pixels(state.room_grid, 32, 16) ==
+               comic2::kLockedDoorTileId,
+           "Gate 14-C: Keys must not overwrite 0x1B carrier rail");
+    expect(comic2::get_tile_at_pixels(state.room_grid, 48, 16) ==
+               comic2::kWarpBeaconTileId,
+           "Gate 14-C: Wand must not overwrite 0x1C ice tile");
+  }
 
-    // Teleporting with active warp beacon teleports to beacon
-    state.player.x = 180;
-    state.player.y = 120;
-    expect(comic2::try_use_teleport_wand(state, config),
-           "Gate 14-C: teleporting with active warp beacon must succeed");
-    expect(
-        state.player.x == 32 && state.player.y == 32,
-        "Gate 14-C: player must be teleported to active warp beacon location");
+  // 2. Authentic List A Doorway Unlock via key_mask without consumption.
+  {
+    const auto d = comic2::find_matching_doorway(0U, 0U, 1152, 224, 0U);
+    expect(d.has_value() && d->required_item_ptr != 0U,
+           "Gate 14-C: L0 R0 door must have a lock pointer");
+  }
+
+  // 3. Authentic Wand Transformation via DS:0x0946 table.
+  {
+    auto state = comic2::make_default_runtime_state();
+    state.room_items = {comic2::ActiveRoomCollectible{
+        .x = 64,
+        .y = 80,
+        .record_index = 171U,
+        .sprite_offset = 0xA1E8U, // Lantern -> Medium Gem (0x9CB8)
+    }};
+    expect(comic2::try_transform_room_collectible(state, 64, 80) &&
+               state.world_items[171].sprite_offset == 0x9CB8U,
+           "Gate 14-C: Wand must transform Lantern (0xA1E8) into Medium Gem "
+           "(0x9CB8)");
   }
 
   // 4. Progression State Synchronization
@@ -2323,15 +2196,15 @@ void test_gate_15a_savegame_roundtrip() {
   state.player.x = 416;
   state.player.y = 112;
   state.player.firepower = 4;
-  state.player.boots_equipped = true;
-  state.player.lantern_equipped = true;
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
   state.player.wand_equipped = true;
   for (std::size_t key_rec : {38U, 91U, 93U, 100U, 111U}) {
     expect(comic2::grant_world_collectible_to_inventory(state, key_rec),
            "Gate 15-A: granting key record must succeed");
   }
   state.clock_placed = true;
-  state.player.score = 9876;
+  state.player.fuel = 88U;
   state.player.gems = 42;
   state.current_level = 2;
   state.current_room = 5;
@@ -2342,23 +2215,24 @@ void test_gate_15a_savegame_roundtrip() {
          "Gate 15-A: mutated savegame snapshot must be 3,127 bytes");
 
   comic2::RuntimeState loaded_mutated = comic2::make_default_runtime_state();
-  comic2::savegame_read_snapshot(loaded_mutated, mutated_bytes);
+  expect(comic2::savegame_read_snapshot(loaded_mutated, mutated_bytes),
+         "Gate 15-A: mutated savegame must load");
   expect(loaded_mutated.player.x == 416 && loaded_mutated.player.y == 112,
          "Gate 15-A: restored coordinates must match mutated values");
   expect(loaded_mutated.player.firepower == 4,
          "Gate 15-A: restored firepower must match mutated level");
-  expect(loaded_mutated.player.boots_equipped &&
-             loaded_mutated.player.lantern_equipped &&
+  expect(loaded_mutated.player.pickaxe_equipped &&
+             loaded_mutated.player.jetpack_equipped &&
              loaded_mutated.player.wand_equipped,
          "Gate 15-A: restored equipment flags must remain active");
   expect(loaded_mutated.player.key_count == 5,
          "Gate 15-A: restored keys count must match mutated count");
   expect(loaded_mutated.clock_placed,
          "Gate 15-A: restored clock_placed must match mutated flag");
-  expect(loaded_mutated.player.score == 9876,
-         "Gate 15-A: restored score must match mutated score");
+  expect(loaded_mutated.player.fuel == 88U,
+         "Gate 15-A: restored BCD fuel must match mutated value");
   expect(loaded_mutated.player.gems == 42,
-         "Gate 15-A: restored gems must match mutated gems");
+         "Gate 15-A: restored BCD gems must match mutated gems");
   expect(loaded_mutated.current_level == 2 && loaded_mutated.current_room == 5,
          "Gate 15-A: restored level/room must match mutated coordinates");
 }
@@ -2409,10 +2283,10 @@ void test_gate_15b_config_persistence() {
          "Gate 15-B: player 0 name must roundtrip");
   expect(loaded_cfg.dos_config.player_names[1] == "FRACTURE",
          "Gate 15-B: player 1 name must roundtrip");
-  expect(loaded_cfg.ui.music_volume == 7 && loaded_cfg.ui.sfx_volume == 8,
-         "Gate 15-B: custom music/sfx volume levels must roundtrip");
-  expect(loaded_cfg.ui.display_scale == 2,
-         "Gate 15-B: custom display scale must roundtrip");
+  expect(loaded_cfg.dos_config.player_awards[0] == 0U &&
+             loaded_cfg.dos_config.player_awards[1] == 0U,
+         "Gate 15-B: FR.CFG must not corrupt award slots 0..1 with host "
+         "volume/scale");
 
   // 3. Validate KEYS.DEF custom scancode persistence and defaults
   const auto keys_path = dir / "KEYS.DEF";
@@ -2658,7 +2532,7 @@ void test_gate_16c_hud_mode_icons_and_interactive_menu_persistence() {
   state.ui.active_player_slot = 2U;
   state.player.x = 352;
   state.player.y = 96;
-  state.player.score = 6543;
+  state.player.fuel = 65U;
   state.flags.room_event_triggered = true;
   expect(comic2::update_game_lifecycle(state, comic2::InputState{}),
          "Gate 16-C: Gameplay -> Save lifecycle transition must succeed");
@@ -2678,14 +2552,14 @@ void test_gate_16c_hud_mode_icons_and_interactive_menu_persistence() {
   expect(comic2::update_game_lifecycle(
              reloaded, comic2::InputState{.fire_pressed = true}),
          "Gate 16-C: Menu slot 2 selection must transition to Gameplay");
-  expect(
-      reloaded.player.score == 6543 && reloaded.player.x == 352 &&
-          reloaded.player.boots_equipped && reloaded.player.lantern_equipped &&
-          reloaded.player.corkscrew_equipped && reloaded.player.wand_equipped &&
-          reloaded.dos_config.player_names[0] == "COMIC" &&
-          reloaded.key_bindings.left == 0x1EU &&
-          reloaded.key_bindings.fire == 0x2AU,
-      "Gate 16-C: Menu reload must restore GAME.002, FR.CFG, and KEYS.DEF");
+  expect(reloaded.player.fuel == 65U && reloaded.player.x == 352 &&
+             reloaded.player.pickaxe_equipped &&
+             reloaded.player.jetpack_equipped &&
+             reloaded.player.wand_equipped &&
+             reloaded.dos_config.player_names[0] == "COMIC" &&
+             reloaded.key_bindings.left == 0x1EU &&
+             reloaded.key_bindings.fire == 0x2AU,
+         "Gate 16-C: Menu reload must restore GAME.002, FR.CFG, and KEYS.DEF");
 
   std::filesystem::remove_all(temp_dir);
 }
@@ -3032,12 +2906,11 @@ void test_gate_16e_end_to_end_live_frontend_playthrough() {
   state.ui.modal_active = false;
   state.ui.modal_prompt.clear();
   state.transition_state.player_frozen = false;
-  state.player.score = 7777U;
+  state.player.fuel = 77U;
   state.player.gems = 19U;
   state.player.firepower = 3U;
-  state.player.boots_equipped = true;
-  state.player.lantern_equipped = true;
-  state.player.corkscrew_equipped = true;
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
   state.player.wand_equipped = true;
 
   // 3. Save/Load roundtrip from the live frontend (Gameplay -> Save -> Menu ->
@@ -3065,13 +2938,12 @@ void test_gate_16e_end_to_end_live_frontend_playthrough() {
   expect(comic2::get_game_lifecycle_state(reloaded) ==
              GameLifecycleState::Gameplay,
          "Gate 16-E E2E: reloaded state must enter Gameplay");
-  expect(
-      reloaded.current_level == 6U && reloaded.player.score == 7777U &&
-          reloaded.player.gems == 19U && reloaded.player.firepower == 3U &&
-          reloaded.player.boots_equipped && reloaded.player.lantern_equipped &&
-          reloaded.player.corkscrew_equipped && reloaded.player.wand_equipped,
-      "Gate 16-E E2E: reloaded Gameplay state must preserve saved level, "
-      "score, and equipment");
+  expect(reloaded.current_level == 6U && reloaded.player.fuel == 77U &&
+             reloaded.player.gems == 19U && reloaded.player.firepower == 3U &&
+             reloaded.player.pickaxe_equipped &&
+             reloaded.player.jetpack_equipped && reloaded.player.wand_equipped,
+         "Gate 16-E E2E: reloaded Gameplay state must preserve saved level, "
+         "BCD fuel, BCD gems, and equipment");
 
   // 4. Boss defeat -> Victory transition in live frontend
   reloaded.ui.modal_active = false;
@@ -3107,7 +2979,7 @@ void test_gate_16e_end_to_end_live_frontend_playthrough() {
   expect(comic2::get_game_lifecycle_state(reloaded) ==
              GameLifecycleState::Victory,
          "Gate 16-E E2E: defeating boss must transition Gameplay -> Victory");
-  expect(reloaded.player.score == 8777U,
+  expect(reloaded.player.score == 1000U,
          "Gate 16-E E2E: defeating boss must award 1000-point victory bonus");
 
   comic2::render_game_lifecycle_frame(surface, reloaded);

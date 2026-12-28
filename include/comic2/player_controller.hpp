@@ -151,6 +151,7 @@ bool try_start_pickaxe_action(RuntimeState &state);
 void step_pickaxe_action_lock(RuntimeState &state);
 void update_transient_tile_effects(RuntimeState &state);
 bool check_stage2_carrier_catch(RuntimeState &state);
+void respawn_stage2_carrier_if_offscreen(RuntimeState &state);
 void update_stage2_carrier(RuntimeState &state,
                            const TileCollisionConfig &collision = {});
 void handle_stage2_carrier_mounted(RuntimeState &state,

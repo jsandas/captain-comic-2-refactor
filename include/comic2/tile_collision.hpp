@@ -41,14 +41,6 @@ inline constexpr std::uint8_t kLockedDoorTileId = 0x1B;
 inline constexpr std::uint8_t kWarpBeaconTileId = 0x1C;
 inline constexpr std::uint8_t kActiveWarpPortalTileId = 0x1D;
 
-struct TileTransformationConfig {
-  std::uint8_t passable_tile = kPassableTileId;
-  std::uint8_t grate_tile = kGrateTileId;
-  std::uint8_t locked_door_tile = kLockedDoorTileId;
-  std::uint8_t warp_beacon_tile = kWarpBeaconTileId;
-  std::uint8_t active_warp_portal_tile = kActiveWarpPortalTileId;
-};
-
 std::optional<std::uint8_t> get_tile_at_pixels(const RoomTileGrid &grid,
                                                std::int16_t pixel_x,
                                                std::int16_t pixel_y);
@@ -80,21 +72,6 @@ bool is_tile_passable_at_pixels(const RoomTileGrid &grid, std::int16_t pixel_x,
 bool is_hazard_tile(std::uint8_t tile_id, const TileCollisionConfig &config);
 bool update_player_hazard_state(RuntimeState &state,
                                 const TileCollisionConfig &config);
-
-// Tile transformation mechanics
-bool try_break_grate_tile(RuntimeState &state, std::int16_t pixel_x,
-                          std::int16_t pixel_y,
-                          const TileTransformationConfig &config = {});
-bool try_unlock_door_tile(RuntimeState &state, std::int16_t pixel_x,
-                          std::int16_t pixel_y,
-                          const TileTransformationConfig &config = {});
-bool try_use_teleport_wand(RuntimeState &state,
-                           const TileTransformationConfig &config = {});
-bool try_activate_warp_beacon(RuntimeState &state, std::int16_t pixel_x,
-                              std::int16_t pixel_y,
-                              const TileTransformationConfig &config = {});
-bool process_player_tile_interactions(
-    RuntimeState &state, const TileTransformationConfig &config = {});
 
 bool allocate_transient_tile_effect(RuntimeState &state, std::uint8_t type,
                                     std::uint8_t replacement_tile,

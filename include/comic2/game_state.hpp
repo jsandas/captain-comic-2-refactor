@@ -174,6 +174,23 @@ struct CrystalShatterEffect {
   bool operator==(const CrystalShatterEffect &) const = default;
 };
 
+struct FinaleCutsceneState {
+  bool active = false;
+  std::uint8_t phase = 0; // 0=curtain (50 frames), 1=under Comic, 2=lift Comic
+  std::uint16_t frame = 0;
+  std::int16_t beam_y_offset = 0xC0;
+  std::int16_t x_jitter = 0;
+
+  bool operator==(const FinaleCutsceneState &) const = default;
+};
+
+struct ProjectileImpactSpark {
+  std::int16_t x = 0;
+  std::int16_t y = 0;
+
+  bool operator==(const ProjectileImpactSpark &) const = default;
+};
+
 struct PlayerState {
   std::int16_t x = 0;     // ds:0x06c6
   std::int16_t y = 0;     // ds:0x06c8
@@ -302,6 +319,7 @@ struct PendingRoomTransition {
   std::uint8_t arrival_tile_bl = 0;
   std::uint8_t arrival_tile_tr = 0;
   std::uint8_t arrival_tile_br = 0;
+  bool stay_in_current_room = false;
 
   bool operator==(const PendingRoomTransition &) const = default;
 };
@@ -435,8 +453,9 @@ struct UiState {
   bool quit_save_prompt_active = false;
   std::uint16_t quit_earned_medals = 0;
   std::uint16_t quit_medal_delta = 0;
-  bool inventory_bar_active = false; // 1000:46E6 bottom selector active
-  std::uint8_t inventory_cursor = 0; // DS:0x0890 (0..12)
+  bool inventory_bar_active = false;    // 1000:46E6 bottom selector active
+  std::uint8_t inventory_cursor = 0;    // DS:0x0890 (0..12)
+  bool teleporter_panel_active = false; // 1000:6668 Stage 5 R3 6-zone panel
 };
 
 struct RuntimeState {
@@ -520,7 +539,10 @@ struct RuntimeState {
   std::int16_t dropped_item_x = 0;                  // DS:0x08A9
   std::uint16_t dropped_item_room_slot = 0xFFFFU;   // DS:0x08AB
   CrystalShatterEffect crystal_shatter_effect{};    // 1000:401B 7-frame FX
+  FinaleCutsceneState finale_cutscene{};            // 1000:409C..4205 finale
   std::uint8_t screen_shake_ticks = 0;              // DS:0x093B (0x14 shatter)
+  std::uint16_t selected_teleporter_world =
+      1U; // DS:0x021A (0..5, default 1=MAGIC)
   std::array<std::uint8_t, 15> stage_boss_alive = {
       1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}; // ds:0x0229..0x0237
   std::uint8_t current_room_boss_alive = 1;         // ds:0x9A23
@@ -530,6 +552,7 @@ struct RuntimeState {
   std::uint16_t activation_toggle = 1;
 
   std::vector<ProjectileState> projectiles;
+  std::vector<ProjectileImpactSpark> projectile_impact_sparks;
   AudioDispatchState audio;
   CheatState cheats;
 

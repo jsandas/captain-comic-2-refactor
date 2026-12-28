@@ -69,6 +69,21 @@ std::uint16_t read_u16_stream(const std::vector<std::uint8_t> &bytes,
   return val;
 }
 
+std::uint16_t encode_unpacked_bcd_u16(std::uint8_t val) {
+  const std::uint8_t clamped = std::min<std::uint8_t>(val, 99U);
+  const std::uint8_t tens = static_cast<std::uint8_t>(clamped / 10U);
+  const std::uint8_t ones = static_cast<std::uint8_t>(clamped % 10U);
+  return static_cast<std::uint16_t>((static_cast<std::uint16_t>(tens) << 8U) |
+                                    ones);
+}
+
+std::uint8_t decode_unpacked_bcd_u16(std::uint16_t bcd) {
+  const std::uint16_t tens = static_cast<std::uint16_t>((bcd >> 8U) & 0xFFU);
+  const std::uint16_t ones = static_cast<std::uint16_t>(bcd & 0xFFU);
+  return static_cast<std::uint8_t>(
+      std::min<std::uint16_t>(tens * 10U + ones, 99U));
+}
+
 } // namespace
 
 bool save_file_bytes(const std::filesystem::path &path,
@@ -162,23 +177,11 @@ void cfg_load_options_or_defaults(RuntimeState &state,
       state.dos_config.player_awards[slot] = state.dos_config.records[4 + slot];
     }
 
-    const auto vol_word = state.dos_config.records[4];
-    const bool has_encoded_vol = (vol_word >> 8) != 0;
-    if (has_encoded_vol) {
-      state.ui.music_volume = static_cast<std::uint8_t>(vol_word & 0xFF);
-      state.ui.sfx_volume = static_cast<std::uint8_t>((vol_word >> 8) & 0xFF);
-    } else {
-      state.ui.music_volume = 0x04;
-      state.ui.sfx_volume = 0x04;
-    }
-
-    const auto scale_word = state.dos_config.records[5];
-    if (scale_word != 0 &&
-        (has_encoded_vol || state.dos_config.player_count == 0)) {
-      state.ui.display_scale = static_cast<std::uint8_t>(scale_word & 0xFF);
-    } else {
-      state.ui.display_scale = 0x01;
-    }
+    // DOS FR.CFG (DS:0x9C94..0x9CF9) stores only player names and awards;
+    // records[4..5] are Slot 0 & Slot 1 medal counts, never host audio/scale.
+    state.ui.music_volume = 0x04;
+    state.ui.sfx_volume = 0x04;
+    state.ui.display_scale = 0x01;
     return;
   }
 
@@ -244,21 +247,6 @@ void cfg_save_options(const RuntimeState &state,
       write_u16_at(bytes, 82 + (4 + slot) * 2, 0U);
     }
   }
-
-  // Preserve customized audio volume and display scale settings in records 4 &
-  // 5 when not explicitly overridden by player awards
-  if (state.dos_config.player_awards[0] == 0 &&
-      (state.ui.music_volume != 0x04 || state.ui.sfx_volume != 0x04)) {
-    const std::uint16_t vol_word =
-        static_cast<std::uint16_t>(state.ui.music_volume) |
-        (static_cast<std::uint16_t>(state.ui.sfx_volume) << 8);
-    write_u16_at(bytes, 82 + 4 * 2, vol_word);
-  }
-  if (state.dos_config.player_awards[1] == 0 &&
-      state.ui.display_scale != 0x01) {
-    write_u16_at(bytes, 82 + 5 * 2,
-                 static_cast<std::uint16_t>(state.ui.display_scale));
-  }
 }
 
 bool cfg_load_options_file(RuntimeState &state,
@@ -279,13 +267,20 @@ bool cfg_save_options_file(const RuntimeState &state,
   return save_file_bytes(path, bytes);
 }
 
-void savegame_read_snapshot(RuntimeState &state,
+bool savegame_read_snapshot(RuntimeState &state,
                             const std::vector<std::uint8_t> &bytes) {
   if (bytes.empty()) {
-    return;
+    return false;
   }
 
   if (bytes.size() >= kDosSavegameSize) {
+    const std::size_t tail = kDosMappedObjectsBytes;
+    // DOS 1000:639F..63AA: strict savegame magic validation (DS:0x0227 ==
+    // 0x0150).
+    if (read_u16_at(bytes, tail + 23) != kDosSavegameMagicDefault) {
+      return false;
+    }
+
     // 1. First 3000 bytes: 250 mapped object / collectible item records
     state.savegame_mapped_objects_raw.assign(
         bytes.begin(), bytes.begin() + kDosMappedObjectsBytes);
@@ -306,60 +301,67 @@ void savegame_read_snapshot(RuntimeState &state,
                   kDosMappedObjectsBytes);
     }
 
-    // 2. Trailing 127 bytes: player/session state
+    // 2. Trailing 127 bytes: authentic DOS DS:0x0210..0x028E layout
     state.savegame_tail_bytes.assign(bytes.begin() + kDosMappedObjectsBytes,
                                      bytes.begin() + kDosMappedObjectsBytes +
                                          kDosSavegameTailBytes);
 
-    const std::size_t tail = kDosMappedObjectsBytes;
     // Preserve DOS 8-pixel horizontal alignment invariant (1000:25ec test word
     // [0x6c6], 0x8; 1000:3004 test CX, 0x0c) for every save-load path.
-    // Floor-snap (rather than round-to-nearest) so snapping never pushes the
-    // 16-px hitbox into right-hand geometry or past room_w - 16 (e.g. x=1015
-    // -> 1008 in a 1024-wide room).
     state.player.x = align_player_x_to_grid(read_i16_at(bytes, tail + 0));
     state.player.y = read_i16_at(bytes, tail + 2);
-    // Authentic DOS savegame fields: DS:0x0214 = saved level, DS:0x0216 =
-    // saved room (1000:1761..1764, 1000:39db..39f7). Velocities are zeroed on
-    // load (1000:22bb..22be).
+    // DS:0x0214 = saved level, DS:0x0216 = saved room (1000:1761..1764).
     state.current_level = read_u16_at(bytes, tail + 4);
     state.current_room = read_u16_at(bytes, tail + 6);
     state.player.x_vel = 0;
     state.player.y_vel = 0;
 
+    // DS:0x0218 = facing (1=right, 2=left); DS:0x0219 = is_swimming ([0x89D]).
     const auto facing_byte = bytes[tail + 8];
-    state.player.facing_right = (facing_byte != 2);
-    state.player.animation_state = bytes[tail + 9];
+    state.player.facing_right = (facing_byte != 2U);
+    state.player.is_swimming = (bytes[tail + 9] != 0U);
 
+    // DS:0x021A = selected teleporter world (0..5, 1000:2261, 1000:6729).
+    state.selected_teleporter_world =
+        std::min<std::uint16_t>(read_u16_at(bytes, tail + 10), 5U);
+
+    // DS:0x021C = firepower; DS:0x021D = Pickaxe; DS:0x021E = Jetpack;
+    // DS:0x021F = Wand (1000:32AD..32C4).
     state.player.firepower = bytes[tail + 12];
-    const bool boots = (bytes[tail + 13] & 0x01U) != 0U;
-    state.player.boots_equipped = boots;
-    state.progression.boots_acquired = boots;
-    state.player.jump_counter_max = boots ? 6U : 5U;
-
-    const bool corkscrew = (bytes[tail + 13] & 0x80U) != 0U;
-    state.player.corkscrew_equipped = corkscrew;
-    state.progression.corkscrew_acquired = corkscrew;
-
-    const bool lantern = (bytes[tail + 14] != 0);
-    state.player.lantern_equipped = lantern;
-    state.progression.lantern_acquired = lantern;
-
-    const bool wand = (bytes[tail + 15] != 0);
-    state.player.wand_equipped = wand;
-    state.progression.wand_acquired = wand;
+    state.player.pickaxe_equipped = (bytes[tail + 13] != 0U);
+    state.player.jetpack_equipped = (bytes[tail + 14] != 0U);
+    state.player.wand_equipped = (bytes[tail + 15] != 0U);
+    state.progression.wand_acquired = state.player.wand_equipped;
 
     // DS:0x0220 = quest/story progress byte (0xFF = new game -> 0; 0..6 =
     // story milestones at 1000:1768..1788, 1000:2311..2318, 1000:694f..6aeb).
     const auto progress_byte = bytes[tail + 16];
     state.story_script_progress = (progress_byte == 0xFFU) ? 0U : progress_byte;
 
-    // DS:0x0221 is strictly the 0/1 clock_placed flag; key_count is runtime
-    // state reconstructed from collected key records in world_items.
+    // DS:0x0221 is strictly the 0/1 clock_placed flag.
     state.clock_placed = (bytes[tail + 17] == 1U);
 
-    // Reset collectible-derived runtime flags before syncing so loading into a
-    // dirty RuntimeState never leaks stale flags.
+    // DS:0x0222 = Jetpack fuel (unpacked 2-byte BCD);
+    // DS:0x0224 = Row-1 HUD gems counter (unpacked 2-byte BCD);
+    // DS:0x0226 = Stage 14 crystals shattered count (1000:35C9).
+    state.player.fuel = decode_unpacked_bcd_u16(read_u16_at(bytes, tail + 18));
+    state.player.gems = decode_unpacked_bcd_u16(read_u16_at(bytes, tail + 20));
+    state.player.pickaxe_crystal_count = bytes[tail + 22];
+
+    // DS:0x0229..0x0237: 15 per-level boss-alive flags.
+    for (std::size_t i = 0; i < state.stage_boss_alive.size(); ++i) {
+      state.stage_boss_alive[i] = bytes[tail + 25U + i];
+    }
+
+    // Reset ALL collectible-derived runtime flags before syncing so loading
+    // into a dirty RuntimeState never leaks stale flags.
+    state.player.boots_equipped = false;
+    state.progression.boots_acquired = false;
+    state.player.jump_counter_max = 5U;
+    state.player.corkscrew_equipped = false;
+    state.progression.corkscrew_acquired = false;
+    state.player.lantern_equipped = false;
+    state.progression.lantern_acquired = false;
     state.player.key_mask = 0U;
     state.player.key_count = 0U;
     state.progression.keys_collected = 0U;
@@ -374,18 +376,16 @@ void savegame_read_snapshot(RuntimeState &state,
     }
     sync_collected_world_item_flags(state);
 
-    state.player.score = read_u16_at(bytes, tail + 18);
-    state.player.gems =
-        static_cast<std::uint8_t>(read_u16_at(bytes, tail + 20) & 0xFF);
-
-    if (bytes[tail + 11] != 0) {
-      state.ui.menu_state = static_cast<MenuState>(bytes[tail + 11] & 0x07);
-      const auto lives = static_cast<std::uint8_t>(bytes[tail + 11] >> 3);
-      if (lives > 0) {
-        state.player.lives = lives;
+    // DS:0x0253..0x028E (tail + 67..126): 15 x 4B door lock records. A zeroed
+    // first word marks the door unlocked (1000:2531).
+    state.unlocked_door_ptrs.clear();
+    for (std::size_t i = 0; i < 15U; ++i) {
+      if (read_u16_at(bytes, tail + 67U + i * 4U) == 0U) {
+        state.unlocked_door_ptrs.push_back(
+            static_cast<std::uint16_t>(0x0253U + i * 4U));
       }
     }
-    return;
+    return true;
   }
 
   // Legacy snapshot parsing fallback
@@ -397,7 +397,7 @@ void savegame_read_snapshot(RuntimeState &state,
   state.current_room = read_u16_stream(bytes, offset);
 
   if (offset + 2 > bytes.size()) {
-    return;
+    return true;
   }
   const auto score_lo = bytes[offset++];
   const auto score_hi = bytes[offset++];
@@ -407,21 +407,22 @@ void savegame_read_snapshot(RuntimeState &state,
   if (offset < bytes.size()) {
     state.player.gems = bytes[offset++];
   } else {
-    return;
+    return true;
   }
   if (offset < bytes.size()) {
     state.player.lives = bytes[offset++];
   } else {
-    return;
+    return true;
   }
   if (offset < bytes.size()) {
     state.player.hp = bytes[offset++];
   } else {
-    return;
+    return true;
   }
   if (offset < bytes.size()) {
     state.ui.menu_state = static_cast<MenuState>(bytes[offset++]);
   }
+  return true;
 }
 
 void savegame_write_snapshot(const RuntimeState &state,
@@ -454,27 +455,21 @@ void savegame_write_snapshot(const RuntimeState &state,
                 kDosSavegameTailBytes);
   }
 
-  // 3. Overlay active runtime state fields
+  // 3. Overlay active runtime state fields using exact DOS DS:0x0210..0x028E
+  // layout.
   write_i16_at(bytes, tail + 0, state.player.x);
   write_i16_at(bytes, tail + 2, state.player.y);
   write_u16_at(bytes, tail + 4, state.current_level);
   write_u16_at(bytes, tail + 6, state.current_room);
-  bytes[tail + 8] = state.player.facing_right ? 1 : 2;
-  bytes[tail + 9] = state.player.animation_state;
-
-  if (state.savegame_tail_bytes.empty()) {
-    bytes[tail + 10] = state.player.hp;
-    bytes[tail + 11] = static_cast<std::uint8_t>(
-        (static_cast<std::uint8_t>(state.ui.menu_state) & 0x07) |
-        ((state.player.lives & 0x1F) << 3));
-  }
+  bytes[tail + 8] = state.player.facing_right ? 1U : 2U;
+  bytes[tail + 9] = state.player.is_swimming ? 1U : 0U;
+  write_u16_at(bytes, tail + 10,
+               std::min<std::uint16_t>(state.selected_teleporter_world, 5U));
 
   bytes[tail + 12] = state.player.firepower;
-  bytes[tail + 13] =
-      static_cast<std::uint8_t>((state.player.boots_equipped ? 1U : 0U) |
-                                (state.player.corkscrew_equipped ? 0x80U : 0U));
-  bytes[tail + 14] = state.player.lantern_equipped ? 1 : 0;
-  bytes[tail + 15] = state.player.wand_equipped ? 1 : 0;
+  bytes[tail + 13] = state.player.pickaxe_equipped ? 1U : 0U;
+  bytes[tail + 14] = state.player.jetpack_equipped ? 1U : 0U;
+  bytes[tail + 15] = state.player.wand_equipped ? 1U : 0U;
 
   if (state.story_script_progress == 0U &&
       (!state.savegame_tail_bytes.empty()
@@ -484,28 +479,39 @@ void savegame_write_snapshot(const RuntimeState &state,
   } else {
     bytes[tail + 16] = state.story_script_progress;
   }
-  // DS:0x0221: clock_placed flag (0 or 1); key_count is runtime state
-  // derived from collected key records in world_items, never tail +17.
   bytes[tail + 17] = state.clock_placed ? 1U : 0U;
+  write_u16_at(bytes, tail + 18, encode_unpacked_bcd_u16(state.player.fuel));
+  write_u16_at(bytes, tail + 20, encode_unpacked_bcd_u16(state.player.gems));
+  bytes[tail + 22] = state.player.pickaxe_crystal_count;
+  write_u16_at(bytes, tail + 23, kDosSavegameMagicDefault);
+
+  // DS:0x0229..0x0237: 15 per-level boss-alive flags.
+  for (std::size_t i = 0; i < state.stage_boss_alive.size(); ++i) {
+    bytes[tail + 25U + i] = state.stage_boss_alive[i];
+  }
+
+  // DS:0x0239..0x0252: 13 bottom inventory slots.
   for (std::size_t slot = 0; slot < state.inventory_slots.size(); ++slot) {
     write_i16_at(bytes, tail + 0x29U + slot * 2U, state.inventory_slots[slot]);
   }
 
-  write_u16_at(bytes, tail + 18, state.player.score);
-
-  const auto orig_gems =
-      state.savegame_tail_bytes.size() == kDosSavegameTailBytes
-          ? read_u16_at(state.savegame_tail_bytes, 20)
-          : 0;
-  if ((orig_gems & 0xFF) == state.player.gems) {
-    write_u16_at(bytes, tail + 20, orig_gems);
-  } else {
-    write_u16_at(bytes, tail + 20, state.player.gems);
-  }
-
-  const auto sig = read_u16_at(bytes, tail + 23);
-  if (sig != kDosSavegameMagicDefault && sig != kDosSavegameMagicSaved) {
-    write_u16_at(bytes, tail + 23, kDosSavegameMagicDefault);
+  // DS:0x0253..0x028E: 15 x 4B door lock records.
+  for (std::size_t i = 0; i < 15U; ++i) {
+    const std::uint16_t door_ptr = static_cast<std::uint16_t>(0x0253U + i * 4U);
+    const bool unlocked = std::find(state.unlocked_door_ptrs.begin(),
+                                    state.unlocked_door_ptrs.end(),
+                                    door_ptr) != state.unlocked_door_ptrs.end();
+    if (unlocked) {
+      write_u16_at(bytes, tail + 67U + i * 4U, 0U);
+    } else {
+      bytes[tail + 67U + i * 4U] = kDefaultDosSavegameTail[67U + i * 4U];
+      bytes[tail + 67U + i * 4U + 1U] =
+          kDefaultDosSavegameTail[67U + i * 4U + 1U];
+    }
+    bytes[tail + 67U + i * 4U + 2U] =
+        kDefaultDosSavegameTail[67U + i * 4U + 2U];
+    bytes[tail + 67U + i * 4U + 3U] =
+        kDefaultDosSavegameTail[67U + i * 4U + 3U];
   }
 }
 
@@ -522,8 +528,7 @@ bool savegame_read_snapshot_file(RuntimeState &state,
   if (!loaded.has_value()) {
     return false;
   }
-  savegame_read_snapshot(state, *loaded);
-  return true;
+  return savegame_read_snapshot(state, *loaded);
 }
 
 bool savegame_write_snapshot_file(const RuntimeState &state,

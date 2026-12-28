@@ -914,6 +914,7 @@ void test_doorways_wand_and_pickaxe_3_tick_locks() {
   time_machine_door.player.x = 656;
   time_machine_door.player.y = 96;
   time_machine_door.player.key_mask = static_cast<std::uint16_t>(1U << 7U);
+  time_machine_door.clock_placed = true;
   time_machine_door.input.up_pressed = true;
   expect(comic2::try_enter_doorway(time_machine_door) &&
              time_machine_door.pending_room_transition.has_value() &&

@@ -479,6 +479,9 @@ bool load_room_tilemap_from_resource_buffer(RuntimeState &state,
 
   state.current_level = level;
   state.current_room = room;
+  update_level5_crystal_progression(state, level);
+  state.projectiles.clear();
+  state.projectile_impact_sparks.clear();
   state.level_data = get_level_runtime_data(level);
   state.room_entry = spec->room_entry;
   state.room_grid.tile_w = spec->room_entry.tile_w;
@@ -548,6 +551,9 @@ bool load_room_tilemap_from_resource_file(
 
   state.current_level = level;
   state.current_room = room;
+  update_level5_crystal_progression(state, level);
+  state.projectiles.clear();
+  state.projectile_impact_sparks.clear();
   state.level_data = get_level_runtime_data(level);
   state.room_entry = spec->room_entry;
   state.room_grid.tile_w = spec->room_entry.tile_w;

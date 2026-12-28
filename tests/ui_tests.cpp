@@ -14,9 +14,11 @@
 #include "comic2/game_state.hpp"
 #include "comic2/input_handler.hpp"
 #include "comic2/persistence.hpp"
+#include "comic2/player_controller.hpp"
 #include "comic2/renderer.hpp"
 #include "comic2/resource_loader.hpp"
 #include "comic2/room_loader.hpp"
+#include "comic2/tile_collision.hpp"
 #include "comic2/ui.hpp"
 
 namespace {
@@ -1179,9 +1181,9 @@ void test_phase16_interactive_player_slot_management_and_world_save_loading() {
   comic2::RuntimeState custom_slot = comic2::make_default_runtime_state();
   custom_slot.player.x = 416;
   custom_slot.player.y = 112;
-  custom_slot.player.score = 4321;
-  custom_slot.player.boots_equipped = true;
-  custom_slot.player.corkscrew_equipped = true;
+  custom_slot.player.fuel = 43U;
+  custom_slot.player.pickaxe_equipped = true;
+  custom_slot.player.jetpack_equipped = true;
   custom_slot.current_level = 8;
   custom_slot.current_room = 2;
   expect(comic2::savegame_write_slot_file(custom_slot, temp_dir, 4U),
@@ -1196,8 +1198,8 @@ void test_phase16_interactive_player_slot_management_and_world_save_loading() {
                                 comic2::InputState{.fire_pressed = true});
   expect(state.ui.lifecycle_state == comic2::GameLifecycleState::Gameplay,
          "Confirming world/slot 4 must transition to Gameplay");
-  expect(state.player.score == 4321 && state.current_level == 8 &&
-             state.player.boots_equipped && state.player.corkscrew_equipped,
+  expect(state.player.fuel == 43U && state.current_level == 8 &&
+             state.player.pickaxe_equipped && state.player.jetpack_equipped,
          "Confirming slot 4 must load GAME.004 snapshot into runtime state");
 
   std::filesystem::remove_all(temp_dir);
@@ -2260,6 +2262,125 @@ void test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award
   }
 }
 
+void test_stage5_r3_teleporter_panel_and_pad() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 5U;
+  state.current_room = 3U;
+  state.story_script_progress = 4U;
+  state.player.x = 0x280;
+  state.player.y = 0x70;
+  state.input.up_pressed = true;
+
+  // Pedestal opens teleporter panel when progress < 5.
+  expect(comic2::try_enter_doorway(state) && state.ui.teleporter_panel_active,
+         "Stage 5 R3 pedestal must open 6-zone teleporter panel");
+
+  // 2x3 grid navigation: default 1 (MAGIC) -> Right=2 (TIME) -> Down=5
+  // (DREAMS) -> Left=4 (TECHNO) -> Up=1 (MAGIC) -> Left=0 (NATURE).
+  state.selected_teleporter_world = 1U;
+  state.input = comic2::InputState{.right_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 2U, "Right from 1 -> 2");
+  state.input = comic2::InputState{.right_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 2U, "Right from 2 clamps at 2");
+  state.input = comic2::InputState{.down_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 5U, "Down from 2 -> 5");
+  state.input = comic2::InputState{.left_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 4U, "Left from 5 -> 4");
+  state.input = comic2::InputState{.up_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 1U, "Up from 4 -> 1");
+  state.input = comic2::InputState{.left_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(state.selected_teleporter_world == 0U, "Left from 1 -> 0");
+
+  // Render teleporter panel (verifies realm icon at (96, 76) and color 0x09).
+  comic2::EgaPlanarSurface surface(320, 200);
+  surface.clear(0x00U);
+  comic2::render_teleporter_panel(surface, state);
+  bool saw_icon_pixel = false;
+  for (std::size_t y = 76U; y < 92U; ++y) {
+    for (std::size_t x = 96U; x < 128U; ++x) {
+      if (read_surface_pixel_color(surface, x, y) != 0U) {
+        saw_icon_pixel = true;
+      }
+    }
+  }
+  expect(saw_icon_pixel,
+         "render_teleporter_panel must blit realm icon at (96, 76)");
+  bool saw_blue_text = false;
+  for (std::size_t y = 90U; y < 98U; ++y) {
+    for (std::size_t x = 136U; x < 184U; ++x) {
+      if (read_surface_pixel_color(surface, x, y) == 0x09U) {
+        saw_blue_text = true;
+      }
+    }
+  }
+  expect(saw_blue_text,
+         "render_teleporter_panel must draw world name in color 0x09");
+
+  // Confirm closes panel and places Comic at pedestal (0x288, 0x70).
+  state.input = comic2::InputState{.jump_pressed = true};
+  comic2::step_teleporter_panel(state);
+  expect(!state.ui.teleporter_panel_active && state.player.x == 0x288 &&
+             state.player.y == 0x70,
+         "confirming teleporter panel must return Comic to (0x288, 0x70)");
+
+  // Standing on pad (0x28, 0x60) with pedestal_suppress does NOT warp.
+  state.room_grid.tile_w = 8U;
+  state.room_grid.tile_h = 8U;
+  state.room_grid.row_pointers = {0, 8, 16, 24, 32, 40, 48, 56};
+  state.room_grid.tile_data.assign(64U, 0x50U);
+  comic2::set_tile_at_coords(state.room_grid, 2U, 8U - 1U, 0x05U);
+  // Put floor directly under y=0x60 -> feet at y=0x80 (row 8); expand grid.
+  state.room_grid.tile_h = 10U;
+  state.room_grid.row_pointers = {0, 8, 16, 24, 32, 40, 48, 56, 64, 72};
+  state.room_grid.tile_data.assign(80U, 0x50U);
+  comic2::set_tile_at_coords(state.room_grid, 2U, 8U, 0x05U);
+  comic2::set_tile_at_coords(state.room_grid, 3U, 8U, 0x05U);
+  state.player.x = 0x28;
+  state.player.y = 0x60;
+  state.player.pedestal_suppress = true;
+  state.selected_teleporter_world = 0U; // NATURE -> Level 10
+  state.flags.level_transition_pending = false;
+  comic2::apply_grounded_physics_tick(state,
+                                      comic2::make_original_dos_motion_config(),
+                                      comic2::TileCollisionConfig{});
+  expect(!state.flags.level_transition_pending,
+         "pedestal_suppress must prevent immediate re-warp on (0x28, 0x60)");
+
+  // Stepping off clears pedestal_suppress; returning warps to Level 10 R0.
+  state.player.x = 0x38;
+  comic2::apply_grounded_physics_tick(state,
+                                      comic2::make_original_dos_motion_config(),
+                                      comic2::TileCollisionConfig{});
+  expect(!state.player.pedestal_suppress,
+         "stepping off (0x28, 0x60) must clear pedestal_suppress");
+
+  state.player.x = 0x28;
+  state.player.y = 0x60;
+  comic2::apply_grounded_physics_tick(state,
+                                      comic2::make_original_dos_motion_config(),
+                                      comic2::TileCollisionConfig{});
+  expect(state.flags.level_transition_pending &&
+             state.pending_room_transition.has_value() &&
+             state.pending_room_transition->target_level == 10U &&
+             state.pending_room_transition->target_room == 0U,
+         "Stage 5 R3 pad (0x28, 0x60) must warp to selected world (NATURE=10)");
+
+  // Pedestal is locked out when story_script_progress >= 5.
+  state.story_script_progress = 5U;
+  state.player.x = 0x280;
+  state.player.y = 0x70;
+  state.input.up_pressed = true;
+  state.ui.teleporter_panel_active = false;
+  expect(!comic2::try_enter_doorway(state) && !state.ui.teleporter_panel_active,
+         "Stage 5 R3 pedestal must be locked when progress >= 5");
+}
+
 } // namespace
 
 void run_ui_tests() {
@@ -2296,4 +2417,5 @@ void run_ui_tests() {
   test_hud_mode_indicator_lights_only_selected_tool();
   test_esc_pause_and_q_quit_save_prompt_flow();
   test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award_slot();
+  test_stage5_r3_teleporter_panel_and_pad();
 }

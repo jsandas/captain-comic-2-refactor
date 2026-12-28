@@ -253,6 +253,8 @@ void update_room_lighting_palette(RuntimeState &state);
 void apply_level_palette_script(
     std::array<std::array<std::uint8_t, 4>, 16> &entries, std::uint16_t level,
     std::uint32_t ticks);
+void apply_teleporter_panel_palette_script(
+    std::array<std::array<std::uint8_t, 4>, 16> &entries, std::uint32_t ticks);
 
 // Applies cavern darkness mask to playfield viewport on planar surface frame.
 // When is_dark_room is active and lantern is not equipped, masks the playfield

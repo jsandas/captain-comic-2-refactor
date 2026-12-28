@@ -4,7 +4,10 @@
 #include <array>
 
 #include "comic2/audio.hpp"
-#include "comic2/game_state.hpp"
+#include "comic2/collectibles.hpp"
+#include "comic2/level_data.hpp"
+#include "comic2/player_controller.hpp"
+#include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
@@ -13,6 +16,89 @@ namespace {
 // Authentic 8-entry signed Y-delta table at DS:0x9a8c (1000:5d8f..5da4).
 constexpr std::array<std::int16_t, 8> kCorkscrewWaveDeltas = {-8, -4, 4,  8,
                                                               8,  4,  -4, -8};
+
+void update_projectiles_impl(
+    std::vector<ProjectileState> &projectiles, const ProjectileBounds &bounds,
+    const RoomTileGrid &room_grid, std::int16_t viewport_min_x,
+    std::int16_t viewport_min_y, std::int16_t viewport_width_pixels,
+    std::int16_t viewport_height_pixels, std::int16_t solid_wall_threshold,
+    bool corkscrew_enabled, RuntimeState *state) {
+  const std::int16_t viewport_max_x = viewport_min_x + viewport_width_pixels;
+  const std::int16_t viewport_max_y = viewport_min_y + viewport_height_pixels;
+
+  for (auto &projectile : projectiles) {
+    if (!projectile.active) {
+      continue;
+    }
+
+    projectile.x = static_cast<std::int16_t>(projectile.x + projectile.x_vel);
+    if (corkscrew_enabled) {
+      // Authentic Corkscrew vertical wave (1000:5d79..5da4):
+      // First tick with wave_phase < 0 adds 12 (yielding phase 0 or 4);
+      // subsequent ticks add DS:0x9a8c[phase] to Y and advance phase mod 8.
+      if (projectile.wave_phase < 0) {
+        projectile.wave_phase =
+            static_cast<std::int16_t>(projectile.wave_phase + 12);
+      } else {
+        const std::size_t idx =
+            static_cast<std::size_t>(projectile.wave_phase) & 7U;
+        projectile.y =
+            static_cast<std::int16_t>(projectile.y + kCorkscrewWaveDeltas[idx]);
+        projectile.wave_phase =
+            static_cast<std::int16_t>((projectile.wave_phase + 1) % 8);
+      }
+    } else {
+      projectile.y = static_cast<std::int16_t>(projectile.y + projectile.y_vel);
+    }
+
+    projectile.anim_frame =
+        static_cast<std::int16_t>((projectile.anim_frame + 1) % 8);
+
+    // DOS 1000:5DA7..5E50: probe (x+3, y+3) before viewport check, and only
+    // fire projectile_trigger (1000:2D06) and impact spark (SEG_STACK:0xA4D4)
+    // when the projectile is inside the visible viewport.
+    const bool outside_viewport = (projectile.x < viewport_min_x) ||
+                                  (projectile.x > viewport_max_x - 8) ||
+                                  (projectile.y < viewport_min_y) ||
+                                  (projectile.y > viewport_max_y - 8);
+    if (outside_viewport) {
+      projectile.active = false;
+      continue;
+    }
+
+    const std::int16_t probe_x = static_cast<std::int16_t>(projectile.x + 3);
+    const std::int16_t probe_y = static_cast<std::int16_t>(projectile.y + 3);
+    const auto tile_id = get_tile_at_pixels(room_grid, probe_x, probe_y);
+    if (tile_id.has_value() &&
+        static_cast<std::int16_t>(*tile_id) <= solid_wall_threshold) {
+      if (state != nullptr) {
+        if (state->level_data != nullptr) {
+          const auto rep = evaluate_tile_trigger(
+              state->level_data->projectile_trigger, *tile_id);
+          if (rep.has_value()) {
+            const std::int16_t tx = static_cast<std::int16_t>(probe_x & ~0x0F);
+            const std::int16_t ty = static_cast<std::int16_t>(probe_y & ~0x0F);
+            if (allocate_transient_tile_effect(*state, /*type=*/1U, *rep, tx,
+                                               ty)) {
+              queue_audio_event(*state, AudioEvent::TransientBreak);
+            }
+          }
+        }
+        state->projectile_impact_sparks.push_back(ProjectileImpactSpark{
+            .x = projectile.x,
+            .y = projectile.y,
+        });
+      }
+      projectile.active = false;
+      continue;
+    }
+
+    if (projectile.x < bounds.min_x || projectile.x > bounds.max_x ||
+        projectile.y < bounds.min_y || projectile.y > bounds.max_y) {
+      projectile.active = false;
+    }
+  }
+}
 
 } // namespace
 
@@ -119,58 +205,10 @@ void update_projectiles(
     std::int16_t viewport_min_y, std::int16_t viewport_width_pixels,
     std::int16_t viewport_height_pixels, std::int16_t solid_wall_threshold,
     bool corkscrew_enabled) {
-  const std::int16_t viewport_max_x = viewport_min_x + viewport_width_pixels;
-  const std::int16_t viewport_max_y = viewport_min_y + viewport_height_pixels;
-
-  for (auto &projectile : projectiles) {
-    if (!projectile.active) {
-      continue;
-    }
-
-    projectile.x = static_cast<std::int16_t>(projectile.x + projectile.x_vel);
-    if (corkscrew_enabled) {
-      // Authentic Corkscrew vertical wave (1000:5d79..5da4):
-      // First tick with wave_phase < 0 adds 12 (yielding phase 0 or 4);
-      // subsequent ticks add DS:0x9a8c[phase] to Y and advance phase mod 8.
-      if (projectile.wave_phase < 0) {
-        projectile.wave_phase =
-            static_cast<std::int16_t>(projectile.wave_phase + 12);
-      } else {
-        const std::size_t idx =
-            static_cast<std::size_t>(projectile.wave_phase) & 7U;
-        projectile.y =
-            static_cast<std::int16_t>(projectile.y + kCorkscrewWaveDeltas[idx]);
-        projectile.wave_phase =
-            static_cast<std::int16_t>((projectile.wave_phase + 1) % 8);
-      }
-    } else {
-      projectile.y = static_cast<std::int16_t>(projectile.y + projectile.y_vel);
-    }
-
-    projectile.anim_frame =
-        static_cast<std::int16_t>((projectile.anim_frame + 1) % 8);
-
-    const bool outside_viewport = (projectile.x < viewport_min_x) ||
-                                  (projectile.x > viewport_max_x - 8) ||
-                                  (projectile.y < viewport_min_y) ||
-                                  (projectile.y > viewport_max_y - 8);
-
-    if (outside_viewport) {
-      projectile.active = false;
-      continue;
-    }
-
-    if (check_projectile_tile_collision(projectile, room_grid,
-                                        solid_wall_threshold)) {
-      projectile.active = false;
-      continue;
-    }
-
-    if (projectile.x < bounds.min_x || projectile.x > bounds.max_x ||
-        projectile.y < bounds.min_y || projectile.y > bounds.max_y) {
-      projectile.active = false;
-    }
-  }
+  update_projectiles_impl(projectiles, bounds, room_grid, viewport_min_x,
+                          viewport_min_y, viewport_width_pixels,
+                          viewport_height_pixels, solid_wall_threshold,
+                          corkscrew_enabled, nullptr);
 }
 
 void advance_runtime_projectiles(RuntimeState &state,
@@ -179,6 +217,7 @@ void advance_runtime_projectiles(RuntimeState &state,
                                  std::int16_t viewport_min_y,
                                  std::int16_t viewport_width_pixels,
                                  std::int16_t viewport_height_pixels) {
+  state.projectile_impact_sparks.clear();
   if (state.player.weapon_cooldown > 0) {
     --state.player.weapon_cooldown;
   }
@@ -187,19 +226,11 @@ void advance_runtime_projectiles(RuntimeState &state,
       state.player.death_freeze_ticks == 0U && !state.player.is_hover_active) {
     try_player_fire_projectile(state);
   }
-  if (state.player.corkscrew_equipped) {
-    for (const auto &proj : state.projectiles) {
-      if (proj.active) {
-        try_break_grate_tile(state, static_cast<std::int16_t>(proj.x + 3),
-                             static_cast<std::int16_t>(proj.y + 3));
-      }
-    }
-  }
   const std::int16_t wall_threshold = effective_wall_threshold(state);
-  update_projectiles(state.projectiles, bounds, state.room_grid, viewport_min_x,
-                     viewport_min_y, viewport_width_pixels,
-                     viewport_height_pixels, wall_threshold,
-                     state.player.corkscrew_equipped);
+  update_projectiles_impl(state.projectiles, bounds, state.room_grid,
+                          viewport_min_x, viewport_min_y, viewport_width_pixels,
+                          viewport_height_pixels, wall_threshold,
+                          state.player.corkscrew_equipped, &state);
 }
 
 } // namespace comic2

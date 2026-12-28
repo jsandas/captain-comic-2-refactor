@@ -620,10 +620,16 @@ void test_collectibles_render_in_viewport_and_hud_and_live_loop() {
 void test_legacy_all_zero_savegame_restores_world_collectibles() {
   // Unconditional synthetic legacy savegame (all 3,000 item bytes zeroed).
   std::vector<std::uint8_t> legacy(comic2::kDosSavegameSize, 0U);
+  legacy[comic2::kDosMappedObjectsBytes + 23U] = 0x50U;
+  legacy[comic2::kDosMappedObjectsBytes + 24U] = 0x01U;
   comic2::RuntimeState state = comic2::make_default_runtime_state();
-  comic2::savegame_read_snapshot(state, legacy);
+  expect(comic2::savegame_read_snapshot(state, legacy),
+         "all-zero legacy savegame with valid 0x0150 magic must load");
   expect(state.world_items == comic2::default_world_collectibles(),
          "all-zero legacy savegame must seed canonical world_items");
+  expect(state.savegame_mapped_objects_raw.size() >=
+             comic2::kDosMappedObjectsBytes,
+         "loading legacy save must populate raw item buffer");
   expect(std::all_of(state.savegame_mapped_objects_raw.begin(),
                      state.savegame_mapped_objects_raw.begin() + 3000,
                      [](std::uint8_t b) { return b == 0U; }),
@@ -1059,7 +1065,7 @@ void test_stage14_crystal_shatter_effects_signed_guard_and_victory() {
          "shatter FX must deactivate on frame 7");
 
   // 3. Mapped-object crystal shatter path via step_pickaxe_action_lock reaches
-  // 6th crystal -> boss_victory / level_complete.
+  // 6th crystal -> launches finale cutscene -> Level 0 Room 7 epilogue.
   s.player.pickaxe_crystal_count = 5U;
   s.player.x = 80;
   s.player.y = 96;
@@ -1080,12 +1086,64 @@ void test_stage14_crystal_shatter_effects_signed_guard_and_victory() {
   expect(s.mapped_objects[0].room_x == comic2::kCollectibleLevelDestroyed &&
              (s.mapped_objects[0].state_flags &
               comic2::kCollectibleHiddenFlag) != 0U &&
-             s.player.pickaxe_crystal_count == 6U && s.boss_victory &&
-             s.level_complete && s.ui.level_complete_modal &&
-             (s.progression.flags & 0x80U) != 0U &&
+             s.player.pickaxe_crystal_count == 6U && s.finale_cutscene.active &&
+             !s.boss_victory && !s.level_complete &&
              s.crystal_shatter_effect.active &&
              has_audio_event(s, comic2::AudioEvent::CrystalShatter),
-         "mapped-object 6th crystal shatter must share full DOS path");
+         "mapped-object 6th crystal shatter must launch DOS finale cutscene");
+
+  // Run the blocking finale cutscene to completion -> L0 R7 epilogue.
+  for (int i = 0; i < 200 && s.finale_cutscene.active; ++i) {
+    comic2::step_finale_cutscene(s);
+  }
+  expect(!s.finale_cutscene.active && s.story_script_progress == 6U &&
+             s.flags.level_transition_pending &&
+             s.pending_room_transition.has_value() &&
+             s.pending_room_transition->target_level == 0U &&
+             s.pending_room_transition->target_room == 7U &&
+             s.pending_room_transition->target_player_x == 0xA0 &&
+             s.pending_room_transition->target_player_y == 0x00,
+         "6th crystal finale cutscene must end at L0 R7 (0xA0, 0x00) with "
+         "progress=6");
+}
+
+void test_level5_crystal_progression_gate() {
+  comic2::RuntimeState s = comic2::make_default_runtime_state();
+  s.story_script_progress = 4U;
+
+  // All 6 crystal records from CS:0x10B4..0x1558.
+  constexpr std::array<std::size_t, 6> kCrystals = {123U, 148U, 164U,
+                                                    175U, 214U, 222U};
+  for (std::size_t i = 0; i < 5U; ++i) {
+    s.world_items[kCrystals[i]].level = comic2::kCollectibleLevelCollected;
+  }
+  expect(!comic2::update_level5_crystal_progression(s, 5U) &&
+             s.story_script_progress == 4U,
+         "5/6 crystals must not advance story_script_progress to 5");
+
+  // 6th crystal placed in Level 5 (level == 5U) passes
+  // check_word_is_ffff_or_0005.
+  s.world_items[kCrystals[5]].level = 5U;
+  expect(!comic2::update_level5_crystal_progression(s, 4U) &&
+             s.story_script_progress == 4U,
+         "entering non-Level-5 must not advance story_script_progress");
+  expect(comic2::update_level5_crystal_progression(s, 5U) &&
+             s.story_script_progress == 5U,
+         "entering Level 5 with 6/6 crystals must set story_script_progress=5");
+
+  // Progress 6 must never downgrade back to 5.
+  s.story_script_progress = 6U;
+  expect(!comic2::update_level5_crystal_progression(s, 5U) &&
+             s.story_script_progress == 6U,
+         "story_script_progress=6 must not downgrade on Level 5 entry");
+
+  // Verify Stage 5 Room 0 doorway #2 (CS:0x93DD) patch.
+  const auto d4 = comic2::find_matching_doorway(5U, 0U, 1936, 64, 4U);
+  const auto d5 = comic2::find_matching_doorway(5U, 0U, 1936, 64, 5U);
+  expect(d4.has_value() && d4->target_level == 0U,
+         "L5 R0 door #2 must target Level 0 when progress < 5");
+  expect(d5.has_value() && d5->target_level == 0xFFFFU,
+         "L5 R0 door #2 must patch to 0xFFFF when progress >= 5");
 }
 
 void test_immediate_reveal_on_tile_effect_allocation() {
@@ -1217,6 +1275,7 @@ void run_collectibles_tests() {
   test_drop_preserves_flags_orders_world_update_and_consumes_fire();
   test_broken_lantern_record73_does_not_grant_lantern();
   test_stage14_crystal_shatter_effects_signed_guard_and_victory();
+  test_level5_crystal_progression_gate();
   test_immediate_reveal_on_tile_effect_allocation();
   test_pickup_camera_bounds_cull();
   test_inventory_bar_dos_open_and_exit_gating();

@@ -3207,8 +3207,9 @@ check_room_transition_zone(std::uint16_t level_id, std::uint16_t room_id,
     RoomTransitionZone zone = *it;
     // DOS 1000:6a69 (0x921B final page): once story_script_progress >= 3,
     // patch cs:0x8067 so the Level 0 Room 1 underwater exit targets Level 4.
-    if (story_script_progress >= 3U && level_id == 0U && room_id == 1U &&
-        zone.x == 992 && zone.y_min == 528 && zone.y_max == 560) {
+    if (static_cast<std::int8_t>(story_script_progress) >= 3 &&
+        level_id == 0U && room_id == 1U && zone.x == 992 && zone.y_min == 528 &&
+        zone.y_max == 560) {
       zone.target_level = 4U;
     }
     return zone;
@@ -3236,13 +3237,20 @@ find_matching_doorway(std::uint16_t level_id, std::uint16_t room_id,
     // DOS 1000:6a62..6a77 (0x921B final page): once story_script_progress >= 3,
     // patch Level 0 Room 0 doorways cs:0x7ed5 (0x253) -> Level 4 Room 0 and
     // cs:0x7ef9/0x7efb (0x257) -> Level 4 Room 1.
-    if (story_script_progress >= 3U && level_id == 0U && room_id == 0U) {
+    if (static_cast<std::int8_t>(story_script_progress) >= 3 &&
+        level_id == 0U && room_id == 0U) {
       if (door.x == 1152 && door.y == 224) {
         door.target_level = 4U;
       } else if (door.x == 1216 && door.y == 128) {
         door.target_level = 4U;
         door.target_room = 1U;
       }
+    }
+    // DOS 1000:1C55 & 1000:180E..181D: once story_script_progress >= 5,
+    // patch Stage 5 Room 0 doorway #2 (CS:0x93DD) to 0xFFFF (warp to L5 R3).
+    if (static_cast<std::int8_t>(story_script_progress) >= 5 &&
+        level_id == 5U && room_id == 0U && door.x == 1936 && door.y == 64) {
+      door.target_level = 0xFFFFU;
     }
     return door;
   }

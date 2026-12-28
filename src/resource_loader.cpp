@@ -845,6 +845,34 @@ get_embedded_dematerialize_swim_sprites() {
   return kSprites;
 }
 
+const std::array<Ega4PlaneImage, 6> &get_embedded_teleporter_realm_icons() {
+  // 6 opaque 4-plane 32x16 realm icons at SEG_STACK:0xB9A8..0xBFC0
+  // (1000:67DE..67FA, 0x104 = 260 bytes each: 4-byte header + 4*64 plane
+  // bytes).
+  static const std::array<Ega4PlaneImage, 6> kIcons = []() {
+    std::array<Ega4PlaneImage, 6> icons{};
+    constexpr std::size_t kRecordBytes = 0x104U;
+    constexpr std::size_t kPlaneBytes = 64U;
+    for (std::size_t i = 0; i < icons.size(); ++i) {
+      const std::size_t base = i * kRecordBytes;
+      Ega4PlaneImage img{};
+      img.width_bytes = 4U;
+      img.height_rows = 16U;
+      img.row_span_bytes = kPlaneBytes;
+      for (std::size_t p = 0; p < kEgaPlaneCount; ++p) {
+        const auto start =
+            detail::kSegStackTeleporterRealmIcons.begin() +
+            static_cast<std::ptrdiff_t>(base + 4U + p * kPlaneBytes);
+        img.planes[p].assign(start,
+                             start + static_cast<std::ptrdiff_t>(kPlaneBytes));
+      }
+      icons[i] = std::move(img);
+    }
+    return icons;
+  }();
+  return kIcons;
+}
+
 void load_ui_assets(RuntimeState &state,
                     const std::filesystem::path &asset_root) {
   if (state.assets_root.empty()) {

@@ -493,6 +493,7 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.transition_state = RoomTransitionState{};
   state.door_animation = DoorAnimationState{};
   state.projectiles.clear();
+  state.projectile_impact_sparks.clear();
   state.runtime_slots.clear();
   state.active_entities.clear();
   state.mapped_objects.clear();
@@ -593,7 +594,6 @@ void reset_player_state_for_level_entry(RuntimeState &state) {
   state.carrier = CarrierState{};
   state.minecart = MinecartState{};
   state.transient_tile_effects = {};
-  state.unlocked_door_ptrs.clear();
   state.activation_state = EntityActivationState{};
   state.activation_toggle = 1;
   state.camera_x = 0;
@@ -725,11 +725,36 @@ void handle_level_transition(RuntimeState &state) {
     return;
   }
 
+  // DOS 1000:213A..213D (e.g. Level 11 R7 Time Machine door without Clock
+  // placed): replay the exit door animation in the current room without
+  // reloading or leaving the room.
+  if (pending->stay_in_current_room) {
+    if (pending->has_arrival_door_anim) {
+      state.door_animation = DoorAnimationState{
+          .phase = DoorAnimationPhase::SlidingExit,
+          .tick = 0U,
+          .door_x = pending->arrival_door_x,
+          .door_y = pending->arrival_door_y,
+          .tile_tl = pending->arrival_tile_tl,
+          .tile_bl = pending->arrival_tile_bl,
+          .tile_tr = pending->arrival_tile_tr,
+          .tile_br = pending->arrival_tile_br,
+      };
+      state.player.animation_state =
+          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+    } else if (pending->play_arrival_door_audio) {
+      queue_audio_event(state, AudioEvent::DoorOpen);
+    }
+    return;
+  }
+
   RuntimeState candidate_state = state;
   if (pending->target_level.has_value()) {
     candidate_state.current_level = *pending->target_level;
   }
   candidate_state.current_room = pending->target_room;
+  update_level5_crystal_progression(candidate_state,
+                                    candidate_state.current_level);
   const std::int16_t aligned_target_x =
       align_player_x_to_grid(pending->target_player_x);
   candidate_state.player.x = aligned_target_x;
@@ -817,6 +842,9 @@ void handle_level_transition(RuntimeState &state) {
     state.transition_state.effect_type = effect_type;
     state.transition_state.frame_index = 0;
     state.transition_state.tick_count = 0;
+    if (pending->target_level == 5U) {
+      update_level5_crystal_progression(state, 5U);
+    }
   }
 }
 
@@ -1432,7 +1460,6 @@ void handle_input_fallback(RuntimeState &state) {
   }
 
   handle_mapped_object_interaction(state);
-  process_player_tile_interactions(state);
   show_pending_room_event_message(state);
   if (state.ui.modal_active && !state.ui.modal_prompt.empty() &&
       state.ui.pending_event_message.empty() &&
@@ -1463,10 +1490,6 @@ void handle_input_fallback(RuntimeState &state) {
   }
 
   apply_input_tick(state, kDefaultMotion, kDefaultCollision);
-  if (state.input.teleport_pressed) {
-    try_use_teleport_wand(state);
-  }
-  process_player_tile_interactions(state);
   update_player_mode_cycle(state);
   update_player_mode_activation(state);
   update_player_mode_effect(state);

@@ -6,6 +6,7 @@
 #include "comic2/collectibles.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/renderer.hpp"
+#include "comic2/ui.hpp"
 
 namespace comic2 {
 
@@ -90,6 +91,26 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   if (state.ui.inventory_bar_active) {
     record_stage(DispatchStage::InputHandling);
     step_inventory_bar(state);
+    ++state.player.frame_counter;
+    return DispatchResult{.stage = DispatchStage::InputHandling,
+                          .hook_executed = false};
+  }
+
+  // Authentic DOS Stage 5 R3 6-zone teleporter panel (1000:6668..6805):
+  // freezes gameplay while choosing a destination realm on the 2x3 grid.
+  if (state.ui.teleporter_panel_active) {
+    record_stage(DispatchStage::InputHandling);
+    step_teleporter_panel(state);
+    ++state.player.frame_counter;
+    return DispatchResult{.stage = DispatchStage::InputHandling,
+                          .hook_executed = false};
+  }
+
+  // Authentic DOS 6-crystal rising beam finale cutscene (1000:409C..4205):
+  // blocks gameplay until Comic is lifted offscreen to Level 0 Room 7.
+  if (state.finale_cutscene.active) {
+    record_stage(DispatchStage::InputHandling);
+    step_finale_cutscene(state);
     ++state.player.frame_counter;
     return DispatchResult{.stage = DispatchStage::InputHandling,
                           .hook_executed = false};
