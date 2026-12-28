@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/entity_physics.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
@@ -450,6 +451,7 @@ void ent_deactivate_and_reset_descriptor(RuntimeState &state,
 void ent_normalize_runtime_y_magnitudes(RuntimeState &state) {
   // 1000:48D4..48EC: convert negative Y values in active room entities back
   // to positive magnitudes so boss reward items become visible.
+  unhide_boss_room_collectibles(state);
   for (auto &ent : state.active_entities) {
     if (ent.y < 0) {
       ent.y = static_cast<std::int16_t>(-ent.y);

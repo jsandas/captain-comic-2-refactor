@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/renderer.hpp"
 #include "comic2/ui.hpp"
@@ -1119,6 +1120,14 @@ void step_pickaxe_action_lock(RuntimeState &state) {
         player.x + (player.action_dir == 1U ? 16 : -16));
     const std::int16_t ty = static_cast<std::int16_t>(player.y + 16);
 
+    if (try_transform_room_collectible(state, tx, ty)) {
+      if (player.pickaxe_action_active) {
+        player.animation_state =
+            static_cast<std::uint8_t>(PlayerAnimationState::Pickaxe);
+      }
+      return;
+    }
+
     for (auto &obj : state.mapped_objects) {
       if ((obj.state_flags & 0x8000U) != 0U) {
         continue;
@@ -1128,19 +1137,10 @@ void step_pickaxe_action_lock(RuntimeState &state) {
         continue;
       }
 
-      if (obj.descriptor_ptr == 0xAFEEU && state.story_script_progress >= 5U) {
-        obj.room_x = 0xFFFEU;
-        obj.state_flags |= 0x8000U;
-        player.pickaxe_action_active = false;
-        player.animation_state =
-            static_cast<std::uint8_t>(PlayerAnimationState::Idle);
-        ++player.pickaxe_crystal_count;
-        queue_audio_event(state, AudioEvent::EnemyDefeat);
-        if (player.pickaxe_crystal_count >= 6U) {
-          state.boss_victory = true;
-          state.level_complete = true;
-          state.ui.level_complete_modal = true;
-        }
+      if (obj.descriptor_ptr == 0xAFEEU && is_crystal_shatter_unlocked(state)) {
+        obj.room_x = kCollectibleLevelDestroyed;
+        obj.state_flags |= kCollectibleHiddenFlag;
+        trigger_crystal_shatter(state, tx, ty);
         return;
       }
 

@@ -165,6 +165,15 @@ struct TransientTileEffect {
   bool operator==(const TransientTileEffect &) const = default;
 };
 
+struct CrystalShatterEffect {
+  bool active = false;
+  std::uint8_t frame = 0; // 0..6 (7 frames, DOS 1000:401B..406E)
+  std::int16_t x = 0;
+  std::int16_t y = 0; // item.y - 0x10
+
+  bool operator==(const CrystalShatterEffect &) const = default;
+};
+
 struct PlayerState {
   std::int16_t x = 0;     // ds:0x06c6
   std::int16_t y = 0;     // ds:0x06c8
@@ -426,6 +435,8 @@ struct UiState {
   bool quit_save_prompt_active = false;
   std::uint16_t quit_earned_medals = 0;
   std::uint16_t quit_medal_delta = 0;
+  bool inventory_bar_active = false; // 1000:46E6 bottom selector active
+  std::uint8_t inventory_cursor = 0; // DS:0x0890 (0..12)
 };
 
 struct RuntimeState {
@@ -501,6 +512,15 @@ struct RuntimeState {
   std::vector<ActiveEntity8> active_entities;
   std::vector<RuntimeEntitySlot32> runtime_slots;
   std::vector<RoomMonsterDescriptor> room_monsters; // List C (ds:0x06F8)
+  std::array<CollectibleItem12, 250> world_items{}; // CS:0x0AF0..0x16A7
+  std::vector<ActiveRoomCollectible> room_items;    // DS:0x0700 (max 50)
+  std::array<std::int16_t, 13> inventory_slots{};   // DS:0x0239 (-1 = empty)
+  bool clock_placed = false;                        // DS:0x0221
+  std::uint8_t dropped_item_timer = 0;              // DS:0x08A8 (20 ticks)
+  std::int16_t dropped_item_x = 0;                  // DS:0x08A9
+  std::uint16_t dropped_item_room_slot = 0xFFFFU;   // DS:0x08AB
+  CrystalShatterEffect crystal_shatter_effect{};    // 1000:401B 7-frame FX
+  std::uint8_t screen_shake_ticks = 0;              // DS:0x093B (0x14 shatter)
   std::array<std::uint8_t, 15> stage_boss_alive = {
       1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}; // ds:0x0229..0x0237
   std::uint8_t current_room_boss_alive = 1;         // ds:0x9A23

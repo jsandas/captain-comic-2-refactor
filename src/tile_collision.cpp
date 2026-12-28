@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/room_loader.hpp"
 
@@ -82,6 +83,14 @@ bool allocate_transient_tile_effect(RuntimeState &state, std::uint8_t type,
     free_it->frame = 0U;
     free_it->x = x;
     free_it->y = y;
+    // 1000:31D7..31DF: breaking a solid tile into an open tile
+    // (replacement > wall_threshold [DS:0x0292]) immediately reveals any hidden
+    // collectible item at that tile position (1000:4579).
+    if (type == 1U &&
+        static_cast<std::int16_t>(replacement_tile) >
+            effective_wall_threshold(state, TileCollisionConfig{})) {
+      reveal_room_collectibles_at(state, x, y);
+    }
     return true;
   }
   return false;

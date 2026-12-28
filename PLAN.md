@@ -1767,7 +1767,10 @@ Make enemies, combat, items, inventory, doors/keys, and equipment work end-to-en
 - [ ] Enemy projectiles and boss damage phases.
 
 #### 20.4 Items & Pickups
-- [ ] Gems, keys, firepower, shield refill, extra life, and equipment items spawn, render, collect once, and persist as collected.
+- [x] Gems, keys, firepower, shield refill, extra life, and equipment items spawn, render, collect once, and persist as collected.
+  - Extracted all 250 `CS:0x0AF0..0x16A7` records and 41 16×16 masked `SEG_STACK` sprites via `tools/extract_level_data.py` and `tools/generate_collectibles_data.py` into `src/collectibles_data.hpp`.
+  - Implemented `include/comic2/collectibles.hpp` / `src/collectibles.cpp` covering handlers `0x00..0x09`, 13-slot inventory bar (`DS:0x0239`), hidden-tile reveal (`1000:4579`), boss-reward unhide (`1000:48D4`), Wand transforms (`DS:0x0946`), Clock placement/pickup (`DS:0x0221`), 20-tick drop cooldown (`DS:0x08A8`), viewport & HUD rendering, and savegame/F9 persistence.
+  - Verified by `tests/collectibles_tests.cpp` (`run_collectibles_tests`).
 
 #### 20.5 Inventory State Unification
 - [ ] Single authoritative inventory model mirroring `DS:0x08ac`–`0x08b6` (firepower, boots, lantern, corkscrew, pinwheel, wand, keys).

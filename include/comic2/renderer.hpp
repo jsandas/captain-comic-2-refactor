@@ -210,6 +210,11 @@ void draw_runtime_entity_sprites(EgaPlanarSurface &frame,
                                  const RuntimeState &state,
                                  std::int32_t x_offset = 0,
                                  std::int32_t y_offset = 0);
+
+void draw_room_collectible_sprites(EgaPlanarSurface &frame,
+                                   const RuntimeState &state,
+                                   std::int32_t x_offset = 0,
+                                   std::int32_t y_offset = 0);
 void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
                                      const RuntimeState &state,
                                      std::int32_t x_offset = 0,

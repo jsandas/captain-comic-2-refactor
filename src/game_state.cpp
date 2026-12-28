@@ -1,5 +1,6 @@
 #include "comic2/game_state.hpp"
 
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 
 namespace comic2 {
@@ -27,6 +28,7 @@ RuntimeState make_default_runtime_state() {
   state.camera_y = 0;
   state.palette.loaded = false;
   state.palette.entries.fill({0, 0, 0, 255});
+  reset_world_collectibles(state);
 
   return state;
 }

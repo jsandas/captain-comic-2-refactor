@@ -1072,9 +1072,62 @@ void test_f9_snapshot_dump_and_restore_and_prompts() {
     v3_bytes[6] = 0U;
     v3_bytes[7] = 0U;
     expect(!comic2::deserialize_runtime_state_snapshot(mutated, v3_bytes),
-           "Obsolete v3 snapshot must be rejected after bump to v4");
+           "Obsolete v3 snapshot must be rejected after bump to v7");
     expect(mutated.player.overlay_required_item_ptr == 0x0263U,
            "Rejected v3 snapshot must preserve existing state");
+
+    // v5 and v8 must also be rejected atomically.
+    std::vector<std::uint8_t> bad_ver = v3_bytes;
+    bad_ver[4] = 5U;
+    expect(!comic2::deserialize_runtime_state_snapshot(mutated, bad_ver),
+           "Obsolete v5 snapshot must be rejected");
+    bad_ver[4] = 8U;
+    expect(!comic2::deserialize_runtime_state_snapshot(mutated, bad_ver),
+           "Future v8 snapshot must be rejected");
+  }
+
+  // Backward-compatible v6 snapshot loading (strip v7 collectible + shatter +
+  // shake block right before the 12-byte trailing cheats section).
+  {
+    std::vector<std::uint8_t> v7_bytes;
+    expect(comic2::serialize_runtime_state_snapshot(state, v7_bytes),
+           "v7 snapshot serialization must succeed");
+    constexpr std::size_t kTrailingCheatsBytes = 12U;
+    const std::size_t v7_extra_bytes =
+        (250U * 12U) + 4U + (state.room_items.size() * 8U) + (13U * 2U) + 1U +
+        1U + 2U + 2U + 1U + 1U + (1U + 1U + 2U + 2U) + 1U;
+    expect(v7_bytes.size() > v7_extra_bytes + kTrailingCheatsBytes + 8U,
+           "v7 snapshot must be large enough to slice to v6");
+    std::vector<std::uint8_t> v6_bytes;
+    v6_bytes.insert(
+        v6_bytes.end(), v7_bytes.begin(),
+        v7_bytes.end() -
+            static_cast<std::ptrdiff_t>(v7_extra_bytes + kTrailingCheatsBytes));
+    v6_bytes.insert(v6_bytes.end(),
+                    v7_bytes.end() -
+                        static_cast<std::ptrdiff_t>(kTrailingCheatsBytes),
+                    v7_bytes.end());
+    v6_bytes[4] = 6U;
+    v6_bytes[5] = 0U;
+    v6_bytes[6] = 0U;
+    v6_bytes[7] = 0U;
+
+    comic2::RuntimeState v6_target = comic2::make_default_runtime_state();
+    v6_target.cheats.debug_enabled = true;
+    v6_target.clock_placed = true;
+    v6_target.screen_shake_ticks = 9U;
+    v6_target.crystal_shatter_effect.active = true;
+    expect(comic2::deserialize_runtime_state_snapshot(v6_target, v6_bytes),
+           "v6 snapshot must deserialize cleanly");
+    expect(v6_target.current_level == 3U && v6_target.current_room == 2U &&
+               v6_target.player.x == 128 && v6_target.player.y == 80 &&
+               v6_target.cheats.noclip && v6_target.cheats.god_mode &&
+               v6_target.cheats.tick_counter == 42U,
+           "v6 snapshot must preserve player and cheat fields");
+    expect(!v6_target.clock_placed &&
+               !v6_target.crystal_shatter_effect.active &&
+               v6_target.screen_shake_ticks == 0U,
+           "v6 snapshot must reset new collectible/shatter fields to defaults");
   }
 
   std::filesystem::remove(snap_path, ec);

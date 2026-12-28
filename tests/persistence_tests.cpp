@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "comic2/collectibles.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/persistence.hpp"
 #include "comic2/resource_loader.hpp"
@@ -125,7 +126,12 @@ void test_savegame_mutation_roundtrip() {
   state.player.boots_equipped = true;
   state.player.lantern_equipped = true;
   state.player.wand_equipped = true;
-  state.player.key_count = 4;
+  expect(comic2::grant_world_collectible_to_inventory(state, 38U) &&
+             comic2::grant_world_collectible_to_inventory(state, 91U) &&
+             comic2::grant_world_collectible_to_inventory(state, 93U) &&
+             comic2::grant_world_collectible_to_inventory(state, 100U),
+         "granting 4 authentic keys must succeed");
+  state.clock_placed = true;
   state.player.score = 5432;
   state.player.gems = 18;
   state.player.lives = 5;
@@ -166,6 +172,8 @@ void test_savegame_mutation_roundtrip() {
   expect(loaded.player.key_count == 4, "mutated key count should roundtrip");
   expect(loaded.progression.keys_collected == 4,
          "mutated keys progression should roundtrip");
+  expect(loaded.clock_placed == true,
+         "mutated clock_placed (tail +17) should roundtrip");
   expect(loaded.player.score == 5432, "mutated score should roundtrip");
   expect(loaded.player.gems == 18, "mutated gems should roundtrip");
   expect(loaded.player.lives == 5, "mutated lives should roundtrip");
@@ -478,6 +486,105 @@ void test_savegame_read_snapshot_floor_snaps_unaligned_x() {
   }
 }
 
+void test_clock_placed_and_key_count_independent_and_canonical_world_items() {
+  // 1. All 4 combinations of (clock_placed, key_count) must remain independent.
+  struct Combo {
+    bool clock_placed = false;
+    std::vector<std::size_t> key_recs;
+  };
+  const std::vector<Combo> combos = {
+      {false, {}},
+      {false, {38U}},
+      {true, {}},
+      {true, {38U, 91U, 100U}},
+  };
+  for (const auto &c : combos) {
+    comic2::RuntimeState saved = comic2::make_default_runtime_state();
+    saved.clock_placed = c.clock_placed;
+    for (std::size_t rec : c.key_recs) {
+      expect(comic2::grant_world_collectible_to_inventory(saved, rec),
+             "granting key record must succeed");
+    }
+    comic2::sync_collected_world_item_flags(saved);
+
+    std::vector<std::uint8_t> bytes;
+    comic2::savegame_write_snapshot(saved, bytes);
+    expect(bytes[comic2::kDosMappedObjectsBytes + 17U] ==
+               (c.clock_placed ? 1U : 0U),
+           "tail +17 must encode strictly the 0/1 clock_placed byte");
+
+    comic2::RuntimeState dirty = comic2::make_default_runtime_state();
+    dirty.player.key_count = 9U;
+    dirty.player.key_mask = 0x07FFU;
+    dirty.progression.keys_collected = 9U;
+    dirty.player.pinwheel_equipped = true;
+    dirty.player.ice_cleats_equipped = true;
+    dirty.player.jetpack_infinite_fuel = true;
+    dirty.clock_placed = !c.clock_placed;
+    comic2::savegame_read_snapshot(dirty, bytes);
+
+    const auto expected_keys = static_cast<std::uint8_t>(c.key_recs.size());
+    expect(dirty.clock_placed == c.clock_placed,
+           "clock_placed must roundtrip independently of key_count");
+    expect(dirty.player.key_count == expected_keys &&
+               dirty.progression.keys_collected == expected_keys,
+           "key_count must reconstruct from world_items without tail +17");
+    expect(!dirty.player.pinwheel_equipped &&
+               !dirty.player.ice_cleats_equipped &&
+               !dirty.player.jetpack_infinite_fuel,
+           "loading save must reset stale collectible-derived flags");
+  }
+
+  // 2. All-zero legacy savegame populates mapped_objects with zeros; mutating
+  // world_items without reloading a room must NOT be overwritten on save.
+  {
+    std::vector<std::uint8_t> legacy(comic2::kDosSavegameSize, 0U);
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    comic2::savegame_read_snapshot(state, legacy);
+    expect(state.mapped_objects.size() == 250U,
+           "legacy load populates mapped_objects");
+    state.world_items[5].level = comic2::kCollectibleLevelCollected;
+    state.world_items[5].flags = 0x0003U;
+
+    std::vector<std::uint8_t> saved_bytes;
+    comic2::savegame_write_snapshot(state, saved_bytes);
+
+    comic2::RuntimeState reloaded = comic2::make_default_runtime_state();
+    comic2::savegame_read_snapshot(reloaded, saved_bytes);
+    expect(reloaded.world_items[5].level ==
+                   comic2::kCollectibleLevelCollected &&
+               reloaded.world_items[5].flags == 0x0003U &&
+               reloaded.world_items[38].sprite_offset == 0xA64EU,
+           "stale all-zero mapped_objects must not overwrite world_items");
+  }
+
+  // 3. Non-zero savegame load followed by world_items mutation must not be
+  // clobbered by stale mapped_objects on save.
+  {
+    comic2::RuntimeState initial = comic2::make_default_runtime_state();
+    std::vector<std::uint8_t> initial_bytes;
+    comic2::savegame_write_snapshot(initial, initial_bytes);
+
+    comic2::RuntimeState loaded = comic2::make_default_runtime_state();
+    comic2::savegame_read_snapshot(loaded, initial_bytes);
+    expect(loaded.mapped_objects.size() == 250U,
+           "non-zero load populates mapped_objects");
+    loaded.world_items[110].level = comic2::kCollectibleLevelCollected;
+    loaded.world_items[110].flags = 0x0080U;
+
+    std::vector<std::uint8_t> resaved_bytes;
+    comic2::savegame_write_snapshot(loaded, resaved_bytes);
+
+    comic2::RuntimeState reloaded = comic2::make_default_runtime_state();
+    comic2::savegame_read_snapshot(reloaded, resaved_bytes);
+    expect(reloaded.world_items[110].level ==
+                   comic2::kCollectibleLevelCollected &&
+               reloaded.player.corkscrew_equipped,
+           "stale load-time mapped_objects must not overwrite mutated "
+           "world_items");
+  }
+}
+
 } // namespace
 
 void run_persistence_tests() {
@@ -494,4 +601,5 @@ void run_persistence_tests() {
   test_config_loader_stops_at_truncated_payload();
   test_savegame_slots_000_to_005_and_high_score_awards_roundtrip();
   test_savegame_read_snapshot_floor_snaps_unaligned_x();
+  test_clock_placed_and_key_count_independent_and_canonical_world_items();
 }

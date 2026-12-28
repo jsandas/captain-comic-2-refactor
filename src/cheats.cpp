@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 #include <limits>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "asset_root_candidates.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/persistence.hpp"
@@ -26,7 +28,8 @@ namespace {
 
 constexpr std::uint8_t kStatusMessageTicks = 20U;
 constexpr std::array<char, 4> kSnapshotMagic = {'C', '2', 'S', 'N'};
-constexpr std::uint32_t kSnapshotVersion = 6U;
+constexpr std::uint32_t kMinSnapshotVersion = 6U;
+constexpr std::uint32_t kSnapshotVersion = 7U;
 constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
 
@@ -49,21 +52,23 @@ struct AuthenticKeyDescriptor {
   const char *name;
   std::uint16_t lock_ptr_a;
   std::uint16_t lock_ptr_b;
+  std::size_t world_rec_idx;
+  std::uint16_t sprite_offset;
 };
 
 constexpr std::array<AuthenticKeyDescriptor, kAuthenticKeyCount>
     kAuthenticKeys = {{
-        {"GREEN BASE KEY", 0x0253U, 0x0257U},
-        {"BLUE MINES KEY", 0x0263U, 0x0267U},
-        {"GREEN SKULL KEY", 0x025FU, 0x026BU},
-        {"YELLOW TEMPLE KEY", 0x025BU, 0U},
-        {"RED CASTLE KEY", 0x026FU, 0U},
-        {"KEY CARD", 0x0273U, 0U},
-        {"WHITE SNOW KEY", 0x0277U, 0U},
-        {"YELLOW TIME KEY", 0x027BU, 0U},
-        {"RED CRYSTAL KEY", 0x027FU, 0U},
-        {"TEDDY BEAR", 0x0283U, 0U},
-        {"BLUE TEAM KEY", 0x0287U, 0x028BU},
+        {"GREEN BASE KEY", 0x0253U, 0x0257U, 38U, 0xA64EU},
+        {"BLUE MINES KEY", 0x0263U, 0x0267U, 91U, 0xAB64U},
+        {"GREEN SKULL KEY", 0x025FU, 0x026BU, 93U, 0xACB0U},
+        {"YELLOW TEMPLE KEY", 0x025BU, 0U, 100U, 0xAC0AU},
+        {"RED CASTLE KEY", 0x026FU, 0U, 111U, 0xAD56U},
+        {"KEY CARD", 0x0273U, 0U, 157U, 0xB1E0U},
+        {"WHITE SNOW KEY", 0x0277U, 0U, 163U, 0xB32CU},
+        {"YELLOW TIME KEY", 0x027BU, 0U, 191U, 0xB478U},
+        {"RED CRYSTAL KEY", 0x027FU, 0U, 210U, 0xB66AU},
+        {"TEDDY BEAR", 0x0283U, 0U, 207U, 0xB51EU},
+        {"BLUE TEAM KEY", 0x0287U, 0x028BU, 221U, 0xB902U},
     }};
 
 std::uint8_t popcount_key_mask(std::uint16_t mask) noexcept {
@@ -238,21 +243,25 @@ bool apply_grant_item(RuntimeState &state, CheatItemKind item,
     state.player.jump_counter_max = 6U;
     state.player.jump_counter =
         std::max<std::uint8_t>(state.player.jump_counter, 6U);
+    grant_world_collectible_to_inventory(state, 73U, 0xB094U);
     set_status(state, "GRANT BOOTS");
     return true;
   case CheatItemKind::Lantern:
     state.player.lantern_equipped = true;
     state.progression.lantern_acquired = true;
+    grant_world_collectible_to_inventory(state, 171U, 0xA1E8U);
     update_room_lighting_palette(state);
     set_status(state, "GRANT LANTERN");
     return true;
   case CheatItemKind::Corkscrew:
     state.player.corkscrew_equipped = true;
     state.progression.corkscrew_acquired = true;
+    grant_world_collectible_to_inventory(state, 110U);
     set_status(state, "GRANT CORKSCREW");
     return true;
   case CheatItemKind::Pinwheel:
     state.player.pinwheel_equipped = true;
+    grant_world_collectible_to_inventory(state, 161U);
     set_status(state, "GRANT PINWHEEL");
     return true;
   case CheatItemKind::Jetpack:
@@ -286,6 +295,8 @@ bool apply_grant_item(RuntimeState &state, CheatItemKind item,
         std::max<std::uint8_t>(state.player.key_count, mask_count);
     state.progression.keys_collected = state.player.key_count;
     const auto &desc = kAuthenticKeys[value];
+    grant_world_collectible_to_inventory(state, desc.world_rec_idx,
+                                         desc.sprite_offset);
     unlock_door_ptr_unique(state, desc.lock_ptr_a);
     unlock_door_ptr_unique(state, desc.lock_ptr_b);
     set_status(state, std::string("GRANT ") + desc.name);
@@ -297,6 +308,10 @@ bool apply_grant_item(RuntimeState &state, CheatItemKind item,
     state.player.key_count =
         std::max<std::uint8_t>(state.player.key_count, 11U);
     state.progression.keys_collected = state.player.key_count;
+    for (const auto &desc : kAuthenticKeys) {
+      grant_world_collectible_to_inventory(state, desc.world_rec_idx,
+                                           desc.sprite_offset);
+    }
     for (const std::uint16_t ptr : kAuthenticDoorLockPtrs) {
       unlock_door_ptr_unique(state, ptr);
     }
@@ -1169,6 +1184,36 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
   w.bytes(state.savegame_tail_bytes);
   w.bytes(state.saved_snapshot_bytes);
 
+  for (const auto &item : state.world_items) {
+    w.u16(item.level);
+    w.u16(item.room);
+    w.i16(item.x);
+    w.i16(item.y);
+    w.u16(item.sprite_offset);
+    w.u16(item.flags);
+  }
+  w.u32(static_cast<std::uint32_t>(state.room_items.size()));
+  for (const auto &item : state.room_items) {
+    w.i16(item.x);
+    w.i16(item.y);
+    w.u16(item.record_index);
+    w.u16(item.sprite_offset);
+  }
+  for (const std::int16_t slot : state.inventory_slots) {
+    w.i16(slot);
+  }
+  w.b(state.clock_placed);
+  w.u8(state.dropped_item_timer);
+  w.i16(state.dropped_item_x);
+  w.u16(state.dropped_item_room_slot);
+  w.b(state.ui.inventory_bar_active);
+  w.u8(state.ui.inventory_cursor);
+  w.b(state.crystal_shatter_effect.active);
+  w.u8(state.crystal_shatter_effect.frame);
+  w.i16(state.crystal_shatter_effect.x);
+  w.i16(state.crystal_shatter_effect.y);
+  w.u8(state.screen_shake_ticks);
+
   w.b(state.cheats.noclip);
   w.b(state.cheats.god_mode);
   w.b(state.cheats.overlay_enabled);
@@ -1196,7 +1241,8 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
       })) {
     return false;
   }
-  if (r.u32() != kSnapshotVersion) {
+  const std::uint32_t version = r.u32();
+  if (version < kMinSnapshotVersion || version > kSnapshotVersion) {
     return false;
   }
 
@@ -1559,6 +1605,74 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.savegame_mapped_objects_raw = r.bytes();
   restored.savegame_tail_bytes = r.bytes();
   restored.saved_snapshot_bytes = r.bytes();
+
+  if (version >= 7U) {
+    for (auto &item : restored.world_items) {
+      item.level = r.u16();
+      item.room = r.u16();
+      item.x = r.i16();
+      item.y = r.i16();
+      item.sprite_offset = r.u16();
+      item.flags = r.u16();
+    }
+    const std::uint32_t room_item_count = r.u32();
+    if (!r.ok() || room_item_count > 64U) {
+      return false;
+    }
+    restored.room_items.resize(room_item_count);
+    for (auto &item : restored.room_items) {
+      item.x = r.i16();
+      item.y = r.i16();
+      item.record_index = r.u16();
+      item.sprite_offset = r.u16();
+    }
+    std::generate(restored.inventory_slots.begin(),
+                  restored.inventory_slots.end(), [&r]() { return r.i16(); });
+    restored.clock_placed = r.b();
+    restored.dropped_item_timer = r.u8();
+    restored.dropped_item_x = r.i16();
+    restored.dropped_item_room_slot = r.u16();
+    restored.ui.inventory_bar_active = r.b();
+    restored.ui.inventory_cursor = r.u8();
+    restored.crystal_shatter_effect.active = r.b();
+    restored.crystal_shatter_effect.frame = r.u8();
+    restored.crystal_shatter_effect.x = r.i16();
+    restored.crystal_shatter_effect.y = r.i16();
+    restored.screen_shake_ticks = r.u8();
+  } else {
+    // Backward-compatible v6 snapshot load: initialize collectible fields to
+    // legacy-derived defaults from raw savegame bytes if available.
+    reset_world_collectibles(restored);
+    if (restored.savegame_mapped_objects_raw.size() >= kDosMappedObjectsBytes) {
+      const bool raw_all_zero = std::all_of(
+          restored.savegame_mapped_objects_raw.begin(),
+          restored.savegame_mapped_objects_raw.begin() + kDosMappedObjectsBytes,
+          [](std::uint8_t b) { return b == 0U; });
+      if (!raw_all_zero) {
+        std::memcpy(restored.world_items.data(),
+                    restored.savegame_mapped_objects_raw.data(),
+                    kDosMappedObjectsBytes);
+      }
+    }
+    if (restored.savegame_tail_bytes.size() == kDosSavegameTailBytes) {
+      restored.clock_placed = (restored.savegame_tail_bytes[17] == 1U);
+      for (std::size_t slot = 0; slot < restored.inventory_slots.size();
+           ++slot) {
+        const std::size_t off = 0x29U + slot * 2U;
+        const std::uint16_t raw = static_cast<std::uint16_t>(
+            restored.savegame_tail_bytes[off] |
+            (static_cast<std::uint16_t>(restored.savegame_tail_bytes[off + 1U])
+             << 8U));
+        restored.inventory_slots[slot] = static_cast<std::int16_t>(raw);
+      }
+    }
+    build_room_collectibles(restored);
+    if (restored.current_room_boss_alive != 1U) {
+      unhide_boss_room_collectibles(restored);
+    }
+    restored.crystal_shatter_effect = CrystalShatterEffect{};
+    restored.screen_shake_ticks = 0U;
+  }
 
   restored.cheats.noclip = r.b();
   restored.cheats.god_mode = r.b();

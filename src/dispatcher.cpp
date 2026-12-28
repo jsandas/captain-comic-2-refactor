@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "comic2/cheats.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/renderer.hpp"
 
@@ -79,6 +80,16 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
       state.ui.modal_confirmed = false;
       state.input.last_dos_scancode = 0U;
     }
+    ++state.player.frame_counter;
+    return DispatchResult{.stage = DispatchStage::InputHandling,
+                          .hook_executed = false};
+  }
+
+  // Authentic DOS inventory selector bar (1000:46E6..486F): freezes gameplay
+  // while navigating the 13 bottom slots and choosing an item to drop.
+  if (state.ui.inventory_bar_active) {
+    record_stage(DispatchStage::InputHandling);
+    step_inventory_bar(state);
     ++state.player.frame_counter;
     return DispatchResult{.stage = DispatchStage::InputHandling,
                           .hook_executed = false};
@@ -163,9 +174,13 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
   if (stage != DispatchStage::LevelTransition &&
       !state.transition_state.active && !state.ui.game_over &&
       !state.level_complete) {
-    // Authentic DOS order (1000:279D): update monsters & run projectile/player
-    // contact once per gameplay frame after player physics, camera scroll, and
-    // projectile advancement.
+    // Authentic DOS order (1000:2657..279D): open inventory bar if requested,
+    // collect visible room items (1000:2797), then update monsters and run
+    // projectile/player contact (1000:279D).
+    try_open_inventory_bar(state);
+    update_room_collectibles(state);
+    step_dropped_item_cooldown(state);
+    step_crystal_shatter_and_screen_shake(state);
     update_entity_behaviors(state);
     apply_entity_combat(state);
 

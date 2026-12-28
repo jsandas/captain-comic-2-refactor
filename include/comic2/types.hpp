@@ -23,6 +23,34 @@ struct MappedObject12 {
   bool operator==(const MappedObject12 &) const = default;
 };
 
+// Authentic 12-byte collectible item record mirroring CS:0x0AF0..0x16A7
+// (250 entries = 3,000 bytes, persisted verbatim at GAME.00x offset 0x0000).
+struct CollectibleItem12 {
+  std::uint16_t level = 0;         // +0x00 (0xFFFF=collected, 0xFFFE=destroyed)
+  std::uint16_t room = 0;          // +0x02
+  std::int16_t x = 0;              // +0x04
+  std::int16_t y = 0;              // +0x06 (negative = hidden boss reward)
+  std::uint16_t sprite_offset = 0; // +0x08 SEG_STACK offset (0x9C12..0xB902)
+  std::uint16_t flags = 0;         // +0x0A bit 15=hidden, <0x80=handler 0..9,
+                                   // >=0x80=inventory item (hi byte * 10 pts)
+
+  bool operator==(const CollectibleItem12 &) const = default;
+};
+static_assert(sizeof(CollectibleItem12) == 12U,
+              "CollectibleItem12 must be 12 bytes to match DOS CS:0x0AF0");
+
+// Active room collectible record mirroring DS:0x0700 (8-byte entries, max 50).
+struct ActiveRoomCollectible {
+  std::int16_t x = 0; // -1 = collected or hidden during drop cooldown
+  std::int16_t y = 0;
+  std::uint16_t record_index = 0; // bits 0..14=world_items idx, bit 15=hidden
+  std::uint16_t sprite_offset = 0;
+
+  bool operator==(const ActiveRoomCollectible &) const = default;
+};
+static_assert(sizeof(ActiveRoomCollectible) == 8U,
+              "ActiveRoomCollectible must be 8 bytes to match DOS DS:0x0700");
+
 struct EnemyProjectileSlot {
   bool active = false;
   std::int16_t x = 0;

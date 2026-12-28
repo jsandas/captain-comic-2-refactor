@@ -39,6 +39,10 @@ enum class AudioEvent {
   WaterfallDoor,
   TeleportBeamIn,
   TransientBreak,
+  InventoryFull,
+  SpecialRoomItem,
+  SpecialEvent,
+  CrystalShatter,
 };
 
 const char *to_string(AudioEvent event) noexcept;

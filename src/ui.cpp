@@ -12,6 +12,7 @@
 
 #include "comic2/audio.hpp"
 #include "comic2/bootstrap.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/dispatcher.hpp"
 #include "comic2/input_handler.hpp"
 #include "comic2/level_data.hpp"
@@ -1355,13 +1356,139 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
         ++pushed_keys;
       }
 
-      for (std::size_t slot = 0; slot < 13U; ++slot) {
+      // Pass 1: clear all 13 slots, draw explicit world inventory records, and
+      // track which equipment/key flags are already represented so flag-only
+      // items never disappear when a world item occupies a slot.
+      bool drawn_corkscrew = false;
+      bool drawn_pinwheel = false;
+      bool drawn_boots = false;
+      bool drawn_lantern = false;
+      std::uint16_t drawn_key_mask = 0U;
+      std::size_t drawn_key_count = 0U;
+
+      struct HudKeyBinding {
+        std::size_t rec_idx;
+        std::uint16_t sprite_offset;
+        std::uint8_t key_bit;
+      };
+      constexpr std::array<HudKeyBinding, 11> kHudKeyBindings = {{
+          {38U, 0xA64EU, 0U},
+          {91U, 0xAB64U, 1U},
+          {93U, 0xACB0U, 2U},
+          {100U, 0xAC0AU, 3U},
+          {111U, 0xAD56U, 4U},
+          {157U, 0xB1E0U, 5U},
+          {163U, 0xB32CU, 6U},
+          {191U, 0xB478U, 7U},
+          {210U, 0xB66AU, 8U},
+          {207U, 0xB51EU, 9U},
+          {221U, 0xB902U, 10U},
+      }};
+
+      std::array<bool, kInventorySlotCount> slot_occupied{};
+      for (std::size_t slot = 0; slot < kInventorySlotCount; ++slot) {
         const std::size_t slot_x = 8U + slot * 16U;
         constexpr std::size_t kSlotY = 0xB1U; // 177
         draw_rect(surface, slot_x, kSlotY, 16U, 16U, 0x00U);
-        if (slot < slot_count && slot_imgs[slot] != nullptr &&
-            can_blit_opaque_image(surface, slot_x, kSlotY, *slot_imgs[slot])) {
-          gfx_rle_blit_opaque_4plane(surface, slot_x, kSlotY, *slot_imgs[slot]);
+        const std::int16_t rec_idx_s = state.inventory_slots[slot];
+        if (rec_idx_s < 0 ||
+            static_cast<std::size_t>(rec_idx_s) >= kCollectibleItemCount) {
+          continue;
+        }
+        const std::size_t rec_idx = static_cast<std::size_t>(rec_idx_s);
+        const std::uint16_t spr_off = state.world_items[rec_idx].sprite_offset;
+        const auto *spr = find_collectible_item_sprite(spr_off);
+        if (spr != nullptr) {
+          gfx_blit_masked_sprite(surface, static_cast<std::int32_t>(slot_x),
+                                 static_cast<std::int32_t>(kSlotY), *spr,
+                                 PlayfieldViewport{0, 0, 320, 200});
+        }
+        slot_occupied[slot] = true;
+        if (rec_idx == 110U) {
+          drawn_corkscrew = true;
+        } else if (rec_idx == 161U) {
+          drawn_pinwheel = true;
+        } else if (rec_idx == 73U && spr_off == 0xB094U) {
+          drawn_boots = true;
+        } else if (rec_idx == 171U && spr_off == 0xA1E8U) {
+          drawn_lantern = true;
+        } else {
+          const auto key_it = std::find_if(
+              kHudKeyBindings.begin(), kHudKeyBindings.end(),
+              [rec_idx, spr_off](const HudKeyBinding &b) {
+                return b.rec_idx == rec_idx && b.sprite_offset == spr_off;
+              });
+          if (key_it != kHudKeyBindings.end()) {
+            drawn_key_mask = static_cast<std::uint16_t>(
+                drawn_key_mask |
+                static_cast<std::uint16_t>(1U << key_it->key_bit));
+            ++drawn_key_count;
+          }
+        }
+      }
+
+      // Pass 2: collect any remaining flag-only items not already drawn.
+      slot_count = 0U;
+      if (state.player.corkscrew_equipped && !drawn_corkscrew) {
+        push_slot(&kCorkscrewSlotImg);
+      }
+      if (state.player.pinwheel_equipped && !drawn_pinwheel) {
+        push_slot(&kPinwheelSlotImg);
+      }
+      if (state.player.boots_equipped && !drawn_boots) {
+        push_slot(&kJumpingBootsSlotImg);
+      }
+      if (state.player.lantern_equipped && !drawn_lantern) {
+        push_slot(&kBrokenLanternSlotImg);
+      }
+      std::size_t accounted_keys = drawn_key_count;
+      for (std::size_t k = 0;
+           k < kHudInventoryKeyIcons.size() && slot_count < slot_imgs.size();
+           ++k) {
+        const std::uint16_t bit = static_cast<std::uint16_t>(1U << k);
+        if ((state.player.key_mask & bit) != 0U &&
+            (drawn_key_mask & bit) == 0U) {
+          push_slot(&get_hud_key_icon_image(k));
+          ++accounted_keys;
+        }
+      }
+      for (std::size_t k = 0;
+           accounted_keys < target_keys && slot_count < slot_imgs.size(); ++k) {
+        if (k < kHudInventoryKeyIcons.size() &&
+            (state.player.key_mask & (1U << k)) != 0U) {
+          continue;
+        }
+        push_slot(&get_hud_key_icon_image(k % kHudInventoryKeyIcons.size()));
+        ++accounted_keys;
+      }
+
+      // Pass 3: fill remaining empty slots with those legacy flag icons.
+      std::size_t fallback_idx = 0U;
+      for (std::size_t slot = 0;
+           slot < kInventorySlotCount && fallback_idx < slot_count; ++slot) {
+        if (slot_occupied[slot]) {
+          continue;
+        }
+        const std::size_t slot_x = 8U + slot * 16U;
+        constexpr std::size_t kSlotY = 0xB1U; // 177
+        if (slot_imgs[fallback_idx] != nullptr &&
+            can_blit_opaque_image(surface, slot_x, kSlotY,
+                                  *slot_imgs[fallback_idx])) {
+          gfx_rle_blit_opaque_4plane(surface, slot_x, kSlotY,
+                                     *slot_imgs[fallback_idx]);
+        }
+        ++fallback_idx;
+      }
+      if (state.ui.inventory_bar_active) {
+        const auto *sel =
+            find_collectible_item_sprite(kInventorySelectorSpriteOffset);
+        if (sel != nullptr) {
+          const std::size_t sel_slot = std::min<std::size_t>(
+              state.ui.inventory_cursor, kInventorySlotCount - 1U);
+          gfx_blit_masked_sprite(surface,
+                                 static_cast<std::int32_t>(8U + sel_slot * 16U),
+                                 static_cast<std::int32_t>(0xB1U), *sel,
+                                 PlayfieldViewport{0, 0, 320, 200});
         }
       }
     }
@@ -1447,39 +1574,23 @@ std::size_t active_player_award_slot(const RuntimeState &state) {
 
 std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
   // Exact 1000:63AE..6474 medal/award count calculation.
-  // Reads the persistent 250-record CS:0x0AF0 table from
-  // savegame_mapped_objects_raw (falling back to mapped_objects only when raw
-  // bytes are unavailable and the full 250-record table is populated). Each
-  // 12-byte record has sprite_word at +0x08 (MappedObject12::world_x) and
-  // flags_word at +0x0A (MappedObject12::world_y).
+  // Reads the canonical persistent 250-record CS:0x0AF0 table in
+  // state.world_items (falling back to default_world_collectibles() only when
+  // world_items is completely zero-initialized so uninitialized structs never
+  // falsely award 15 medals).
   std::uint16_t count = static_cast<std::uint16_t>(state.player.firepower);
-  const bool use_raw =
-      state.savegame_mapped_objects_raw.size() >= kDosMappedObjectsBytes;
-  const bool use_vec =
-      !use_raw && state.mapped_objects.size() >= kDosMappedObjectsCount;
-
-  auto read_rec_u16 = [&](std::size_t rec_idx,
-                          std::size_t field_off) -> std::uint16_t {
-    if (use_raw) {
-      const std::size_t off = rec_idx * 12U + field_off;
-      return static_cast<std::uint16_t>(
-          state.savegame_mapped_objects_raw[off] |
-          (static_cast<std::uint16_t>(
-               state.savegame_mapped_objects_raw[off + 1U])
-           << 8U));
-    }
-    if (use_vec) {
-      return (field_off == 8U) ? state.mapped_objects[rec_idx].world_x
-                               : state.mapped_objects[rec_idx].world_y;
-    }
-    return 0xFFFFU;
-  };
+  const bool all_zero_world =
+      std::all_of(state.world_items.begin(), state.world_items.end(),
+                  [](const CollectibleItem12 &rec) {
+                    return rec.level == 0U && rec.room == 0U && rec.x == 0 &&
+                           rec.y == 0 && rec.sprite_offset == 0U &&
+                           rec.flags == 0U;
+                  });
+  const auto &items =
+      all_zero_world ? default_world_collectibles() : state.world_items;
 
   auto is_rec_collected = [&](std::size_t rec_idx) -> bool {
-    if (!use_raw && !use_vec) {
-      return false;
-    }
-    return (read_rec_u16(rec_idx, 10U) & 0x0F00U) == 0U;
+    return (items[rec_idx].flags & 0x0F00U) == 0U;
   };
 
   constexpr std::array<std::size_t, 15> kMedalRecordIndices = {
@@ -1504,8 +1615,8 @@ std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
       ++count;
     }
   }
-  if ((use_raw || use_vec) && (read_rec_u16(73U, 10U) & 0x0F00U) == 0U &&
-      read_rec_u16(73U, 8U) == 0xB094U) {
+  if ((items[73U].flags & 0x0F00U) == 0U &&
+      items[73U].sprite_offset == 0xB094U) {
     ++count; // 0x0E5C: Jumping Boots (transformed from 0xA142 -> 0xB094)
   }
   if (state.player.jetpack_equipped) {
@@ -1597,33 +1708,30 @@ void ui_render_option_list(EgaPlanarSurface &surface,
     }
 
     // Render high score / award entries from ds_high_scores_buffer (FR.CFG
-    // records[4..8] / player_awards[0..4]) for player slot rows 0..4
-    if (i < 5U) {
-      const std::uint16_t awards =
-          state.dos_config.player_awards[i] != 0U
-              ? state.dos_config.player_awards[i]
-              : (!state.dos_config.player_names[i].empty()
-                     ? state.dos_config.records[4U + i]
-                     : 0U);
-      if (awards > 0U || !state.dos_config.player_names[i].empty()) {
-        char award_buf[8];
-        std::snprintf(award_buf, sizeof(award_buf), "%02u",
-                      static_cast<unsigned>(awards % 100U));
-        blit_string(surface, 200, row_y, award_buf, 0x0EU);
+    // records[4..8] / player_awards[0..4]) only for populated player slots
+    // 0..4 (DOS 1000:60bc..60cc: empty/unselectable slots do not draw awards
+    // or medals).
+    if (i < 5U && !state.dos_config.player_names[i].empty()) {
+      const std::uint16_t awards = state.dos_config.player_awards[i] != 0U
+                                       ? state.dos_config.player_awards[i]
+                                       : state.dos_config.records[4U + i];
+      char award_buf[8];
+      std::snprintf(award_buf, sizeof(award_buf), "%02u",
+                    static_cast<unsigned>(awards % 100U));
+      blit_string(surface, 200, row_y, award_buf, 0x0EU);
 
-        if (menu_sprites.size() >= 2U && awards > 0U) {
-          std::uint16_t rem = std::min<std::uint16_t>(awards, 25U);
-          std::int32_t medal_x = 224;
-          while (rem >= 5U && medal_x <= 296) {
-            gfx_blit_masked_sprite(surface, medal_x, row_y, menu_sprites[0]);
-            medal_x += 8;
-            rem = static_cast<std::uint16_t>(rem - 5U);
-          }
-          while (rem > 0U && medal_x <= 296) {
-            gfx_blit_masked_sprite(surface, medal_x, row_y, menu_sprites[1]);
-            medal_x += 8;
-            --rem;
-          }
+      if (menu_sprites.size() >= 2U && awards > 0U) {
+        std::uint16_t rem = std::min<std::uint16_t>(awards, 25U);
+        std::int32_t medal_x = 224;
+        while (rem >= 5U && medal_x <= 296) {
+          gfx_blit_masked_sprite(surface, medal_x, row_y, menu_sprites[0]);
+          medal_x += 8;
+          rem = static_cast<std::uint16_t>(rem - 5U);
+        }
+        while (rem > 0U && medal_x <= 296) {
+          gfx_blit_masked_sprite(surface, medal_x, row_y, menu_sprites[1]);
+          medal_x += 8;
+          --rem;
         }
       }
     }
@@ -1943,6 +2051,9 @@ bool ui_enter_new_player(RuntimeState &state, const std::string &player_name) {
     state.player.facing_right = true;
   }
 
+  reset_world_collectibles(state);
+  state.savegame_mapped_objects_raw.clear();
+  state.savegame_tail_bytes.clear();
   savegame_write_snapshot(state, state.saved_snapshot_bytes);
   if (!state.ui.persistence_dir.empty()) {
     std::filesystem::create_directories(state.ui.persistence_dir);
@@ -2679,16 +2790,13 @@ bool transition_game_lifecycle(RuntimeState &state,
       state.transition_state.player_frozen = false;
       break;
     }
-    // Perform authentic snapshot serialization and award computation
+    // Perform authentic snapshot serialization and award computation.
+    // 1000:64c0: active_player_slot is 1-based (GAME.001..005 -> slots 0..4).
     state.ui.save_option_index = 0U;
-    const std::size_t award_slot =
-        std::min<std::size_t>(state.ui.active_player_slot, 4U);
-    const std::uint16_t earned_awards = static_cast<std::uint16_t>(
-        1U + (state.player.boots_equipped ? 1U : 0U) +
-        (state.player.lantern_equipped ? 1U : 0U) +
-        (state.player.corkscrew_equipped ? 1U : 0U) +
-        (state.player.wand_equipped ? 1U : 0U) + state.current_level);
-    if (earned_awards > state.dos_config.player_awards[award_slot]) {
+    const std::size_t award_slot = active_player_award_slot(state);
+    const std::uint16_t earned_awards = compute_dos_medal_count(state);
+    if (!state.dos_config.player_names[award_slot].empty() &&
+        earned_awards > state.dos_config.player_awards[award_slot]) {
       state.dos_config.player_awards[award_slot] = earned_awards;
       state.dos_config.records[4U + award_slot] = earned_awards;
     }
@@ -3144,8 +3252,8 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       // the ESC check at 1000:2714, while door/room transitions (1000:20FE,
       // 1000:3C13) run outside game_main_loop.
       const bool can_pause =
-          !state.ui.npc_dialog_active && !state.door_animation.active() &&
-          !state.transition_state.active &&
+          !state.ui.npc_dialog_active && !state.ui.inventory_bar_active &&
+          !state.door_animation.active() && !state.transition_state.active &&
           state.player.death_freeze_ticks == 0U && !state.ui.modal_active;
       const bool esc_pressed =
           (input.last_dos_scancode == 0x01U) ||

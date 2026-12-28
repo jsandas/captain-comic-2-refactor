@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "comic2/audio.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/renderer.hpp"
@@ -508,6 +509,7 @@ void reset_runtime_for_new_game(RuntimeState &state) {
   state.activation_toggle = 1;
   state.camera_x = 0;
   state.camera_y = 0;
+  reset_world_collectibles(state);
 }
 
 void reset_player_state_for_level_entry(RuntimeState &state) {

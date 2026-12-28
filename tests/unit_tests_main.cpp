@@ -17,6 +17,7 @@
 
 extern void run_bootstrap_wiring_tests();
 extern void run_cheats_tests();
+extern void run_collectibles_tests();
 extern void run_audio_backend_tests();
 extern void run_dispatcher_tests();
 extern void run_entity_runtime_tests();
@@ -253,6 +254,7 @@ int main() {
     run_audio_backend_tests();
     run_bootstrap_wiring_tests();
     run_cheats_tests();
+    run_collectibles_tests();
     run_dispatcher_tests();
     run_entity_runtime_tests();
     run_entity_physics_tests();

@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "comic2/collectibles.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/resource_loader.hpp"
 #include "comic2/tile_collision.hpp"
@@ -774,6 +775,50 @@ void gfx_rle_blit_masked_or_4plane(EgaPlanarSurface &dest, std::size_t x_pixels,
       const auto dest_y =
           static_cast<std::int32_t>(y_rows) + static_cast<std::int32_t>(row);
       or_surface_pixel(dest, dest_x, dest_y, color_index);
+    }
+  }
+}
+
+void draw_room_collectible_sprites(EgaPlanarSurface &frame,
+                                   const RuntimeState &state,
+                                   std::int32_t x_offset,
+                                   std::int32_t y_offset) {
+  const auto vp = resolve_playfield_viewport(state, frame);
+
+  for (const auto &item : state.room_items) {
+    if (item.x < 0 || item.y < 0 ||
+        (item.record_index & kCollectibleHiddenFlag) != 0U) {
+      continue;
+    }
+    const auto *sprite = find_collectible_item_sprite(item.sprite_offset);
+    if (sprite == nullptr) {
+      continue;
+    }
+    const std::int32_t sx = item.x - state.camera_x + x_offset;
+    const std::int32_t sy = item.y - state.camera_y + y_offset;
+    if (is_sprite_in_viewport(sx, sy,
+                              static_cast<std::int32_t>(sprite->width_pixels),
+                              static_cast<std::int32_t>(sprite->height_rows),
+                              vp.x, vp.y, vp.w, vp.h)) {
+      gfx_blit_masked_sprite(frame, sx, sy, *sprite, vp);
+    }
+  }
+
+  // 1000:2931..2948: blink-render a freshly dropped item every odd tick.
+  if (state.dropped_item_timer > 0U &&
+      (state.player.frame_counter & 0x01U) != 0U &&
+      state.dropped_item_room_slot < state.room_items.size()) {
+    const auto &dropped = state.room_items[state.dropped_item_room_slot];
+    const auto *sprite = find_collectible_item_sprite(dropped.sprite_offset);
+    if (sprite != nullptr) {
+      const std::int32_t sx = state.dropped_item_x - state.camera_x + x_offset;
+      const std::int32_t sy = dropped.y - state.camera_y + y_offset;
+      if (is_sprite_in_viewport(sx, sy,
+                                static_cast<std::int32_t>(sprite->width_pixels),
+                                static_cast<std::int32_t>(sprite->height_rows),
+                                vp.x, vp.y, vp.w, vp.h)) {
+        gfx_blit_masked_sprite(frame, sx, sy, *sprite, vp);
+      }
     }
   }
 }
@@ -1671,6 +1716,18 @@ void render_debug_overlay(EgaPlanarSurface &surface,
                           "B" + std::to_string(slot.behavior_state), 0x0DU,
                           0x00U);
       }
+    }
+
+    // 4b. Collectible room items (visible=cyan, hidden=dim gray).
+    for (const auto &item : state.room_items) {
+      if (item.x < 0 || item.y < 0) {
+        continue;
+      }
+      const bool hidden = (item.record_index & kCollectibleHiddenFlag) != 0U;
+      const std::int32_t ix = vp.x + item.x - state.camera_x;
+      const std::int32_t iy = vp.y + item.y - state.camera_y;
+      draw_rect_outline_clipped(surface, ix, iy, 16, 16, hidden ? 0x08U : 0x0BU,
+                                vp);
     }
 
     // 5. Player hitbox.
