@@ -1867,9 +1867,8 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     s.player.firepower = 2U;
     s.player.pickaxe_equipped = true;
     s.player.key_mask = 1U; // Green Base Key
-    s.mapped_objects.resize(250U);
-    for (auto &rec : s.mapped_objects) {
-      rec.world_y = 0x0F00U; // mark uncollected
+    for (auto &rec : s.world_items) {
+      rec.flags = 0x0F00U; // mark uncollected
     }
     s.player.x = 128;
     s.player.y = 96;
@@ -1901,31 +1900,28 @@ void test_esc_pause_and_q_quit_save_prompt_flow() {
     expect(comic2::compute_dos_medal_count(s) == 3U,
            "Negative story_script_progress (0x80) must not award medal");
 
-    s.mapped_objects[123].world_y = 0x0080U; // Magic crystal collected
-    s.mapped_objects[73].world_x = 0xB094U;  // Jumping boots transformed
-    s.mapped_objects[73].world_y = 0x0080U;  // Jumping boots collected
+    s.world_items[123].flags = 0x0080U;        // Magic crystal collected
+    s.world_items[73].sprite_offset = 0xB094U; // Jumping boots transformed
+    s.world_items[73].flags = 0x0080U;         // Jumping boots collected
     s.story_script_progress = 4U;
     s.player.jetpack_equipped = true;
     expect(comic2::compute_dos_medal_count(s) == 7U,
            "Medal count should include crystal(1), boots(1), jetpack(1), and "
            "progress>=4(1)");
 
-    // Real-asset regression: room load overwrites state.mapped_objects, so
-    // medal calculation must read savegame_mapped_objects_raw.
-    const auto orig_dir = find_reference_original_dir();
-    if (!orig_dir.empty()) {
-      comic2::RuntimeState real_state = comic2::make_default_runtime_state();
-      expect(comic2::savegame_read_snapshot_file(real_state,
-                                                 orig_dir / "GAME.001"),
-             "Loading reference GAME.001 must succeed");
-      expect(comic2::load_room_tilemap_from_asset_root(real_state, orig_dir, 0U,
-                                                       0U),
-             "Loading L0 R0 must succeed");
-      expect(real_state.mapped_objects.empty(),
-             "L0 R0 load overwrites state.mapped_objects");
-      expect(comic2::compute_dos_medal_count(real_state) == 16U,
-             "GAME.001 DOS medal count must remain 16 after room load");
-    }
+    // Stale/all-zero raw save bytes must never override hydrated world_items.
+    s.savegame_mapped_objects_raw.assign(comic2::kDosMappedObjectsBytes, 0U);
+    expect(comic2::compute_dos_medal_count(s) == 7U,
+           "compute_dos_medal_count must read canonical world_items, not "
+           "all-zero raw save bytes");
+
+    // Mutating world_items updates medals immediately even when mapped_objects
+    // is cleared or stale.
+    s.mapped_objects.clear();
+    s.world_items[148].flags = 0x0080U;
+    expect(comic2::compute_dos_medal_count(s) == 8U,
+           "compute_dos_medal_count must reflect world_items mutations "
+           "independently of mapped_objects");
   }
 
   // 2. ESC pauses gameplay, plays ModalPrompt, freezes dispatcher, ESC resumes
@@ -2214,7 +2210,8 @@ void test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award
   }
 
   // 2. Non-quit GameLifecycleState::Save must map 1-based active_player_slot
-  // (1 -> slot 0) when updating player_awards and records[4..8].
+  // (1 -> slot 0) when updating player_awards and records[4..8], using
+  // compute_dos_medal_count rather than an ad-hoc formula.
   {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.ui.lifecycle_enabled = true;
@@ -2226,17 +2223,40 @@ void test_empty_player_slot_hides_orphaned_awards_and_save_uses_zero_based_award
       state.dos_config.player_names[slot].clear();
     }
     state.ui.active_player_slot = 1U;
-    state.current_level = 1U;
+    state.player.firepower = 1U;
+    state.player.jetpack_equipped = true;
+    state.current_level = 5U; // must NOT inflate ad-hoc medal count
 
+    const std::uint16_t expected_medals =
+        comic2::compute_dos_medal_count(state);
+    expect(expected_medals == 2U,
+           "expected DOS medals = firepower(1)+jetpack(1)");
     expect(comic2::transition_game_lifecycle(state,
                                              comic2::GameLifecycleState::Save),
            "Gameplay -> Save transition must succeed");
-    expect(state.dos_config.player_awards[0] == 2U &&
-               state.dos_config.records[4] == 2U,
-           "Save must record earned awards in slot 0 for active_player_slot=1");
+    expect(state.dos_config.player_awards[0] == expected_medals &&
+               state.dos_config.records[4] == expected_medals,
+           "Save must record compute_dos_medal_count in slot 0 for "
+           "active_player_slot=1");
     expect(state.dos_config.player_awards[1] == 0U &&
                state.dos_config.records[5] == 0U,
            "Save must not spill awards into empty slot 1");
+  }
+
+  // 3. ESC while inventory_bar_active must NOT open the pause modal.
+  {
+    comic2::RuntimeState s = comic2::make_default_runtime_state();
+    s.ui.lifecycle_enabled = true;
+    s.ui.lifecycle_state = comic2::GameLifecycleState::Gameplay;
+    s.ui.inventory_bar_active = true;
+    comic2::InputState esc{};
+    esc.sdl_keyboard_active = true;
+    esc.any_key_pressed = true;
+    esc.last_dos_scancode = 0x01U;
+    comic2::update_game_lifecycle(s, esc, nullptr);
+    expect(!s.ui.gameplay_paused && !s.ui.modal_active &&
+               s.ui.inventory_bar_active,
+           "ESC while inventory_bar_active must not open pause modal");
   }
 }
 

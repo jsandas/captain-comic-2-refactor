@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 #include <limits>
@@ -27,6 +28,7 @@ namespace {
 
 constexpr std::uint8_t kStatusMessageTicks = 20U;
 constexpr std::array<char, 4> kSnapshotMagic = {'C', '2', 'S', 'N'};
+constexpr std::uint32_t kMinSnapshotVersion = 6U;
 constexpr std::uint32_t kSnapshotVersion = 7U;
 constexpr std::size_t kMaxSnapshotBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxSerializedVectorCount = 65536U;
@@ -1206,6 +1208,11 @@ bool serialize_runtime_state_snapshot(const RuntimeState &state,
   w.u16(state.dropped_item_room_slot);
   w.b(state.ui.inventory_bar_active);
   w.u8(state.ui.inventory_cursor);
+  w.b(state.crystal_shatter_effect.active);
+  w.u8(state.crystal_shatter_effect.frame);
+  w.i16(state.crystal_shatter_effect.x);
+  w.i16(state.crystal_shatter_effect.y);
+  w.u8(state.screen_shake_ticks);
 
   w.b(state.cheats.noclip);
   w.b(state.cheats.god_mode);
@@ -1234,7 +1241,8 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
       })) {
     return false;
   }
-  if (r.u32() != kSnapshotVersion) {
+  const std::uint32_t version = r.u32();
+  if (version < kMinSnapshotVersion || version > kSnapshotVersion) {
     return false;
   }
 
@@ -1598,33 +1606,73 @@ bool deserialize_runtime_state_snapshot(RuntimeState &state,
   restored.savegame_tail_bytes = r.bytes();
   restored.saved_snapshot_bytes = r.bytes();
 
-  for (auto &item : restored.world_items) {
-    item.level = r.u16();
-    item.room = r.u16();
-    item.x = r.i16();
-    item.y = r.i16();
-    item.sprite_offset = r.u16();
-    item.flags = r.u16();
+  if (version >= 7U) {
+    for (auto &item : restored.world_items) {
+      item.level = r.u16();
+      item.room = r.u16();
+      item.x = r.i16();
+      item.y = r.i16();
+      item.sprite_offset = r.u16();
+      item.flags = r.u16();
+    }
+    const std::uint32_t room_item_count = r.u32();
+    if (!r.ok() || room_item_count > 64U) {
+      return false;
+    }
+    restored.room_items.resize(room_item_count);
+    for (auto &item : restored.room_items) {
+      item.x = r.i16();
+      item.y = r.i16();
+      item.record_index = r.u16();
+      item.sprite_offset = r.u16();
+    }
+    std::generate(restored.inventory_slots.begin(),
+                  restored.inventory_slots.end(), [&r]() { return r.i16(); });
+    restored.clock_placed = r.b();
+    restored.dropped_item_timer = r.u8();
+    restored.dropped_item_x = r.i16();
+    restored.dropped_item_room_slot = r.u16();
+    restored.ui.inventory_bar_active = r.b();
+    restored.ui.inventory_cursor = r.u8();
+    restored.crystal_shatter_effect.active = r.b();
+    restored.crystal_shatter_effect.frame = r.u8();
+    restored.crystal_shatter_effect.x = r.i16();
+    restored.crystal_shatter_effect.y = r.i16();
+    restored.screen_shake_ticks = r.u8();
+  } else {
+    // Backward-compatible v6 snapshot load: initialize collectible fields to
+    // legacy-derived defaults from raw savegame bytes if available.
+    reset_world_collectibles(restored);
+    if (restored.savegame_mapped_objects_raw.size() >= kDosMappedObjectsBytes) {
+      const bool raw_all_zero = std::all_of(
+          restored.savegame_mapped_objects_raw.begin(),
+          restored.savegame_mapped_objects_raw.begin() + kDosMappedObjectsBytes,
+          [](std::uint8_t b) { return b == 0U; });
+      if (!raw_all_zero) {
+        std::memcpy(restored.world_items.data(),
+                    restored.savegame_mapped_objects_raw.data(),
+                    kDosMappedObjectsBytes);
+      }
+    }
+    if (restored.savegame_tail_bytes.size() == kDosSavegameTailBytes) {
+      restored.clock_placed = (restored.savegame_tail_bytes[17] == 1U);
+      for (std::size_t slot = 0; slot < restored.inventory_slots.size();
+           ++slot) {
+        const std::size_t off = 0x29U + slot * 2U;
+        const std::uint16_t raw = static_cast<std::uint16_t>(
+            restored.savegame_tail_bytes[off] |
+            (static_cast<std::uint16_t>(restored.savegame_tail_bytes[off + 1U])
+             << 8U));
+        restored.inventory_slots[slot] = static_cast<std::int16_t>(raw);
+      }
+    }
+    build_room_collectibles(restored);
+    if (restored.current_room_boss_alive != 1U) {
+      unhide_boss_room_collectibles(restored);
+    }
+    restored.crystal_shatter_effect = CrystalShatterEffect{};
+    restored.screen_shake_ticks = 0U;
   }
-  const std::uint32_t room_item_count = r.u32();
-  if (!r.ok() || room_item_count > 64U) {
-    return false;
-  }
-  restored.room_items.resize(room_item_count);
-  for (auto &item : restored.room_items) {
-    item.x = r.i16();
-    item.y = r.i16();
-    item.record_index = r.u16();
-    item.sprite_offset = r.u16();
-  }
-  std::generate(restored.inventory_slots.begin(),
-                restored.inventory_slots.end(), [&r]() { return r.i16(); });
-  restored.clock_placed = r.b();
-  restored.dropped_item_timer = r.u8();
-  restored.dropped_item_x = r.i16();
-  restored.dropped_item_room_slot = r.u16();
-  restored.ui.inventory_bar_active = r.b();
-  restored.ui.inventory_cursor = r.u8();
 
   restored.cheats.noclip = r.b();
   restored.cheats.god_mode = r.b();

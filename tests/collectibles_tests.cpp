@@ -236,6 +236,8 @@ void test_inventory_item_pickup_full_and_special_hooks() {
   state.current_room = 1U;
   comic2::build_room_collectibles(state);
   const auto &cork = state.world_items[110];
+  state.camera_x = cork.x;
+  state.camera_y = cork.y;
   state.player.x = cork.x;
   state.player.y = cork.y;
   comic2::update_room_collectibles(state);
@@ -249,6 +251,8 @@ void test_inventory_item_pickup_full_and_special_hooks() {
   state.current_level = 1U;
   state.current_room = 0U;
   comic2::build_room_collectibles(state);
+  state.camera_x = 0;
+  state.camera_y = 0;
   state.player.x = state.world_items[38].x;
   state.player.y = state.world_items[38].y;
   comic2::update_room_collectibles(state);
@@ -259,6 +263,8 @@ void test_inventory_item_pickup_full_and_special_hooks() {
   // Power Crystal outside L5 R3 sets teleport_on_land = true
   state.current_level = 10U;
   state.current_room = 5U;
+  state.camera_x = 160;
+  state.camera_y = 0;
   state.player.teleport_on_land = false;
   state.world_items[175].flags = 0x0880U;
   state.room_items = {comic2::ActiveRoomCollectible{
@@ -295,6 +301,8 @@ void test_inventory_item_pickup_full_and_special_hooks() {
   // Fill remaining inventory slots -> next inventory pickup plays InventoryFull
   state.inventory_slots.fill(0);
   state.audio.pending_events.clear();
+  state.camera_x = 200;
+  state.camera_y = 0;
   state.world_items[48].level = 1U;
   state.room_items = {comic2::ActiveRoomCollectible{
       .x = 300, .y = 120, .record_index = 48U, .sprite_offset = 0xA8CCU}};
@@ -414,17 +422,32 @@ void test_boss_defeat_unhides_negative_y_crystal() {
          "L8 R3 crystal #148 must start hidden at y=-208");
 
   comic2::ent_normalize_runtime_y_magnitudes(state);
-  expect(crystal->y == 208 && state.world_items[148].y == 208,
-         "boss defeat normalization must flip L8 R3 crystal to y=+208");
+  expect(crystal->y == 208 && state.world_items[148].y == -208,
+         "boss defeat normalization must flip active room_items crystal to "
+         "y=+208 without mutating persistent world_items");
 
-  // Also verify L9 R2 (#164, y=-176).
+  // Raw save bytes must also remain untouched by room-item unhide.
+  state.savegame_mapped_objects_raw.assign(comic2::kDosMappedObjectsBytes, 0U);
+  std::memcpy(state.savegame_mapped_objects_raw.data(),
+              state.world_items.data(), comic2::kDosMappedObjectsBytes);
+  const auto raw_before = state.savegame_mapped_objects_raw;
+
+  // L9 R2 (#164, y=-176): build_room_collectibles must NOT auto-unhide even
+  // when stage_boss_alive[9] == 0; boss routine 1000:49CE unhides room_items.
   state.current_level = 9U;
   state.current_room = 2U;
   state.stage_boss_alive[9] = 0U;
   comic2::build_room_collectibles(state);
   auto *ice_crystal = find_rec(164U);
-  expect(ice_crystal != nullptr && ice_crystal->y == 176,
-         "L9 R2 crystal #164 must auto-unhide when stage_boss_alive[9]==0");
+  expect(ice_crystal != nullptr && ice_crystal->y == -176,
+         "build_room_collectibles must not auto-unhide L9 R2 crystal #164");
+  comic2::ent_build_room_monster_slots_for_viewport(state);
+  ice_crystal = find_rec(164U);
+  expect(ice_crystal != nullptr && ice_crystal->y == 176 &&
+             state.world_items[164].y == -176 &&
+             state.savegame_mapped_objects_raw == raw_before,
+         "ent_build_room_monster_slots_for_viewport must unhide active "
+         "room_items crystal without mutating world_items or raw save bytes");
 }
 
 void test_wand_transforms_room_collectibles() {
@@ -519,6 +542,8 @@ void test_inventory_bar_drop_cooldown_and_clock_event() {
          "after 20 ticks dropped item must become visible and collectible");
 
   // Re-pick up Clock -> clears clock_placed and plays SpecialEvent.
+  state.camera_x = 0x200;
+  state.camera_y = 0;
   state.player.y = 0x60;
   state.audio.pending_events.clear();
   comic2::update_room_collectibles(state);
@@ -815,6 +840,8 @@ void test_cheat_granted_key_persists_in_hud_when_picking_up_and_dropping_world_s
                         return (it.record_index & 0x7FFFU) == 38U && it.x >= 0;
                       }),
          "Granted Green Base Key #38 must not respawn on L1 R0 floor");
+  state.camera_x = 0;
+  state.camera_y = 32;
   state.player.x = 32;
   state.player.y = 160;
   comic2::update_room_collectibles(state);
@@ -861,6 +888,318 @@ void test_cheat_granted_key_persists_in_hud_when_picking_up_and_dropping_world_s
          "inventory items");
 }
 
+void test_drop_preserves_flags_orders_world_update_and_consumes_fire() {
+  // 1. Dropping Jumping Boots (#73) and Green Base Key (#38) preserves flags.
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 1U;
+  state.current_room = 0U;
+  state.player.x = 128;
+  state.player.y = 96;
+  state.world_items[73].level = comic2::kCollectibleLevelCollected;
+  state.world_items[73].sprite_offset = 0xB094U;
+  state.player.boots_equipped = true;
+  state.player.jump_counter_max = 6U;
+  state.inventory_slots[0] = 73;
+
+  state.world_items[38].level = comic2::kCollectibleLevelCollected;
+  state.player.key_mask = 0x0001U;
+  state.player.key_count = 1U;
+  state.inventory_slots[1] = 38;
+
+  state.ui.inventory_bar_active = true;
+  state.ui.inventory_cursor = 0U;
+  state.input.fire_pressed = true;
+  comic2::step_inventory_bar(state);
+  expect(!state.ui.inventory_bar_active && !state.input.fire_pressed &&
+             state.inventory_slots[0] == -1 && state.player.boots_equipped &&
+             state.player.jump_counter_max == 6U,
+         "dropping Jumping Boots must not clear boots flag or jump_max");
+
+  state.ui.inventory_bar_active = true;
+  state.ui.inventory_cursor = 1U;
+  state.input.fire_pressed = true;
+  comic2::step_inventory_bar(state);
+  expect(!state.ui.inventory_bar_active && !state.input.fire_pressed &&
+             state.inventory_slots[1] == -1 &&
+             (state.player.key_mask & 0x0001U) != 0U &&
+             state.player.key_count == 1U,
+         "dropping Green Base Key must not clear key_mask or key_count");
+
+  // 2. Empty slot drop closes bar and clears fire_pressed.
+  state.ui.inventory_bar_active = true;
+  state.ui.inventory_cursor = 2U;
+  state.input.fire_pressed = true;
+  comic2::step_inventory_bar(state);
+  expect(!state.ui.inventory_bar_active && !state.input.fire_pressed,
+         "dropping empty slot must close bar and consume fire_pressed");
+
+  // 3. Room-full cap (50 active room_items) still updates world_items record
+  // before returning, leaves inventory slot intact, closes bar, clears fire.
+  comic2::RuntimeState full = comic2::make_default_runtime_state();
+  full.current_level = 3U;
+  full.current_room = 2U;
+  full.player.x = 64;
+  full.player.y = 80;
+  full.room_items.resize(comic2::kMaxRoomCollectibles);
+  for (std::size_t i = 0; i < comic2::kMaxRoomCollectibles; ++i) {
+    full.room_items[i].x = static_cast<std::int16_t>(i * 8);
+    full.room_items[i].y = 16;
+  }
+  full.inventory_slots[0] = 110;
+  full.world_items[110].level = comic2::kCollectibleLevelCollected;
+  full.ui.inventory_bar_active = true;
+  full.ui.inventory_cursor = 0U;
+  full.input.fire_pressed = true;
+  full.audio.pending_events.clear();
+  comic2::step_inventory_bar(full);
+  expect(full.world_items[110].level == 3U &&
+             full.world_items[110].room == 2U &&
+             full.world_items[110].x == 64 && full.world_items[110].y == 96,
+         "room-full drop must still update world_items before capacity check");
+  expect(full.inventory_slots[0] == 110 && !full.ui.inventory_bar_active &&
+             !full.input.fire_pressed && full.dropped_item_timer == 0U &&
+             full.audio.pending_events.empty(),
+         "room-full drop must keep inventory slot, close bar, clear fire, and "
+         "skip cooldown/SFX");
+}
+
+void test_broken_lantern_record73_does_not_grant_lantern() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.camera_x = 0;
+  state.camera_y = 0;
+  state.player.x = 80;
+  state.player.y = 96;
+  // Record 73 still has Broken Lantern sprite 0xA142.
+  state.world_items[73].flags = 0x0580U;
+  state.world_items[73].sprite_offset = 0xA142U;
+  state.room_items = {comic2::ActiveRoomCollectible{
+      .x = 80, .y = 96, .record_index = 73U, .sprite_offset = 0xA142U}};
+  comic2::update_room_collectibles(state);
+  expect(!state.player.lantern_equipped &&
+             !state.progression.lantern_acquired &&
+             !state.player.boots_equipped,
+         "Broken Lantern #73 (0xA142) must not grant lantern or boots");
+
+  // Real Lantern (#171, 0xA1E8) grants lantern equipment.
+  state.world_items[171].flags = 0x0580U;
+  state.world_items[171].sprite_offset = 0xA1E8U;
+  state.room_items = {comic2::ActiveRoomCollectible{
+      .x = 80, .y = 96, .record_index = 171U, .sprite_offset = 0xA1E8U}};
+  comic2::update_room_collectibles(state);
+  expect(state.player.lantern_equipped && state.progression.lantern_acquired &&
+             !state.player.boots_equipped,
+         "Lantern #171 (0xA1E8) must grant lantern equipment");
+
+  // Transformed #73 (0xB094) grants boots without touching lantern.
+  state.player.lantern_equipped = false;
+  state.progression.lantern_acquired = false;
+  state.world_items[73].level = 2U;
+  state.world_items[73].sprite_offset = 0xB094U;
+  state.world_items[73].flags = 0x0080U;
+  state.room_items = {comic2::ActiveRoomCollectible{
+      .x = 80, .y = 96, .record_index = 73U, .sprite_offset = 0xB094U}};
+  comic2::update_room_collectibles(state);
+  expect(state.player.boots_equipped && state.player.jump_counter_max == 6U &&
+             !state.player.lantern_equipped &&
+             !state.progression.lantern_acquired,
+         "Jumping Boots #73 (0xB094) must grant boots without lantern");
+}
+
+void test_stage14_crystal_shatter_effects_signed_guard_and_victory() {
+  // 1. Negative signed story_script_progress (0xFF, 0x80) and <5 must NOT
+  // shatter crystals.
+  for (std::uint8_t prog : {std::uint8_t{0x00U}, std::uint8_t{0x04U},
+                            std::uint8_t{0x80U}, std::uint8_t{0xFFU}}) {
+    comic2::RuntimeState s = comic2::make_default_runtime_state();
+    s.story_script_progress = prog;
+    expect(!comic2::is_crystal_shatter_unlocked(s),
+           "crystal shatter must require signed story_script_progress >= 5");
+    s.room_items = {comic2::ActiveRoomCollectible{
+        .x = 96, .y = 112, .record_index = 148U, .sprite_offset = 0xAFEEU}};
+    comic2::try_transform_room_collectible(s, 96, 112);
+    expect(s.world_items[148].level != comic2::kCollectibleLevelDestroyed &&
+               s.player.pickaxe_crystal_count == 0U,
+           "crystal must not shatter when signed progress < 5");
+  }
+
+  // 2. Room-item shatter path at story_script_progress == 5.
+  comic2::RuntimeState s = comic2::make_default_runtime_state();
+  s.story_script_progress = 5U;
+  s.player.pickaxe_action_active = true;
+  s.player.action_lock_ticks = 1U;
+  s.player.animation_state =
+      static_cast<std::uint8_t>(comic2::PlayerAnimationState::Pickaxe);
+  s.room_items = {comic2::ActiveRoomCollectible{
+      .x = 96, .y = 112, .record_index = 148U, .sprite_offset = 0xAFEEU}};
+  s.audio.pending_events.clear();
+  expect(comic2::try_transform_room_collectible(s, 96, 112),
+         "shattering room crystal must match");
+  expect(
+      s.world_items[148].level == comic2::kCollectibleLevelDestroyed &&
+          s.room_items[0].x == -1 && s.crystal_shatter_effect.active &&
+          s.crystal_shatter_effect.x == 96 &&
+          s.crystal_shatter_effect.y == 96 &&
+          s.crystal_shatter_effect.frame == 0U &&
+          s.screen_shake_ticks == 0x14U && !s.player.pickaxe_action_active &&
+          s.player.animation_state ==
+              static_cast<std::uint8_t>(comic2::PlayerAnimationState::Idle) &&
+          s.player.pickaxe_crystal_count == 1U &&
+          has_audio_event(s, comic2::AudioEvent::CrystalShatter) &&
+          !has_audio_event(s, comic2::AudioEvent::EnemyDefeat),
+      "room crystal shatter must match DOS 3591..35DB state/FX/audio");
+
+  // Advance 7 ticks -> shatter FX ends; advance 13 more -> shake reaches 0.
+  for (int i = 0; i < 6; ++i) {
+    comic2::step_crystal_shatter_and_screen_shake(s);
+    expect(s.crystal_shatter_effect.active,
+           "shatter FX must remain active for 7 frames");
+  }
+  comic2::step_crystal_shatter_and_screen_shake(s);
+  expect(!s.crystal_shatter_effect.active && s.screen_shake_ticks == 0x14U - 7U,
+         "shatter FX must deactivate on frame 7");
+
+  // 3. Mapped-object crystal shatter path via step_pickaxe_action_lock reaches
+  // 6th crystal -> boss_victory / level_complete.
+  s.player.pickaxe_crystal_count = 5U;
+  s.player.x = 80;
+  s.player.y = 96;
+  s.player.action_dir = 1U;
+  s.player.pickaxe_action_active = true;
+  s.player.action_lock_ticks = 2U;
+  s.room_items.clear();
+  s.mapped_objects.push_back(comic2::MappedObject12{
+      .room_x = 0U,
+      .room_y = 0U,
+      .descriptor_ptr = 0xAFEEU,
+      .state_flags = 0U,
+      .world_x = 96U,
+      .world_y = 112U,
+  });
+  s.audio.pending_events.clear();
+  comic2::step_pickaxe_action_lock(s);
+  expect(s.mapped_objects[0].room_x == comic2::kCollectibleLevelDestroyed &&
+             (s.mapped_objects[0].state_flags &
+              comic2::kCollectibleHiddenFlag) != 0U &&
+             s.player.pickaxe_crystal_count == 6U && s.boss_victory &&
+             s.level_complete && s.ui.level_complete_modal &&
+             (s.progression.flags & 0x80U) != 0U &&
+             s.crystal_shatter_effect.active &&
+             has_audio_event(s, comic2::AudioEvent::CrystalShatter),
+         "mapped-object 6th crystal shatter must share full DOS path");
+}
+
+void test_immediate_reveal_on_tile_effect_allocation() {
+  comic2::RuntimeState s = comic2::make_default_runtime_state();
+  s.tile_ceiling_threshold = 10U;
+  s.has_loaded_tile_thresholds = true;
+  s.room_items = {comic2::ActiveRoomCollectible{
+      .x = 64,
+      .y = 48,
+      .record_index = comic2::kCollectibleHiddenFlag,
+      .sprite_offset = 0xA09CU,
+  }};
+
+  // Below/equal threshold does NOT reveal.
+  expect(comic2::allocate_transient_tile_effect(s, 1U, 10U, 64, 48),
+         "allocating effect <= threshold should succeed");
+  expect((s.room_items[0].record_index & comic2::kCollectibleHiddenFlag) != 0U,
+         "replacement <= wall_threshold must not reveal hidden item");
+
+  // Above threshold reveals IMMEDIATELY on frame 0.
+  s.transient_tile_effects = {};
+  expect(comic2::allocate_transient_tile_effect(s, 1U, 11U, 64, 48),
+         "allocating effect > threshold should succeed");
+  expect((s.room_items[0].record_index & comic2::kCollectibleHiddenFlag) == 0U,
+         "replacement > wall_threshold must reveal immediately at allocation");
+
+  // Full effect slots do NOT reveal.
+  s.room_items[0].record_index |= comic2::kCollectibleHiddenFlag;
+  for (auto &slot : s.transient_tile_effects) {
+    slot.type = 2U;
+    slot.x = 999;
+    slot.y = 999;
+  }
+  expect(!comic2::allocate_transient_tile_effect(s, 1U, 11U, 64, 48),
+         "full transient effect table must refuse allocation");
+  expect((s.room_items[0].record_index & comic2::kCollectibleHiddenFlag) != 0U,
+         "failed allocation must not reveal hidden item");
+}
+
+void test_pickup_camera_bounds_cull() {
+  struct BoundaryCase {
+    std::int16_t item_x;
+    std::int16_t item_y;
+    bool should_collect;
+  };
+  constexpr std::int32_t kCamX = 100;
+  constexpr std::int32_t kCamY = 80;
+  const std::vector<BoundaryCase> cases = {
+      {99, 100, false},  // cam_x - 1
+      {100, 100, true},  // cam_x
+      {292, 100, true},  // cam_x + 0xC0
+      {293, 100, false}, // cam_x + 0xC0 + 1
+      {150, 64, false},  // cam_y - 0x10
+      {150, 65, true},   // cam_y - 0x0F
+      {150, 239, true},  // cam_y + 0x9F
+      {150, 240, false}, // cam_y + 0x9F + 1
+  };
+  for (const auto &c : cases) {
+    comic2::RuntimeState s = comic2::make_default_runtime_state();
+    s.camera_x = kCamX;
+    s.camera_y = kCamY;
+    s.player.x = c.item_x;
+    s.player.y = c.item_y;
+    s.world_items[0].flags = 0x0004U; // Small Gem
+    s.room_items = {comic2::ActiveRoomCollectible{.x = c.item_x,
+                                                  .y = c.item_y,
+                                                  .record_index = 0U,
+                                                  .sprite_offset = 0x9C12U}};
+    comic2::update_room_collectibles(s);
+    const bool collected = (s.room_items[0].x == -1);
+    expect(collected == c.should_collect,
+           "pickup camera window cull must match DOS 4384..43B5");
+  }
+}
+
+void test_inventory_bar_dos_open_and_exit_gating() {
+  // 1. dropped_item_timer != 0 rejects WITHOUT consuming input.
+  comic2::RuntimeState s = comic2::make_default_runtime_state();
+  s.dropped_item_timer = 5U;
+  s.input.inventory_pressed = true;
+  s.input.last_dos_scancode = 0x47U;
+  expect(!comic2::try_open_inventory_bar(s) && !s.ui.inventory_bar_active &&
+             s.input.inventory_pressed && s.input.last_dos_scancode == 0x47U,
+         "dropped_item_timer != 0 must not open bar or consume scancode");
+
+  // 2. is_airborne (DS:0x0897) rejects AFTER consuming input.
+  s.dropped_item_timer = 0U;
+  s.player.is_airborne = true;
+  expect(!comic2::try_open_inventory_bar(s) && !s.ui.inventory_bar_active &&
+             !s.input.inventory_pressed && s.input.last_dos_scancode == 0U,
+         "is_airborne must consume inventory input and block opening");
+
+  // 3. Swimming/hover/modal do NOT block opening when timer==0 & !airborne.
+  s.player.is_airborne = false;
+  s.player.is_swimming = true;
+  s.player.is_hover_active = true;
+  s.ui.modal_active = true;
+  s.input.last_dos_scancode = 0x47U;
+  expect(comic2::try_open_inventory_bar(s) && s.ui.inventory_bar_active &&
+             s.input.last_dos_scancode == 0U,
+         "swimming/hover/modal must not block inventory bar open");
+
+  // 4. ESC does NOT close selector bar; bound inventory scancode (0x47) does.
+  s.input.last_dos_scancode = 0x01U;
+  comic2::step_inventory_bar(s);
+  expect(s.ui.inventory_bar_active,
+         "ESC must not exit DOS inventory selector bar");
+
+  s.input.last_dos_scancode = 0x47U;
+  comic2::step_inventory_bar(s);
+  expect(!s.ui.inventory_bar_active && s.input.last_dos_scancode == 0U,
+         "bound inventory scancode 0x47 must exit selector bar");
+}
+
 } // namespace
 
 void run_collectibles_tests() {
@@ -875,4 +1214,10 @@ void run_collectibles_tests() {
   test_legacy_all_zero_savegame_restores_world_collectibles();
   test_pickaxe_breaks_l0_r0_base_door_chest_and_reveals_shield();
   test_cheat_granted_key_persists_in_hud_when_picking_up_and_dropping_world_shield();
+  test_drop_preserves_flags_orders_world_update_and_consumes_fire();
+  test_broken_lantern_record73_does_not_grant_lantern();
+  test_stage14_crystal_shatter_effects_signed_guard_and_victory();
+  test_immediate_reveal_on_tile_effect_allocation();
+  test_pickup_camera_bounds_cull();
+  test_inventory_bar_dos_open_and_exit_gating();
 }

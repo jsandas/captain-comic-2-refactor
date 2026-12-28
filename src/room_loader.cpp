@@ -498,8 +498,8 @@ bool load_room_tilemap_from_resource_buffer(RuntimeState &state,
         build_mapped_objects_from_level_data(state.level_data, level, room);
     populate_room_monsters_from_level_data(state);
   }
-  hydrate_entity_runtime_for_room(state);
   build_room_collectibles(state);
+  hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);
   init_room_vehicles(state);
 
@@ -567,8 +567,8 @@ bool load_room_tilemap_from_resource_file(
         build_mapped_objects_from_level_data(state.level_data, level, room);
     populate_room_monsters_from_level_data(state);
   }
-  hydrate_entity_runtime_for_room(state);
   build_room_collectibles(state);
+  hydrate_entity_runtime_for_room(state);
   load_room_effect_script_and_trigger_ranges(state, has_embedded_metadata);
   init_room_vehicles(state);
 
@@ -764,6 +764,8 @@ void init_room_vehicles(RuntimeState &state) {
   }
 
   state.transient_tile_effects = {};
+  state.crystal_shatter_effect = CrystalShatterEffect{};
+  state.screen_shake_ticks = 0U;
 }
 
 void init_room_entry_mounted_vehicles(RuntimeState &state) {

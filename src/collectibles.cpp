@@ -70,11 +70,10 @@ constexpr std::array<KeyRecordBinding, 11> kKeyRecordBindings = {{
 constexpr std::uint16_t kSpritePowerCrystal = 0xAFEEU;
 constexpr std::uint16_t kSpriteClock = 0xB3D2U;
 constexpr std::uint16_t kSpriteInfiniteFuelPack = 0xB710U;
-constexpr std::uint16_t kSpriteBrokenLantern = 0xA142U;
 constexpr std::uint16_t kSpriteJumpingBoots = 0xB094U;
 constexpr std::uint16_t kSpriteLantern = 0xA1E8U;
 
-constexpr std::uint8_t kDosScancodeEsc = 0x01U;
+constexpr std::uint8_t kDosScancodeInventory = 0x47U; // cs:0x0257 (Home)
 
 const std::vector<DecodedItemSpriteEntry> &decoded_item_sprite_table() {
   static const std::vector<DecodedItemSpriteEntry> kTable = []() {
@@ -175,61 +174,51 @@ void open_clock_modal(RuntimeState &state, const char *text,
   state.ui.room_event_modal_active = false;
 }
 
-void apply_world_item_flag_effect(RuntimeState &state, std::size_t rec_idx,
-                                  bool held) {
+void apply_world_item_flag_effect(RuntimeState &state, std::size_t rec_idx) {
   if (rec_idx >= kCollectibleItemCount) {
     return;
   }
   const std::uint16_t sprite_offset = state.world_items[rec_idx].sprite_offset;
 
   // Update only the flag(s) bound to rec_idx so cheat-granted flags on other
-  // items are never clobbered.
+  // items are never clobbered. Record 73 (0x0E5C) is Jumping Boots after
+  // transformation from Broken Lantern (0xA142 -> 0xB094); it never grants the
+  // Lantern equipment (which belongs exclusively to record 171 / 0xA1E8).
   if (rec_idx == 73U) {
     if (sprite_offset == kSpriteJumpingBoots) {
-      state.player.boots_equipped = held;
-      state.player.jump_counter_max = held ? 6U : 5U;
-      if (held) {
-        state.progression.boots_acquired = true;
-      }
-    } else if (sprite_offset == kSpriteBrokenLantern) {
-      state.player.lantern_equipped = held;
-      if (held) {
-        state.progression.lantern_acquired = true;
-      }
+      state.player.boots_equipped = true;
+      state.player.jump_counter_max = 6U;
+      state.progression.boots_acquired = true;
     }
     return;
   }
 
   if (rec_idx == 171U) {
     if (sprite_offset == kSpriteLantern) {
-      state.player.lantern_equipped = held;
-      if (held) {
-        state.progression.lantern_acquired = true;
-      }
+      state.player.lantern_equipped = true;
+      state.progression.lantern_acquired = true;
     }
     return;
   }
 
   if (rec_idx == 110U) {
-    state.player.corkscrew_equipped = held;
-    if (held) {
-      state.progression.corkscrew_acquired = true;
-    }
+    state.player.corkscrew_equipped = true;
+    state.progression.corkscrew_acquired = true;
     return;
   }
 
   if (rec_idx == 161U) {
-    state.player.pinwheel_equipped = held;
+    state.player.pinwheel_equipped = true;
     return;
   }
 
   if (rec_idx == 168U) {
-    state.player.ice_cleats_equipped = held;
+    state.player.ice_cleats_equipped = true;
     return;
   }
 
   if (rec_idx == 211U) {
-    state.player.jetpack_infinite_fuel = held;
+    state.player.jetpack_infinite_fuel = true;
     return;
   }
 
@@ -242,16 +231,10 @@ void apply_world_item_flag_effect(RuntimeState &state, std::size_t rec_idx,
   if (binding_it != kKeyRecordBindings.end()) {
     const std::uint16_t bit =
         static_cast<std::uint16_t>(1U << binding_it->key_bit);
-    if (held) {
-      state.player.key_mask =
-          static_cast<std::uint16_t>(state.player.key_mask | bit);
-      const std::uint8_t pop = popcount_u16(state.player.key_mask);
-      state.player.key_count = std::max(state.player.key_count, pop);
-    } else {
-      state.player.key_mask =
-          static_cast<std::uint16_t>(state.player.key_mask & ~bit);
-      state.player.key_count = popcount_u16(state.player.key_mask);
-    }
+    state.player.key_mask =
+        static_cast<std::uint16_t>(state.player.key_mask | bit);
+    const std::uint8_t pop = popcount_u16(state.player.key_mask);
+    state.player.key_count = std::max(state.player.key_count, pop);
     state.progression.keys_collected = state.player.key_count;
     return;
   }
@@ -318,32 +301,18 @@ bool execute_pickup_handler(RuntimeState &state, std::uint16_t handler_id) {
 
 void drop_inventory_slot(RuntimeState &state, std::size_t cursor) {
   // 1000:4783..486F: drop item at inventory_slots[cursor] below player feet.
+  // Every exit closes the inventory selector bar and consumes fire_pressed.
+  state.ui.inventory_bar_active = false;
+  state.input.fire_pressed = false;
   if (cursor >= kInventorySlotCount) {
     return;
   }
   const std::int16_t rec_idx_signed = state.inventory_slots[cursor];
   if (rec_idx_signed < 0 ||
       static_cast<std::size_t>(rec_idx_signed) >= kCollectibleItemCount) {
-    state.ui.inventory_bar_active = false;
     return;
   }
   const std::size_t rec_idx = static_cast<std::size_t>(rec_idx_signed);
-
-  // Find a reusable slot (x == -1) or append up to 50 entries
-  // (1000:47FB..4819).
-  std::size_t slot_idx = state.room_items.size();
-  for (std::size_t i = 0; i < state.room_items.size(); ++i) {
-    if (state.room_items[i].x < 0) {
-      slot_idx = i;
-      break;
-    }
-  }
-  if (slot_idx == state.room_items.size()) {
-    if (state.room_items.size() >= kMaxRoomCollectibles) {
-      return;
-    }
-    state.room_items.push_back(ActiveRoomCollectible{});
-  }
 
   auto &rec = state.world_items[rec_idx];
   // 1000:479A..47DA: Clock placed at Level 11 Room 7 (0x250, 0x50).
@@ -359,12 +328,32 @@ void drop_inventory_slot(RuntimeState &state, std::size_t cursor) {
         20U, 6U);
   }
 
+  // 1000:47DD..47FA: update persistent CS:0x0AF0 world record BEFORE searching
+  // room_items or checking the 50-item cap.
   const std::int16_t drop_x = state.player.x;
   const std::int16_t drop_y = static_cast<std::int16_t>(state.player.y + 16);
   rec.level = state.current_level;
   rec.room = state.current_room;
   rec.x = drop_x;
   rec.y = drop_y;
+  sync_world_item_to_raw_save_bytes(state, rec_idx);
+
+  // Find a reusable slot (x == -1) or append up to 50 entries
+  // (1000:47FB..4819). If the room is full, return without removing the
+  // inventory slot or starting the cooldown/SFX (1000:4818).
+  std::size_t slot_idx = state.room_items.size();
+  for (std::size_t i = 0; i < state.room_items.size(); ++i) {
+    if (state.room_items[i].x < 0) {
+      slot_idx = i;
+      break;
+    }
+  }
+  if (slot_idx == state.room_items.size()) {
+    if (state.room_items.size() >= kMaxRoomCollectibles) {
+      return;
+    }
+    state.room_items.push_back(ActiveRoomCollectible{});
+  }
 
   auto &active = state.room_items[slot_idx];
   active.x = -1; // Hidden until 20-tick cooldown ends (blinks every other tick)
@@ -377,12 +366,8 @@ void drop_inventory_slot(RuntimeState &state, std::size_t cursor) {
   state.dropped_item_x = drop_x;
   state.dropped_item_room_slot = static_cast<std::uint16_t>(slot_idx);
 
-  apply_world_item_flag_effect(state, rec_idx, false);
-  sync_world_item_to_raw_save_bytes(state, rec_idx);
-
+  // DOS 1000:4783..486F never clears item/equipment/key flags on drop.
   queue_audio_event(state, AudioEvent::ItemActivate);
-  state.ui.inventory_bar_active = false;
-  state.input.fire_pressed = false;
 }
 
 } // namespace
@@ -503,12 +488,16 @@ void reset_world_collectibles(RuntimeState &state) {
   state.dropped_item_timer = 0U;
   state.dropped_item_x = 0;
   state.dropped_item_room_slot = 0xFFFFU;
+  state.crystal_shatter_effect = CrystalShatterEffect{};
+  state.screen_shake_ticks = 0U;
   state.ui.inventory_bar_active = false;
   state.ui.inventory_cursor = 0U;
 }
 
 void build_room_collectibles(RuntimeState &state) {
   // 1000:1AC2..1B15 (map_spawn_room_entities item scan over CS:0x0AF0).
+  // Note: DOS never unhides boss-room items here; that happens only at boss
+  // routine call sites 1000:49CE and 1000:4D23.
   state.room_items.clear();
   state.dropped_item_timer = 0U;
   state.dropped_item_x = 0;
@@ -528,11 +517,6 @@ void build_room_collectibles(RuntimeState &state) {
       });
     }
   }
-
-  if (state.current_level < state.stage_boss_alive.size() &&
-      state.stage_boss_alive[state.current_level] == 0U) {
-    unhide_boss_room_collectibles(state);
-  }
 }
 
 void reveal_room_collectibles_at(RuntimeState &state, std::int16_t x,
@@ -547,18 +531,11 @@ void reveal_room_collectibles_at(RuntimeState &state, std::int16_t x,
 }
 
 void unhide_boss_room_collectibles(RuntimeState &state) {
-  // 1000:48D4..48EC: convert negative Y boss reward items to positive Y.
+  // 1000:48D4..48EC: convert negative Y boss reward items in active room_items
+  // (DS:0x0700) to positive Y without mutating persistent CS:0x0AF0 records.
   for (auto &item : state.room_items) {
     if (item.y < 0) {
       item.y = static_cast<std::int16_t>(-item.y);
-    }
-  }
-  for (std::size_t i = 0; i < state.world_items.size(); ++i) {
-    auto &rec = state.world_items[i];
-    if (rec.level == state.current_level && rec.room == state.current_room &&
-        rec.y < 0) {
-      rec.y = static_cast<std::int16_t>(-rec.y);
-      sync_world_item_to_raw_save_bytes(state, i);
     }
   }
 }
@@ -566,7 +543,7 @@ void unhide_boss_room_collectibles(RuntimeState &state) {
 void sync_collected_world_item_flags(RuntimeState &state) {
   for (std::size_t i = 0; i < state.world_items.size(); ++i) {
     if (state.world_items[i].level == kCollectibleLevelCollected) {
-      apply_world_item_flag_effect(state, i, true);
+      apply_world_item_flag_effect(state, i);
     }
   }
 }
@@ -615,12 +592,22 @@ void update_room_collectibles(RuntimeState &state) {
     return;
   }
 
+  const std::int16_t cam_x = static_cast<std::int16_t>(state.camera_x);
+  const std::int16_t cam_y = static_cast<std::int16_t>(state.camera_y);
+  const std::int16_t max_x = static_cast<std::int16_t>(cam_x + 0xC0);
+  const std::int16_t min_y = static_cast<std::int16_t>(cam_y - 0x0F);
+  const std::int16_t max_y = static_cast<std::int16_t>(cam_y + 0x9F);
+
   const std::int16_t pw = state.player.is_swimming ? 31 : 15;
   const std::int16_t ph = state.player.is_swimming ? 15 : 31;
 
   for (auto &item : state.room_items) {
     if (item.x < 0 || item.y < 0 ||
         (item.record_index & kCollectibleHiddenFlag) != 0U) {
+      continue;
+    }
+    // 1000:4384..43B5: cull candidates outside the camera/playfield window.
+    if (item.x < cam_x || item.x > max_x || item.y < min_y || item.y > max_y) {
       continue;
     }
 
@@ -674,6 +661,9 @@ void update_room_collectibles(RuntimeState &state) {
         state.player.teleport_on_land = true;
       }
     } else if (item.sprite_offset == kSpriteInfiniteFuelPack) {
+      // 1000:44EB writes [0x222] = 0x0A00 and calls 1000:48AA (BCD decrement
+      // 0x0A00 -> 0x0909 = 99 + HUD redraw); 1000:3336 skips drain when
+      // cs:0x14D4 (record 211) has level == -1.
       state.player.fuel = 99U;
     } else if (item.sprite_offset == kSpriteClock && state.clock_placed) {
       state.clock_placed = false;
@@ -692,8 +682,62 @@ void update_room_collectibles(RuntimeState &state) {
                        static_cast<std::uint32_t>(score_tens) * 10U);
     }
 
-    apply_world_item_flag_effect(state, rec_idx, true);
+    apply_world_item_flag_effect(state, rec_idx);
     sync_world_item_to_raw_save_bytes(state, rec_idx);
+  }
+}
+
+bool is_crystal_shatter_unlocked(const RuntimeState &state) noexcept {
+  // 1000:350F..3514: cmp byte [0x220], 0x5; jl (signed comparison).
+  return static_cast<std::int8_t>(state.story_script_progress) >= 5;
+}
+
+void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
+                             std::int16_t item_y) {
+  // 1000:35AB..35DB, 1000:401B..406E, 1000:409C.
+  state.crystal_shatter_effect = CrystalShatterEffect{
+      .active = true,
+      .frame = 0U,
+      .x = item_x,
+      .y = static_cast<std::int16_t>(item_y - 0x10),
+  };
+  queue_audio_event(state, AudioEvent::CrystalShatter);
+  state.player.pickaxe_action_active = false;
+  state.player.action_lock_ticks = 0U;
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  state.screen_shake_ticks = 0x14U; // DS:0x093B = 0x14
+  ++state.player.pickaxe_crystal_count;
+  if (state.player.pickaxe_crystal_count >= 6U) {
+    state.boss_victory = true;
+    state.level_complete = true;
+    state.ui.level_complete_modal = true;
+    state.progression.flags =
+        static_cast<std::uint8_t>(state.progression.flags | 0x80U);
+  }
+}
+
+void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
+  if (state.crystal_shatter_effect.active) {
+    ++state.crystal_shatter_effect.frame;
+    if (state.crystal_shatter_effect.frame >= 7U) {
+      state.crystal_shatter_effect = CrystalShatterEffect{};
+    }
+  }
+  if (state.screen_shake_ticks == 0U) {
+    return;
+  }
+  --state.screen_shake_ticks;
+  // 1000:2770..2793: +/-2px camera_y oscillation driven by frame_counter LSB.
+  const bool add_step = (state.player.frame_counter & 0x01U) == 0U;
+  const bool can_add =
+      add_step && (state.room_grid.tile_h == 0U ||
+                   state.camera_y + 2 + 0xA0 <=
+                       static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  if (can_add) {
+    state.camera_y += 2;
+  } else if (state.camera_y >= 2) {
+    state.camera_y -= 2;
   }
 }
 
@@ -716,20 +760,13 @@ bool try_transform_room_collectible(RuntimeState &state, std::int16_t tx,
     auto &rec = state.world_items[rec_idx];
 
     if (item.sprite_offset == kSpritePowerCrystal &&
-        state.story_script_progress >= 5U) {
+        is_crystal_shatter_unlocked(state)) {
+      const std::int16_t orig_x = item.x;
+      const std::int16_t orig_y = item.y;
       rec.level = kCollectibleLevelDestroyed;
       item.x = -1;
       sync_world_item_to_raw_save_bytes(state, rec_idx);
-      state.player.pickaxe_action_active = false;
-      state.player.animation_state =
-          static_cast<std::uint8_t>(PlayerAnimationState::Idle);
-      ++state.player.pickaxe_crystal_count;
-      queue_audio_event(state, AudioEvent::EnemyDefeat);
-      if (state.player.pickaxe_crystal_count >= 6U) {
-        state.boss_victory = true;
-        state.level_complete = true;
-        state.ui.level_complete_modal = true;
-      }
+      trigger_crystal_shatter(state, orig_x, orig_y);
       return true;
     }
 
@@ -752,14 +789,23 @@ bool try_transform_room_collectible(RuntimeState &state, std::int16_t tx,
 }
 
 bool try_open_inventory_bar(RuntimeState &state) {
-  if (!state.input.inventory_pressed) {
+  // 1000:2657..267F: check [0x8A8] == 0 BEFORE consuming scancode, then check
+  // bound inventory key [cs:0x257] == [cs:0x61], clear [cs:0x61], then check
+  // [0x897] == 0 (is_airborne).
+  if (state.dropped_item_timer != 0U) {
+    return false;
+  }
+  const bool triggered = state.input.inventory_pressed ||
+                         state.input.last_dos_scancode == kDosScancodeInventory;
+  if (!triggered) {
     return false;
   }
   state.input.inventory_pressed = false;
-
-  if (state.dropped_item_timer != 0U || state.player.is_airborne ||
-      state.player.is_swimming || state.player.is_hover_active ||
-      state.ui.modal_active) {
+  if (state.input.last_dos_scancode == kDosScancodeInventory ||
+      state.input.last_dos_scancode == 0x22U) {
+    state.input.last_dos_scancode = 0U;
+  }
+  if (state.player.is_airborne) {
     return false;
   }
 
@@ -767,32 +813,41 @@ bool try_open_inventory_bar(RuntimeState &state) {
   state.input.left_pressed = false;
   state.input.right_pressed = false;
   state.input.fire_pressed = false;
+  state.input.last_dos_scancode = 0U;
   return true;
 }
 
 void step_inventory_bar(RuntimeState &state) {
+  // 1000:46E6..486F: selector exits only on bound inventory scancode (not ESC)
+  // or drop via fire.
   if (!state.ui.inventory_bar_active) {
     return;
   }
 
+  if (state.input.left_pressed) {
+    state.input.left_pressed = false;
+    if (state.ui.inventory_cursor > 0U) {
+      --state.ui.inventory_cursor;
+    }
+    return;
+  }
+  if (state.input.right_pressed) {
+    state.input.right_pressed = false;
+    if (state.ui.inventory_cursor + 1U < kInventorySlotCount) {
+      ++state.ui.inventory_cursor;
+    }
+    return;
+  }
+  if (state.input.fire_pressed) {
+    drop_inventory_slot(state, state.ui.inventory_cursor);
+    return;
+  }
   if (state.input.inventory_pressed ||
-      state.input.last_dos_scancode == kDosScancodeEsc) {
+      state.input.last_dos_scancode == kDosScancodeInventory) {
     state.ui.inventory_bar_active = false;
     state.input.inventory_pressed = false;
     state.input.last_dos_scancode = 0U;
     return;
-  }
-
-  if (state.input.left_pressed && state.ui.inventory_cursor > 0U) {
-    --state.ui.inventory_cursor;
-  }
-  if (state.input.right_pressed &&
-      state.ui.inventory_cursor + 1U < kInventorySlotCount) {
-    ++state.ui.inventory_cursor;
-  }
-
-  if (state.input.fire_pressed) {
-    drop_inventory_slot(state, state.ui.inventory_cursor);
   }
 }
 

@@ -18,6 +18,7 @@
 
 #include "comic2/audio.hpp"
 #include "comic2/bootstrap.hpp"
+#include "comic2/collectibles.hpp"
 #include "comic2/default_handlers.hpp"
 #include "comic2/dispatcher.hpp"
 #include "comic2/entity_runtime.hpp"
@@ -2325,7 +2326,11 @@ void test_gate_15a_savegame_roundtrip() {
   state.player.boots_equipped = true;
   state.player.lantern_equipped = true;
   state.player.wand_equipped = true;
-  state.player.key_count = 5;
+  for (std::size_t key_rec : {38U, 91U, 93U, 100U, 111U}) {
+    expect(comic2::grant_world_collectible_to_inventory(state, key_rec),
+           "Gate 15-A: granting key record must succeed");
+  }
+  state.clock_placed = true;
   state.player.score = 9876;
   state.player.gems = 42;
   state.current_level = 2;
@@ -2348,6 +2353,8 @@ void test_gate_15a_savegame_roundtrip() {
          "Gate 15-A: restored equipment flags must remain active");
   expect(loaded_mutated.player.key_count == 5,
          "Gate 15-A: restored keys count must match mutated count");
+  expect(loaded_mutated.clock_placed,
+         "Gate 15-A: restored clock_placed must match mutated flag");
   expect(loaded_mutated.player.score == 9876,
          "Gate 15-A: restored score must match mutated score");
   expect(loaded_mutated.player.gems == 42,

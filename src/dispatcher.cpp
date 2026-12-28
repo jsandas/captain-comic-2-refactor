@@ -180,6 +180,7 @@ DispatchResult GameDispatcher::run_tick(RuntimeState &state) const {
     try_open_inventory_bar(state);
     update_room_collectibles(state);
     step_dropped_item_cooldown(state);
+    step_crystal_shatter_and_screen_shake(state);
     update_entity_behaviors(state);
     apply_entity_combat(state);
 

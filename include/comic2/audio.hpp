@@ -42,6 +42,7 @@ enum class AudioEvent {
   InventoryFull,
   SpecialRoomItem,
   SpecialEvent,
+  CrystalShatter,
 };
 
 const char *to_string(AudioEvent event) noexcept;

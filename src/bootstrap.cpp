@@ -1295,6 +1295,32 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
           gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
         }
       }
+      // Render 7-frame Stage 14 crystal shatter effect (1000:401B..406E) over
+      // the 16x32 footprint at (item.x, item.y - 0x10).
+      if (state.crystal_shatter_effect.active &&
+          state.crystal_shatter_effect.frame < 7U) {
+        const std::size_t idx =
+            static_cast<std::size_t>(state.crystal_shatter_effect.frame % 3U) +
+            3U;
+        const auto &sprite = puffs[idx];
+        const std::int32_t sx =
+            state.crystal_shatter_effect.x - state.camera_x + vp_x;
+        const std::int32_t sy_top =
+            state.crystal_shatter_effect.y - state.camera_y + vp_y;
+        const std::int32_t sy_bot = sy_top + 16;
+        if (is_sprite_in_viewport(
+                sx, sy_top, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy_top, sprite, vp);
+        }
+        if (is_sprite_in_viewport(
+                sx, sy_bot, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy_bot, sprite, vp);
+        }
+      }
     }
   }
 

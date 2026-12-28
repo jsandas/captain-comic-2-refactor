@@ -1410,8 +1410,7 @@ void hud_render_overlay(EgaPlanarSurface &surface, const RuntimeState &state) {
           drawn_pinwheel = true;
         } else if (rec_idx == 73U && spr_off == 0xB094U) {
           drawn_boots = true;
-        } else if ((rec_idx == 73U && spr_off == 0xA142U) ||
-                   (rec_idx == 171U && spr_off == 0xA1E8U)) {
+        } else if (rec_idx == 171U && spr_off == 0xA1E8U) {
           drawn_lantern = true;
         } else {
           const auto key_it = std::find_if(
@@ -1575,40 +1574,23 @@ std::size_t active_player_award_slot(const RuntimeState &state) {
 
 std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
   // Exact 1000:63AE..6474 medal/award count calculation.
-  // Reads the persistent 250-record CS:0x0AF0 table from
-  // savegame_mapped_objects_raw (falling back to mapped_objects only when raw
-  // bytes are unavailable and the full 250-record table is populated). Each
-  // 12-byte record has sprite_word at +0x08 (MappedObject12::world_x) and
-  // flags_word at +0x0A (MappedObject12::world_y).
+  // Reads the canonical persistent 250-record CS:0x0AF0 table in
+  // state.world_items (falling back to default_world_collectibles() only when
+  // world_items is completely zero-initialized so uninitialized structs never
+  // falsely award 15 medals).
   std::uint16_t count = static_cast<std::uint16_t>(state.player.firepower);
-  const bool use_raw =
-      state.savegame_mapped_objects_raw.size() >= kDosMappedObjectsBytes;
-  const bool use_vec =
-      !use_raw && state.mapped_objects.size() >= kDosMappedObjectsCount;
-
-  auto read_rec_u16 = [&](std::size_t rec_idx,
-                          std::size_t field_off) -> std::uint16_t {
-    if (use_raw) {
-      const std::size_t off = rec_idx * 12U + field_off;
-      return static_cast<std::uint16_t>(
-          state.savegame_mapped_objects_raw[off] |
-          (static_cast<std::uint16_t>(
-               state.savegame_mapped_objects_raw[off + 1U])
-           << 8U));
-    }
-    if (use_vec) {
-      return (field_off == 8U) ? state.mapped_objects[rec_idx].world_x
-                               : state.mapped_objects[rec_idx].world_y;
-    }
-    if (rec_idx < state.world_items.size()) {
-      return (field_off == 8U) ? state.world_items[rec_idx].sprite_offset
-                               : state.world_items[rec_idx].flags;
-    }
-    return 0xFFFFU;
-  };
+  const bool all_zero_world =
+      std::all_of(state.world_items.begin(), state.world_items.end(),
+                  [](const CollectibleItem12 &rec) {
+                    return rec.level == 0U && rec.room == 0U && rec.x == 0 &&
+                           rec.y == 0 && rec.sprite_offset == 0U &&
+                           rec.flags == 0U;
+                  });
+  const auto &items =
+      all_zero_world ? default_world_collectibles() : state.world_items;
 
   auto is_rec_collected = [&](std::size_t rec_idx) -> bool {
-    return (read_rec_u16(rec_idx, 10U) & 0x0F00U) == 0U;
+    return (items[rec_idx].flags & 0x0F00U) == 0U;
   };
 
   constexpr std::array<std::size_t, 15> kMedalRecordIndices = {
@@ -1633,8 +1615,8 @@ std::uint16_t compute_dos_medal_count(const RuntimeState &state) {
       ++count;
     }
   }
-  if ((read_rec_u16(73U, 10U) & 0x0F00U) == 0U &&
-      read_rec_u16(73U, 8U) == 0xB094U) {
+  if ((items[73U].flags & 0x0F00U) == 0U &&
+      items[73U].sprite_offset == 0xB094U) {
     ++count; // 0x0E5C: Jumping Boots (transformed from 0xA142 -> 0xB094)
   }
   if (state.player.jetpack_equipped) {
@@ -2812,11 +2794,7 @@ bool transition_game_lifecycle(RuntimeState &state,
     // 1000:64c0: active_player_slot is 1-based (GAME.001..005 -> slots 0..4).
     state.ui.save_option_index = 0U;
     const std::size_t award_slot = active_player_award_slot(state);
-    const std::uint16_t earned_awards = static_cast<std::uint16_t>(
-        1U + (state.player.boots_equipped ? 1U : 0U) +
-        (state.player.lantern_equipped ? 1U : 0U) +
-        (state.player.corkscrew_equipped ? 1U : 0U) +
-        (state.player.wand_equipped ? 1U : 0U) + state.current_level);
+    const std::uint16_t earned_awards = compute_dos_medal_count(state);
     if (!state.dos_config.player_names[award_slot].empty() &&
         earned_awards > state.dos_config.player_awards[award_slot]) {
       state.dos_config.player_awards[award_slot] = earned_awards;
@@ -3274,8 +3252,8 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       // the ESC check at 1000:2714, while door/room transitions (1000:20FE,
       // 1000:3C13) run outside game_main_loop.
       const bool can_pause =
-          !state.ui.npc_dialog_active && !state.door_animation.active() &&
-          !state.transition_state.active &&
+          !state.ui.npc_dialog_active && !state.ui.inventory_bar_active &&
+          !state.door_animation.active() && !state.transition_state.active &&
           state.player.death_freeze_ticks == 0U && !state.ui.modal_active;
       const bool esc_pressed =
           (input.last_dos_scancode == 0x01U) ||

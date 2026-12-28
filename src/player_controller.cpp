@@ -1137,19 +1137,10 @@ void step_pickaxe_action_lock(RuntimeState &state) {
         continue;
       }
 
-      if (obj.descriptor_ptr == 0xAFEEU && state.story_script_progress >= 5U) {
-        obj.room_x = 0xFFFEU;
-        obj.state_flags |= 0x8000U;
-        player.pickaxe_action_active = false;
-        player.animation_state =
-            static_cast<std::uint8_t>(PlayerAnimationState::Idle);
-        ++player.pickaxe_crystal_count;
-        queue_audio_event(state, AudioEvent::EnemyDefeat);
-        if (player.pickaxe_crystal_count >= 6U) {
-          state.boss_victory = true;
-          state.level_complete = true;
-          state.ui.level_complete_modal = true;
-        }
+      if (obj.descriptor_ptr == 0xAFEEU && is_crystal_shatter_unlocked(state)) {
+        obj.room_x = kCollectibleLevelDestroyed;
+        obj.state_flags |= kCollectibleHiddenFlag;
+        trigger_crystal_shatter(state, tx, ty);
         return;
       }
 
@@ -1182,13 +1173,6 @@ void update_transient_tile_effects(RuntimeState &state) {
       if (slot.type == 1U && has_valid_room_grid(state.room_grid)) {
         set_tile_at_pixels(state.room_grid, slot.x, slot.y,
                            slot.replacement_tile);
-        // 1000:31D7..31DF: breaking a solid tile into an open tile
-        // (replacement > wall_threshold [DS:0x0292]) reveals any hidden
-        // collectible item at that tile position (1000:4579).
-        if (static_cast<std::int16_t>(slot.replacement_tile) >
-            effective_wall_threshold(state, TileCollisionConfig{})) {
-          reveal_room_collectibles_at(state, slot.x, slot.y);
-        }
       }
       slot = TransientTileEffect{};
     }

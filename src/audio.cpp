@@ -928,6 +928,8 @@ std::uint16_t get_sound_offset_for_event(AudioEvent event) {
     return kSoundOffsetSpecialRoomItem;
   case AudioEvent::SpecialEvent:
     return kSoundOffsetSpecialEvent;
+  case AudioEvent::CrystalShatter:
+    return kSoundOffsetStackedSpriteRise;
   }
   return kSoundOffsetLevelWave;
 }
@@ -1282,6 +1284,8 @@ const char *to_string(AudioEvent event) noexcept {
     return "SpecialRoomItem";
   case AudioEvent::SpecialEvent:
     return "SpecialEvent";
+  case AudioEvent::CrystalShatter:
+    return "CrystalShatter";
   }
   return "Unknown";
 }

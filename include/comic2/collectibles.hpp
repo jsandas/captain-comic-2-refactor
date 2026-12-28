@@ -45,8 +45,9 @@ void build_room_collectibles(RuntimeState &state);
 void reveal_room_collectibles_at(RuntimeState &state, std::int16_t x,
                                  std::int16_t y);
 
-// Flip negative Y coordinates to positive magnitudes so boss reward crystals
-// become visible and collectible after boss defeat (1000:48D4..48EC).
+// Flip negative Y coordinates to positive magnitudes in active room_items
+// (DS:0x0700) so boss reward crystals become visible and collectible after boss
+// defeat (1000:48D4..48EC). Never mutates persistent world_items (CS:0x0AF0).
 void unhide_boss_room_collectibles(RuntimeState &state);
 
 // Additively synchronize equipment and key flags for world_items records that
@@ -64,6 +65,18 @@ bool grant_world_collectible_to_inventory(
 // Per-tick collectible overlap detection and pickup handler dispatch
 // (1000:437B..451B, jump table CS:0x4367 handlers 0x00..0x09).
 void update_room_collectibles(RuntimeState &state);
+
+// Signed DOS 1000:350F..3514 check: story_script_progress (DS:0x0220) >= 5.
+bool is_crystal_shatter_unlocked(const RuntimeState &state) noexcept;
+
+// Execute the DOS 1000:3591..35DB / 1000:401B / 1000:409C Stage 14 crystal
+// shatter sequence (FX at (item_x, item_y - 0x10), sound 0x9894, animation/lock
+// reset, screen shake timer 0x14, crystal count increment, 6-crystal victory).
+void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
+                             std::int16_t item_y);
+
+// Advance the 7-frame crystal shatter effect and DS:0x093B +/-2px screen shake.
+void step_crystal_shatter_and_screen_shake(RuntimeState &state);
 
 // Attempt Mode 3 Wand transformation (or Stage 14 crystal shatter) on a visible
 // room_items entry at (tx, ty), mirroring 1000:34C6..35CF. Returns true if a

@@ -46,13 +46,6 @@ bool try_apply_tile_trigger(RuntimeState &state, const TileTriggerRange &range,
   // idempotent.
   set_tile_at_pixels(state.room_grid, aligned_x, aligned_y, *replacement);
 
-  // 1000:31D7..31DF: breaking a solid tile into an open tile
-  // (replacement > wall_threshold [DS:0x0292]) reveals any hidden collectible
-  // item at that tile position (1000:4579).
-  if (*replacement > effective_wall_threshold(state, TileCollisionConfig{})) {
-    reveal_room_collectibles_at(state, aligned_x, aligned_y);
-  }
-
   if (allocate_transient_tile_effect(state, /*type=*/1U, *replacement,
                                      aligned_x, aligned_y)) {
     queue_audio_event(state, AudioEvent::TransientBreak);
@@ -90,6 +83,14 @@ bool allocate_transient_tile_effect(RuntimeState &state, std::uint8_t type,
     free_it->frame = 0U;
     free_it->x = x;
     free_it->y = y;
+    // 1000:31D7..31DF: breaking a solid tile into an open tile
+    // (replacement > wall_threshold [DS:0x0292]) immediately reveals any hidden
+    // collectible item at that tile position (1000:4579).
+    if (type == 1U &&
+        static_cast<std::int16_t>(replacement_tile) >
+            effective_wall_threshold(state, TileCollisionConfig{})) {
+      reveal_room_collectibles_at(state, x, y);
+    }
     return true;
   }
   return false;

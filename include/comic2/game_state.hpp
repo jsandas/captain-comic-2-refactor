@@ -165,6 +165,15 @@ struct TransientTileEffect {
   bool operator==(const TransientTileEffect &) const = default;
 };
 
+struct CrystalShatterEffect {
+  bool active = false;
+  std::uint8_t frame = 0; // 0..6 (7 frames, DOS 1000:401B..406E)
+  std::int16_t x = 0;
+  std::int16_t y = 0; // item.y - 0x10
+
+  bool operator==(const CrystalShatterEffect &) const = default;
+};
+
 struct PlayerState {
   std::int16_t x = 0;     // ds:0x06c6
   std::int16_t y = 0;     // ds:0x06c8
@@ -510,6 +519,8 @@ struct RuntimeState {
   std::uint8_t dropped_item_timer = 0;              // DS:0x08A8 (20 ticks)
   std::int16_t dropped_item_x = 0;                  // DS:0x08A9
   std::uint16_t dropped_item_room_slot = 0xFFFFU;   // DS:0x08AB
+  CrystalShatterEffect crystal_shatter_effect{};    // 1000:401B 7-frame FX
+  std::uint8_t screen_shake_ticks = 0;              // DS:0x093B (0x14 shatter)
   std::array<std::uint8_t, 15> stage_boss_alive = {
       1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}; // ds:0x0229..0x0237
   std::uint8_t current_room_boss_alive = 1;         // ds:0x9A23
