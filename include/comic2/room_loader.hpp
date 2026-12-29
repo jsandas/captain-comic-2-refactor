@@ -126,4 +126,13 @@ bool load_room_tilemap_from_asset_root(RuntimeState &state,
 void init_room_vehicles(RuntimeState &state);
 void init_room_entry_mounted_vehicles(RuntimeState &state);
 
+// DOS spr_animate_player (1000:227B..2320) and spr_set_player_frame
+// (1000:2323..233E): synchronous room reload, full transient/player reset
+// (preserving facing_right [0x218] and is_swimming [0x219]), fuel floor 25,
+// 12-tick shield refill, camera clamp, and monster slot rebuild.
+void execute_dos_room_spawn_reset(RuntimeState &state, std::uint16_t level,
+                                  std::uint16_t room, std::int16_t spawn_x,
+                                  std::int16_t spawn_y,
+                                  bool force_level_reload = false);
+
 } // namespace comic2

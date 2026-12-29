@@ -14,6 +14,7 @@
 #include "comic2/game_state.hpp"
 #include "comic2/player_controller.hpp"
 #include "comic2/resource_loader.hpp"
+#include "comic2/room_loader.hpp"
 #include "comic2/tile_collision.hpp"
 
 namespace comic2 {
@@ -692,6 +693,38 @@ bool is_crystal_shatter_unlocked(const RuntimeState &state) noexcept {
   return static_cast<std::int8_t>(state.story_script_progress) >= 5;
 }
 
+bool update_level5_crystal_progression(RuntimeState &state,
+                                       std::uint16_t level_id) {
+  // DOS 1000:1BFB..1C62 (check_word_is_ffff_or_0005 /
+  // update_level5_memory_signature). Only the gameplay crystal check is ported;
+  // the BIOS checksum copy-protection branch (1000:1C63..1CFD) is omitted.
+  if (level_id != 5U) {
+    return false;
+  }
+  constexpr std::array<std::size_t, 6> kCrystalRecordIndices = {
+      123U, // CS:0x10B4
+      148U, // CS:0x11E0
+      164U, // CS:0x12A0
+      175U, // CS:0x1324
+      214U, // CS:0x14F8
+      222U, // CS:0x1558
+  };
+  const bool all_crystals_ready = std::all_of(
+      kCrystalRecordIndices.begin(), kCrystalRecordIndices.end(),
+      [&](std::size_t idx) {
+        const std::uint16_t rec_level = state.world_items[idx].level;
+        return rec_level == kCollectibleLevelCollected || rec_level == 5U;
+      });
+  if (!all_crystals_ready) {
+    return false;
+  }
+  if (static_cast<std::int8_t>(state.story_script_progress) < 5) {
+    state.story_script_progress = 5U; // DS:0x0220 = 5; CS:0x93DD = 0xFFFF
+    return true;
+  }
+  return false;
+}
+
 void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
                              std::int16_t item_y) {
   // 1000:35AB..35DB, 1000:401B..406E, 1000:409C.
@@ -709,11 +742,15 @@ void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
   state.screen_shake_ticks = 0x14U; // DS:0x093B = 0x14
   ++state.player.pickaxe_crystal_count;
   if (state.player.pickaxe_crystal_count >= 6U) {
-    state.boss_victory = true;
-    state.level_complete = true;
-    state.ui.level_complete_modal = true;
-    state.progression.flags =
-        static_cast<std::uint8_t>(state.progression.flags | 0x80U);
+    // 1000:35CD..35D8 -> 1000:409C: launch the rising beam finale cutscene
+    // leading to playable Level 0 Room 7 (story_script_progress = 6).
+    state.finale_cutscene = FinaleCutsceneState{
+        .active = true,
+        .phase = 0U,
+        .frame = 0U,
+        .beam_y_offset = 0xC0,
+        .x_jitter = 0,
+    };
   }
 }
 
@@ -723,6 +760,9 @@ void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
     if (state.crystal_shatter_effect.frame >= 7U) {
       state.crystal_shatter_effect = CrystalShatterEffect{};
     }
+    // DOS 1000:35B7..35C4: DS:0x093B = 0x14 is set and decremented only after
+    // the blocking 7-frame shatter loop finishes.
+    return;
   }
   if (state.screen_shake_ticks == 0U) {
     return;
@@ -738,6 +778,78 @@ void step_crystal_shatter_and_screen_shake(RuntimeState &state) {
     state.camera_y += 2;
   } else if (state.camera_y >= 2) {
     state.camera_y -= 2;
+  }
+}
+
+void step_finale_cutscene(RuntimeState &state) {
+  // DOS 1000:4073..4205: blocking 6-crystal rising beam finale cutscene.
+  // Note on misleading heuristic ASM names:
+  // - spr_render_explosion (1000:3DFB) draws Comic's standing sprite
+  //   (0x4882 right / 0x4860 left), NOT an explosion.
+  // - snd_play_jump (1000:3DB6) draws collectibles (1000:437B) + flips page +
+  //   delays 1 tick, NOT a jump sound.
+  if (!state.finale_cutscene.active) {
+    return;
+  }
+  if (state.crystal_shatter_effect.active) {
+    ++state.crystal_shatter_effect.frame;
+    if (state.crystal_shatter_effect.frame < 7U) {
+      return;
+    }
+    state.crystal_shatter_effect = CrystalShatterEffect{};
+  }
+
+  state.player.animation_state =
+      static_cast<std::uint8_t>(PlayerAnimationState::Idle);
+  auto &fc = state.finale_cutscene;
+  if (fc.started) {
+    if (fc.phase == 0U) {
+      // 1000:40B1..415E: 50-frame rising beam curtain.
+      fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+      ++fc.frame;
+      if (fc.frame >= 50U) {
+        fc.phase = 1U;
+        fc.beam_y_offset = 0x50;
+        fc.frame = 0U;
+      }
+    } else if (fc.phase == 1U) {
+      // 1000:415F..41A0: single beam rising under Comic (0x50 down to -8).
+      // DOS preserves fc.frame parity into phase 2 (1000:41A1).
+      fc.beam_y_offset = static_cast<std::int16_t>(fc.beam_y_offset - 8);
+      ++fc.frame;
+      if (fc.beam_y_offset <= -8) {
+        fc.phase = 2U;
+      }
+    } else {
+      // 1000:41A1..4201: lift Comic off top of screen then warp to L0 R7.
+      ++fc.frame;
+      state.player.y = static_cast<std::int16_t>(state.player.y - 8);
+      if (state.player.y <= -0x20) {
+        state.finale_cutscene = FinaleCutsceneState{};
+        state.story_script_progress = 6U; // DS:0x0220 = 6
+        execute_dos_room_spawn_reset(state, /*level=*/0U, /*room=*/7U,
+                                     /*spawn_x=*/0xA0, /*spawn_y=*/0x00,
+                                     /*force_level_reload=*/true);
+        return;
+      }
+    }
+  } else {
+    fc.started = true;
+  }
+
+  // 1000:4073..4094: +/-2px camera_y oscillation driven by frame parity.
+  const bool add_step = (fc.frame & 0x01U) == 0U;
+  const bool can_add =
+      add_step && (state.room_grid.tile_h == 0U ||
+                   state.camera_y + 2 + 0xA0 <=
+                       static_cast<std::int32_t>(state.room_grid.tile_h) * 16);
+  if (can_add) {
+    state.camera_y += 2;
+  } else if (state.camera_y >= 2) {
+    state.camera_y -= 2;
+  }
+  if (fc.phase == 0U && (fc.frame & 0x01U) == 0U) {
+    fc.x_jitter = static_cast<std::int16_t>(fc.x_jitter ^ 4);
   }
 }
 

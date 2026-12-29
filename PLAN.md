@@ -1896,3 +1896,10 @@ Allowed files:
 Validation:
 - cmake --build build && ctest --test-dir build --output-on-failure
 ```
+
+---
+
+## Documented Host-API Deviations
+
+- **`savegame_read_snapshot` invalid magic (`DS:0x0227 != 0x0150`)**: DOS (`1000:639F..63AA` -> `1000:0202..0212`) jumps to `sys_fatal_error`, prints an error message, and terminates to DOS. The C++ library parser intentionally returns `false` instead so callers/tests can handle corrupted save files without terminating the host process.
+

@@ -18,6 +18,7 @@
 #include "comic2/input_handler.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/oracle.hpp"
+#include "comic2/player_controller.hpp"
 #include "comic2/resource_loader.hpp"
 #include "comic2/ui.hpp"
 
@@ -68,6 +69,39 @@ bool has_valid_player_sprite_sheet(const RuntimeState &state) {
 
 std::size_t mapped_player_sprite_frame_index(const RuntimeState &state) {
   return comic_facing_base(state) + comic_pose_index(state);
+}
+
+bool draw_level_sprite_by_byte_offset(
+    EgaPlanarSurface &frame, const RuntimeState &state,
+    std::uint16_t byte_offset, std::int32_t world_x, std::int32_t world_y,
+    std::int32_t x_offset, std::int32_t y_offset) {
+  if (state.level_sprite_offsets.empty() || state.level_sprites.empty()) {
+    return false;
+  }
+  const auto it = std::find(state.level_sprite_offsets.begin(),
+                            state.level_sprite_offsets.end(), byte_offset);
+  if (it == state.level_sprite_offsets.end()) {
+    return false;
+  }
+  const std::size_t idx = static_cast<std::size_t>(
+      std::distance(state.level_sprite_offsets.begin(), it));
+  if (idx >= state.level_sprites.size()) {
+    return false;
+  }
+  const auto &sprite = state.level_sprites[idx];
+  if (sprite.width_pixels == 0U || sprite.height_rows == 0U) {
+    return false;
+  }
+  const auto vp = resolve_playfield_viewport(state, frame);
+  const std::int32_t sx = world_x - state.camera_x + x_offset;
+  const std::int32_t sy = world_y - state.camera_y + y_offset;
+  if (is_sprite_in_viewport(sx, sy,
+                            static_cast<std::int32_t>(sprite.width_pixels),
+                            static_cast<std::int32_t>(sprite.height_rows), vp.x,
+                            vp.y, vp.w, vp.h)) {
+    gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
+  }
+  return true;
 }
 
 bool draw_level_sprite_record(EgaPlanarSurface &frame,
@@ -131,6 +165,10 @@ bool is_player_hidden_for_door_animation(const DoorAnimationState &anim) {
     return anim.tick < 2U;
   case DoorAnimationPhase::WaterfallEnter:
     return true;
+  case DoorAnimationPhase::TeleportBeamOut:
+    return anim.tick >= 10U;
+  case DoorAnimationPhase::TeleportBeamIn:
+    return true;
   case DoorAnimationPhase::None:
     return false;
   }
@@ -147,6 +185,11 @@ std::size_t select_player_sprite_frame(const RuntimeState &state) {
 }
 
 bool should_render_player_sprite(const RuntimeState &state) {
+  // DOS 1000:3DFB draws Comic's standing sprite unconditionally during crystal
+  // shatter and finale cutscene frames.
+  if (state.crystal_shatter_effect.active || state.finale_cutscene.active) {
+    return true;
+  }
   if (is_player_hidden_for_door_animation(state.door_animation)) {
     return false;
   }
@@ -1123,6 +1166,12 @@ std::size_t estimate_runtime_state_bytes(const RuntimeState &state) {
 }
 
 void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
+  if (state.ui.teleporter_panel_active) {
+    render_teleporter_panel(frame, state);
+    render_debug_overlay(frame, state);
+    return;
+  }
+
   const bool has_room_grid = has_room_grid_data(state);
   bool used_bezel_background = false;
   bool used_level_tileset_background = false;
@@ -1205,9 +1254,11 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
   //   tick 1: hide Comic before checkpoint respawn.
   if (should_render_player_sprite(state)) {
     if (state.player.death_freeze_ticks > 1U) {
+      const bool use_horiz_demat =
+          state.player.is_swimming || state.minecart.state == 2U;
       const auto &demat_sprites =
-          state.player.is_swimming ? get_embedded_dematerialize_swim_sprites()
-                                   : get_embedded_dematerialize_stand_sprites();
+          use_horiz_demat ? get_embedded_dematerialize_swim_sprites()
+                          : get_embedded_dematerialize_stand_sprites();
       if (!demat_sprites.empty()) {
         const std::size_t frame_idx =
             (state.player.death_freeze_ticks <= 9U
@@ -1228,7 +1279,36 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
       }
     } else if (state.player.death_freeze_ticks == 0U) {
       bool drew_player = false;
-      if (has_valid_player_sprite_sheet(state)) {
+      if (state.carrier.state > 1U) {
+        // Mounted Stage 2 carrier (1000:27F7..2837, FR002.2 offsets).
+        std::uint16_t off = 0x0C9EU;
+        std::int32_t dy = 6;
+        if (state.carrier.phase == 2U) {
+          off = 0x0A18U;
+          dy = 0;
+        } else if (state.carrier.phase == 1U) {
+          off = 0x0792U;
+          dy = 6;
+        }
+        drew_player =
+            draw_level_sprite_by_byte_offset(frame, state, off, state.carrier.x,
+                                             state.carrier.y + dy, vp_x, vp_y);
+      } else if (state.minecart.state > 1U) {
+        // Mounted Stage 9 minecart (1000:2838..2873, FR009.2 offsets).
+        std::uint16_t off = 0x0286U;
+        std::int32_t dy = 0;
+        if (state.minecart.vel_y_dir > 0) {
+          off = 0x0792U;
+          dy = 3;
+        } else if (state.minecart.vel_y_dir < 0) {
+          off = 0x050CU;
+          dy = 3;
+        }
+        drew_player = draw_level_sprite_by_byte_offset(
+            frame, state, off, state.minecart.x, state.minecart.y + dy, vp_x,
+            vp_y);
+      }
+      if (!drew_player && has_valid_player_sprite_sheet(state)) {
         const std::size_t sprite_index = select_player_sprite_frame(state);
         drew_player =
             draw_level_sprite_record(frame, state, sprite_index, vp_x, vp_y);
@@ -1271,6 +1351,30 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
         }
       }
     }
+    // Authentic DOS TeleportBeamOut (1000:3EC4..3EF7, frames 0..8 on ticks
+    // 10..18) and TeleportBeamIn (1000:3E5B..3E8E, frames 8..0 on ticks
+    // 15..23).
+    if ((door_anim.phase == DoorAnimationPhase::TeleportBeamOut &&
+         door_anim.tick >= 10U && door_anim.tick <= 18U) ||
+        (door_anim.phase == DoorAnimationPhase::TeleportBeamIn &&
+         door_anim.tick >= 15U && door_anim.tick <= 23U)) {
+      const auto &beam_sprites = get_embedded_teleport_beam_sprites();
+      if (beam_sprites.size() >= 9U) {
+        const std::size_t beam_idx =
+            (door_anim.phase == DoorAnimationPhase::TeleportBeamOut)
+                ? static_cast<std::size_t>(door_anim.tick - 10U)
+                : static_cast<std::size_t>(8U - (door_anim.tick - 15U));
+        const auto &sprite = beam_sprites[beam_idx];
+        const std::int32_t sx = state.player.x - state.camera_x + vp_x;
+        const std::int32_t sy = state.player.y - state.camera_y + vp_y;
+        if (is_sprite_in_viewport(
+                sx, sy, static_cast<std::int32_t>(sprite.width_pixels),
+                static_cast<std::int32_t>(sprite.height_rows), vp.x, vp.y, vp.w,
+                vp.h)) {
+          gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
+        }
+      }
+    }
   }
 
   // Render authentic 16x16 explosion/transient puff sprites (types 1..3,
@@ -1295,10 +1399,22 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
           gfx_blit_masked_sprite(frame, sx, sy, sprite, vp);
         }
       }
-      // Render 7-frame Stage 14 crystal shatter effect (1000:401B..406E) over
-      // the 16x32 footprint at (item.x, item.y - 0x10).
-      if (state.crystal_shatter_effect.active &&
-          state.crystal_shatter_effect.frame < 7U) {
+    }
+  }
+
+  // Render 7-frame Stage 14 crystal shatter effect (1000:401B..406E) over
+  // the 16x32 footprint at (item.x, item.y - 0x10). Prefer authentic FR005.2
+  // sprite frames at 0x0A3C + frame * 0x0146; fall back to puffs when absent.
+  if (state.crystal_shatter_effect.active &&
+      state.crystal_shatter_effect.frame < 7U) {
+    const std::uint16_t shatter_off = static_cast<std::uint16_t>(
+        0x0A3CU + state.crystal_shatter_effect.frame * 0x0146U);
+    if (!draw_level_sprite_by_byte_offset(
+            frame, state, shatter_off, state.crystal_shatter_effect.x,
+            state.crystal_shatter_effect.y, vp_x, vp_y)) {
+      const auto &puffs = get_embedded_explosion_puff_sprites();
+      if (puffs.size() >= 9U) {
+        const auto vp = resolve_playfield_viewport(state, frame);
         const std::size_t idx =
             static_cast<std::size_t>(state.crystal_shatter_effect.frame % 3U) +
             3U;
@@ -1321,6 +1437,54 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
           gfx_blit_masked_sprite(frame, sx, sy_bot, sprite, vp);
         }
       }
+    }
+  }
+
+  // Render authentic 6-crystal rising beam finale cutscene (1000:40C5..41D5)
+  // using FR005.2 @ 0x08F6 (16x32).
+  if (state.finale_cutscene.active && !state.crystal_shatter_effect.active) {
+    const auto &fc = state.finale_cutscene;
+    constexpr std::uint16_t kFinaleBeamSpriteOffset = 0x08F6U;
+    if (fc.phase == 0U) {
+      struct BeamOffset {
+        std::int16_t dx;
+        std::int16_t dy;
+      };
+      // DS:0x9718 table (9 entries).
+      static constexpr std::array<BeamOffset, 9> kBeamTable = {{
+          {32, 0},
+          {96, 8},
+          {-48, 16},
+          {64, 24},
+          {-80, 32},
+          {16, 40},
+          {80, 48},
+          {-16, 56},
+          {-64, 64},
+      }};
+      std::int16_t jitter = fc.x_jitter;
+      for (const auto &entry : kBeamTable) {
+        jitter = static_cast<std::int16_t>(jitter ^ 4);
+        draw_level_sprite_by_byte_offset(
+            frame, state, kFinaleBeamSpriteOffset,
+            state.player.x + entry.dx - jitter,
+            state.player.y + entry.dy + fc.beam_y_offset, vp_x, vp_y);
+      }
+      for (const auto &entry : kBeamTable) {
+        jitter = static_cast<std::int16_t>(jitter ^ 4);
+        draw_level_sprite_by_byte_offset(
+            frame, state, kFinaleBeamSpriteOffset,
+            state.player.x + entry.dx - jitter,
+            state.player.y + entry.dy + fc.beam_y_offset - 0x60, vp_x, vp_y);
+      }
+    } else if (fc.phase == 1U) {
+      draw_level_sprite_by_byte_offset(
+          frame, state, kFinaleBeamSpriteOffset, state.player.x - 8,
+          state.player.y + fc.beam_y_offset, vp_x, vp_y);
+    } else {
+      draw_level_sprite_by_byte_offset(frame, state, kFinaleBeamSpriteOffset,
+                                       state.player.x - 8, state.player.y, vp_x,
+                                       vp_y);
     }
   }
 
@@ -1356,6 +1520,53 @@ void render_bootstrap_surface(EgaPlanarSurface &frame, RuntimeState &state) {
     if (!drew_overlay) {
       draw_player_marker(frame, state, vp_x, vp_y);
     }
+  }
+
+  // Unmounted Stage 2 carrier (1000:297F..2988 -> 1000:378E..385E, FR002.2):
+  // mirror vid_blit_planar_block visibility check and trigger respawn only on
+  // blit failure (AX == 0).
+  if (state.carrier.state == 1U) {
+    std::uint16_t off = 0x0000U;
+    std::int32_t dy = 6;
+    if (state.carrier.phase == 2U) {
+      off = 0x0286U;
+      dy = 0;
+    } else if (state.carrier.phase == 3U) {
+      off = 0x050CU;
+      dy = 6;
+    }
+    const auto vp = resolve_playfield_viewport(state, frame);
+    std::int32_t sprite_w = 32;
+    std::int32_t sprite_h = 32;
+    const auto it = std::find(state.level_sprite_offsets.begin(),
+                              state.level_sprite_offsets.end(), off);
+    if (it != state.level_sprite_offsets.end()) {
+      const std::size_t idx = static_cast<std::size_t>(
+          std::distance(state.level_sprite_offsets.begin(), it));
+      if (idx < state.level_sprites.size() &&
+          state.level_sprites[idx].width_pixels > 0U &&
+          state.level_sprites[idx].height_rows > 0U) {
+        sprite_w =
+            static_cast<std::int32_t>(state.level_sprites[idx].width_pixels);
+        sprite_h =
+            static_cast<std::int32_t>(state.level_sprites[idx].height_rows);
+      }
+    }
+    if (is_planar_block_visible_in_playfield(
+            state.carrier.x, state.carrier.y + dy, sprite_w, sprite_h,
+            state.camera_x, state.camera_y, vp.w, vp.h)) {
+      draw_level_sprite_by_byte_offset(frame, state, off, state.carrier.x,
+                                       state.carrier.y + dy, vp_x, vp_y);
+    } else {
+      respawn_stage2_carrier_if_offscreen(state);
+    }
+  }
+
+  // Unmounted / post-crash Stage 9 minecart (1000:2989..29A7, FR009.2).
+  if (state.minecart.state == 1U ||
+      (state.minecart.state > 1U && state.player.death_freeze_ticks != 0U)) {
+    draw_level_sprite_by_byte_offset(frame, state, 0x0000U, state.minecart.x,
+                                     state.minecart.y, vp_x, vp_y);
   }
 
   // Cavern Lantern & Darkness Mechanics (Phase 14 Slice 2 / Gate 14-B)

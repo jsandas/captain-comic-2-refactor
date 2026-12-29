@@ -913,6 +913,26 @@ void draw_runtime_projectile_sprites(EgaPlanarSurface &frame,
     gfx_rle_blit_masked_or_4plane(frame, static_cast<std::size_t>(clamped_x),
                                   static_cast<std::size_t>(clamped_y), sprite);
   }
+
+  // DOS 1000:5E38..5E4F: render wall-impact spark (SEG_STACK:0xA4D4).
+  // The `add AX, 8; add BX, 8` instructions at 1000:5E38..5E3B apply the
+  // (8, 8) bezel playfield offset (matching fireball rendering at
+  // 1000:5DDB..5DDE and vid_blit_planar_block at 1000:7DE7/7E2D), which is
+  // already supplied here via x_offset / y_offset.
+  if (fireball_sprites.size() >= 2U &&
+      is_valid_masked_sprite_record(fireball_sprites[1])) {
+    const auto &spark = fireball_sprites[1];
+    for (const auto &impact : state.projectile_impact_sparks) {
+      const std::int32_t sx = impact.x - state.camera_x + x_offset;
+      const std::int32_t sy = impact.y - state.camera_y + y_offset;
+      if (is_sprite_in_viewport(sx, sy,
+                                static_cast<std::int32_t>(spark.width_pixels),
+                                static_cast<std::int32_t>(spark.height_rows),
+                                vp_x, vp_y, vp_w, vp_h)) {
+        gfx_blit_masked_sprite(frame, sx, sy, spark, vp);
+      }
+    }
+  }
 }
 
 void load_ega_palette_table(
@@ -1134,6 +1154,19 @@ void apply_level_palette_script(
         static_cast<std::size_t>((reg & 0x07U) | ((reg & 0x10U) >> 1U));
     entries[channel.palette_index] = base[idx];
   }
+}
+
+void apply_teleporter_panel_palette_script(
+    std::array<std::array<std::uint8_t, 4>, 16> &entries, std::uint32_t ticks) {
+  // DOS cs:0x6634 palette cycling script for the Stage 5 R3 6-zone teleporter
+  // panel (1000:66B2..66DF): reg 3 = 0x00, reg 5 cycles {0x00, 0x07, 0x17,
+  // 0x07} holding 2 PIT ticks each, reg 13 = 0x00.
+  const auto base = make_default_ega_palette();
+  entries[3] = base[0];
+  entries[13] = base[0];
+  constexpr std::array<std::size_t, 4> kReg5Cycle = {0U, 7U, 15U, 7U};
+  const std::size_t step = (ticks / 2U) % kReg5Cycle.size();
+  entries[5] = base[kReg5Cycle[step]];
 }
 
 void update_room_lighting_palette(RuntimeState &state) {

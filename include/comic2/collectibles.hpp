@@ -69,14 +69,26 @@ void update_room_collectibles(RuntimeState &state);
 // Signed DOS 1000:350F..3514 check: story_script_progress (DS:0x0220) >= 5.
 bool is_crystal_shatter_unlocked(const RuntimeState &state) noexcept;
 
+// DOS 1000:1BFB..1C62 (check_word_is_ffff_or_0005 /
+// update_level5_memory_signature): when entering Level 5 with all 6 Power
+// Crystals collected or placed in Level 5, advance story_script_progress
+// (DS:0x0220) to 5 so Stage 5 R0 doorway #2 unlocks (CS:0x93DD = 0xFFFF) and
+// crystal shattering begins.
+bool update_level5_crystal_progression(RuntimeState &state,
+                                       std::uint16_t level_id);
+
 // Execute the DOS 1000:3591..35DB / 1000:401B / 1000:409C Stage 14 crystal
 // shatter sequence (FX at (item_x, item_y - 0x10), sound 0x9894, animation/lock
-// reset, screen shake timer 0x14, crystal count increment, 6-crystal victory).
+// reset, screen shake timer 0x14, crystal count increment, 6-crystal finale).
 void trigger_crystal_shatter(RuntimeState &state, std::int16_t item_x,
                              std::int16_t item_y);
 
 // Advance the 7-frame crystal shatter effect and DS:0x093B +/-2px screen shake.
 void step_crystal_shatter_and_screen_shake(RuntimeState &state);
+
+// Advance the blocking 6-crystal finale beam cutscene (1000:4073..4205) and
+// queue the Level 0 Room 7 epilogue transition with story_script_progress = 6.
+void step_finale_cutscene(RuntimeState &state);
 
 // Attempt Mode 3 Wand transformation (or Stage 14 crystal shatter) on a visible
 // room_items entry at (tx, ty), mirroring 1000:34C6..35CF. Returns true if a

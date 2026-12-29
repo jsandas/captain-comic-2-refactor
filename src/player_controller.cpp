@@ -864,13 +864,15 @@ bool try_enter_doorway(RuntimeState &state) {
     return false;
   }
 
-  // Stage 5 Room 3 save/stage-select pedestal (1000:24b5..24e7).
+  // Stage 5 Room 3 save/stage-select pedestal (1000:24b5..24e7 -> 1000:6668).
   if (state.current_level == 5U && state.current_room == 3U &&
       player.y == 0x70 && player.x >= 0x270 && player.x <= 0x2A0 &&
-      state.story_script_progress < 5U) {
-    state.ui.modal_active = true;
-    state.ui.modal_prompt = "Save / Select Stage";
+      static_cast<std::int8_t>(state.story_script_progress) < 5) {
+    state.ui.teleporter_panel_active = true;
+    state.selected_teleporter_world =
+        std::min<std::uint16_t>(state.selected_teleporter_world, 5U);
     state.input.up_pressed = false;
+    state.input.last_dos_scancode = 0U;
     return true;
   }
 
@@ -911,15 +913,40 @@ bool try_enter_doorway(RuntimeState &state) {
   state.input.up_pressed = false;
 
   if (door->target_level == 0xFFFFU) {
-    queue_audio_event(state, AudioEvent::TeleportBeamIn);
-    player.pedestal_suppress = true;
-    state.pending_room_transition = PendingRoomTransition{
-        .target_room = 3U,
-        .target_player_x = 0x28,
-        .target_level = std::uint16_t{5U},
-        .target_player_y = std::int16_t{0x60},
-        .play_level_start_audio = false,
-    };
+    // DOS 1000:2113..2155 -> 1000:21C0..21EF: run source door enter cue/anim
+    // first, then load (5,3) at (0x28,0x60) facing right and run the blocking
+    // 24-frame TeleportBeamIn sequence (0x9764) before setting [0x291]=1.
+    PendingRoomTransition pending{};
+    if (door->anim_type == 0U) {
+      queue_audio_event(state, AudioEvent::WaterfallDoor);
+      pending.has_source_door_anim = true;
+      pending.source_door_is_waterfall = true;
+      pending.source_door_x = door->x;
+      pending.source_door_y = door->y;
+    } else if (door->anim_type == 0xFFU) {
+      queue_audio_event(state, AudioEvent::LevelStart);
+    } else {
+      queue_audio_event(state, AudioEvent::DoorOpen);
+      pending.has_source_door_anim = true;
+      pending.source_door_is_waterfall = false;
+      pending.source_door_x = door->x;
+      pending.source_door_y = door->y;
+      pending.source_tile_tl = door->anim_type;
+      pending.source_tile_bl = door->anim_param;
+      pending.source_tile_tr =
+          static_cast<std::uint8_t>(door->anim_tiles & 0xFFU);
+      pending.source_tile_br =
+          static_cast<std::uint8_t>((door->anim_tiles >> 8U) & 0xFFU);
+    }
+    pending.target_room = 3U;
+    pending.target_player_x = 0x28;
+    pending.target_level = std::uint16_t{5U};
+    pending.target_player_y = std::int16_t{0x60};
+    pending.play_level_start_audio = false;
+    pending.has_arrival_teleport_beam_in = true;
+    pending.set_facing_right_on_arrival = true;
+    pending.set_pedestal_suppress_on_arrival = true;
+    state.pending_room_transition = pending;
     state.flags.level_transition_pending = true;
   } else if (door->target_level == 0xFFFEU) {
     // DOS 1000:2157 jumps straight to game_victory_sequence (level music
@@ -941,13 +968,13 @@ bool try_enter_doorway(RuntimeState &state) {
       queue_audio_event(state, AudioEvent::LevelStart);
     } else {
       queue_audio_event(state, AudioEvent::DoorOpen);
-      if (state.current_level == 11U && state.current_room == 7U &&
+      const bool is_time_machine_door =
+          state.current_level == 11U && state.current_room == 7U &&
           door->x == 656 && door->y == 96 && door->target_level == 12U &&
-          door->required_item_ptr == 0x027BU) {
-        // DOS 1000:2124..2138 (SI == 0xB8A4): play TeleportWave (DS:0x9834 via
-        // 1000:3f0a snd_play_level_music). Gating entry on DS:0x0221 == 1 is
-        // deferred until item placement (1000:479a) is implemented so Level 11
-        // -> Level 12 does not soft-lock.
+          door->required_item_ptr == 0x027BU;
+      if (is_time_machine_door && state.clock_placed) {
+        // DOS 1000:2124..2138 (SI == 0xB8A4, [0x221] == 1): play TeleportWave
+        // (DS:0x9834 via 1000:3f0a snd_play_level_music) and enter Level 12 R0.
         queue_audio_event(state, AudioEvent::Teleport);
       }
       pending.has_source_door_anim = true;
@@ -960,6 +987,31 @@ bool try_enter_doorway(RuntimeState &state) {
           static_cast<std::uint8_t>(door->anim_tiles & 0xFFU);
       pending.source_tile_br =
           static_cast<std::uint8_t>((door->anim_tiles >> 8U) & 0xFFU);
+      if (is_time_machine_door && !state.clock_placed) {
+        // DOS 1000:213A..213D -> loc_2198: without the Clock placed
+        // (DS:0x0221 != 1), keep Comic inside Level 11 Room 7 and replay the
+        // door exit animation without playing TeleportWave.
+        pending.stay_in_current_room = true;
+        pending.target_level = std::uint16_t{11U};
+        pending.target_room = 7U;
+        pending.target_player_x =
+            static_cast<std::int16_t>(door->x + (door->width >> 1));
+        pending.target_player_y = door->y;
+        pending.play_level_start_audio = false;
+        pending.has_arrival_door_anim = true;
+        pending.arrival_door_x = door->x;
+        pending.arrival_door_y = door->y;
+        pending.arrival_tile_tl = door->anim_type;
+        pending.arrival_tile_bl = door->anim_param;
+        pending.arrival_tile_tr =
+            static_cast<std::uint8_t>(door->anim_tiles & 0xFFU);
+        pending.arrival_tile_br =
+            static_cast<std::uint8_t>((door->anim_tiles >> 8U) & 0xFFU);
+        pending.play_arrival_door_audio = true;
+        state.pending_room_transition = pending;
+        state.flags.level_transition_pending = true;
+        return true;
+      }
     }
     const auto dst = get_room_doorway_by_index(
         door->target_level, door->target_room, door->target_door_idx);
@@ -1198,6 +1250,107 @@ bool check_stage2_carrier_catch(RuntimeState &state) {
   state.player.is_physics_active = false;
   state.player.y_vel = 0;
   return true;
+}
+
+bool is_planar_block_visible_in_playfield(
+    std::int32_t world_x, std::int32_t world_y, std::int32_t sprite_w,
+    std::int32_t sprite_h, std::int32_t camera_x, std::int32_t camera_y,
+    std::int32_t vp_w, std::int32_t vp_h) noexcept {
+  // DOS vid_blit_planar_block (1000:7DD6..7E45): full horizontal containment,
+  // partial vertical overlap allowed.
+  const std::int32_t sx = world_x - camera_x;
+  const std::int32_t sy = world_y - camera_y;
+  return sx >= 0 && sx + sprite_w <= vp_w && sy + sprite_h > 0 && sy < vp_h;
+}
+
+void respawn_stage2_carrier_if_offscreen(RuntimeState &state) {
+  // DOS 1000:378E..385E (hud_render_all misnomer): offscreen unmounted Stage 2
+  // carrier respawn and rail catch-up when vid_blit_planar_block returns 0.
+  auto &carrier = state.carrier;
+  if (carrier.state != 1U) {
+    return;
+  }
+
+  std::uint16_t sprite_off = 0x0000U;
+  std::int16_t draw_dy = 6;
+  if (carrier.phase == 2U) {
+    sprite_off = 0x0286U;
+    draw_dy = 0;
+  } else if (carrier.phase == 3U) {
+    sprite_off = 0x050CU;
+    draw_dy = 6;
+  }
+  std::int32_t sprite_w = 32;
+  std::int32_t sprite_h = 32;
+  const auto it = std::find(state.level_sprite_offsets.begin(),
+                            state.level_sprite_offsets.end(), sprite_off);
+  if (it != state.level_sprite_offsets.end()) {
+    const std::size_t idx = static_cast<std::size_t>(
+        std::distance(state.level_sprite_offsets.begin(), it));
+    if (idx < state.level_sprites.size() &&
+        state.level_sprites[idx].width_pixels > 0U &&
+        state.level_sprites[idx].height_rows > 0U) {
+      sprite_w =
+          static_cast<std::int32_t>(state.level_sprites[idx].width_pixels);
+      sprite_h =
+          static_cast<std::int32_t>(state.level_sprites[idx].height_rows);
+    }
+  }
+
+  const std::int32_t vp_w = viewport_width_px(state);
+  const std::int32_t vp_h = viewport_height_px(state);
+  const std::int16_t draw_y = static_cast<std::int16_t>(carrier.y + draw_dy);
+  if (is_planar_block_visible_in_playfield(carrier.x, draw_y, sprite_w,
+                                           sprite_h, state.camera_x,
+                                           state.camera_y, vp_w, vp_h)) {
+    return;
+  }
+
+  if (carrier.x <= state.player.x) {
+    return; // 1000:37CF..37D3
+  }
+
+  if (state.current_room == 1U) {
+    carrier.x = 0x0000;
+    carrier.y = 0x0020;
+    carrier.vel_x = 8;
+    carrier.phase = 2U;
+  } else if (state.current_room == 0U) {
+    carrier.x = 0x00B0;
+    carrier.y = 0x00E0;
+    carrier.vel_x = 0;
+  } else {
+    return;
+  }
+
+  // 1000:3811..385E: catch-up scan along tiles <= 0x1B.
+  if (state.player.x >= 0x0AC0) {
+    return;
+  }
+  const std::int16_t target_x =
+      static_cast<std::int16_t>(state.player.x - 0x0140);
+  const std::int16_t room_h_px =
+      static_cast<std::int16_t>(state.room_grid.tile_h * 16);
+  while (carrier.x < target_x) {
+    carrier.vel_x = 8;
+    carrier.x = static_cast<std::int16_t>(carrier.x + 16);
+    carrier.y = static_cast<std::int16_t>(carrier.y - 16);
+    if (has_valid_room_grid(state.room_grid) && room_h_px > 0) {
+      for (;;) {
+        const std::int16_t tile = get_tile_or_open_at_pixels(
+            state.room_grid, static_cast<std::int16_t>(carrier.x + 16),
+            static_cast<std::int16_t>(carrier.y + 32));
+        if (tile <= 0x1B) {
+          break;
+        }
+        carrier.y = static_cast<std::int16_t>(carrier.y + 16);
+        if (carrier.y >= room_h_px) {
+          carrier.y = 0;
+          break;
+        }
+      }
+    }
+  }
 }
 
 void update_stage2_carrier(RuntimeState &state,
@@ -1632,15 +1785,21 @@ void apply_grounded_physics_tick(RuntimeState &state,
     state.player.is_airborne = false;
     state.player.is_physics_active = false;
     if (state.player.teleport_on_land) {
+      // DOS 1000:21B8..21EF: blocking 20-frame TeleportBeamOut (0x97CC), load
+      // Level 5 Room 3 at (0x28, 0x60) facing right, then 24-frame
+      // TeleportBeamIn (0x9764) and set pedestal_suppress [0x291] = 1.
       state.player.teleport_on_land = false;
-      state.player.pedestal_suppress = true;
-      queue_audio_event(state, AudioEvent::Teleport);
+      state.player.facing_right = true;
       state.pending_room_transition = PendingRoomTransition{
           .target_room = 3U,
           .target_player_x = 0x28,
           .target_level = std::uint16_t{5U},
           .target_player_y = std::int16_t{0x60},
           .play_level_start_audio = false,
+          .has_source_teleport_beam_out = true,
+          .has_arrival_teleport_beam_in = true,
+          .set_facing_right_on_arrival = true,
+          .set_pedestal_suppress_on_arrival = true,
       };
       state.flags.level_transition_pending = true;
       run_epilogue_after_movement(state, motion, collision);
@@ -1650,6 +1809,51 @@ void apply_grounded_physics_tick(RuntimeState &state,
 
   // 12e. Stage 9 slippery / ice floor check (1000:25ba..2621).
   run_stage9_ice_check(state, effective_motion, collision);
+
+  // 12f. Stage 5 Room 3 teleporter pad check (1000:2621..2656 -> 1000:2253).
+  if (state.current_level == 5U && state.current_room == 3U &&
+      state.player.y == 0x60 && state.player.x == 0x28) {
+    if (!state.player.pedestal_suppress &&
+        static_cast<std::int8_t>(state.story_script_progress) < 5) {
+      state.player.facing_right = true;
+      state.player.x = 0x28;
+      const std::uint16_t target_level =
+          world_selection_to_level(state.selected_teleporter_world);
+      const auto dst = get_room_doorway_by_index(target_level, 0U, 0U);
+      const std::int16_t spawn_x =
+          dst.has_value()
+              ? static_cast<std::int16_t>(dst->x + (dst->width >> 1))
+              : 0;
+      const std::optional<std::int16_t> spawn_y =
+          dst.has_value() ? std::optional<std::int16_t>(dst->y) : std::nullopt;
+      PendingRoomTransition pending{};
+      pending.target_level = target_level;
+      pending.target_room = 0U;
+      pending.target_player_x = spawn_x;
+      pending.target_player_y = spawn_y;
+      pending.play_level_start_audio = false;
+      pending.has_source_teleport_beam_out = true;
+      if (dst.has_value() && dst->anim_type != 0U && dst->anim_type != 0xFFU) {
+        pending.has_arrival_door_anim = true;
+        pending.arrival_door_x = dst->x;
+        pending.arrival_door_y = dst->y;
+        pending.arrival_tile_tl = dst->anim_type;
+        pending.arrival_tile_bl = dst->anim_param;
+        pending.arrival_tile_tr =
+            static_cast<std::uint8_t>(dst->anim_tiles & 0xFFU);
+        pending.arrival_tile_br =
+            static_cast<std::uint8_t>((dst->anim_tiles >> 8U) & 0xFFU);
+        pending.play_arrival_door_audio = true;
+      }
+      state.pending_room_transition = pending;
+      state.flags.level_transition_pending = true;
+      run_epilogue_after_movement(state, motion, collision);
+      return;
+    }
+  } else {
+    state.player.pedestal_suppress = false;
+  }
+
   run_epilogue_after_movement(state, motion, collision);
 }
 

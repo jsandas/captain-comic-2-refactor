@@ -31,6 +31,8 @@ void ui_render_option_list(EgaPlanarSurface &surface,
                            const RuntimeState &state);
 void ui_render_game_selection_panel(EgaPlanarSurface &surface,
                                     const RuntimeState &state);
+void step_teleporter_panel(RuntimeState &state);
+void render_teleporter_panel(EgaPlanarSurface &surface, RuntimeState &state);
 
 bool ui_show_modal_prompt_wait_key(RuntimeState &state,
                                    const std::string &prompt,

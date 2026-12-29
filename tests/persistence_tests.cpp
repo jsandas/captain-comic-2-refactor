@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "comic2/collectibles.hpp"
+#include "comic2/default_handlers.hpp"
 #include "comic2/game_state.hpp"
 #include "comic2/persistence.hpp"
 #include "comic2/resource_loader.hpp"
@@ -121,20 +122,25 @@ void test_savegame_mutation_roundtrip() {
   state.player.x_vel = 12;
   state.player.y_vel = -8;
   state.player.facing_right = false;
-  state.player.animation_state = 3;
+  state.player.is_swimming = true;
+  state.selected_teleporter_world = 4U;
   state.player.firepower = 3;
-  state.player.boots_equipped = true;
-  state.player.lantern_equipped = true;
+  state.player.pickaxe_equipped = true;
+  state.player.jetpack_equipped = true;
   state.player.wand_equipped = true;
+  state.player.fuel = 47U;
+  state.player.gems = 18U;
+  state.player.pickaxe_crystal_count = 3U;
+  state.stage_boss_alive[2] = 0U;
+  state.stage_boss_alive[14] = 0U;
+  state.unlocked_door_ptrs = {0x0253U, 0x027BU};
   expect(comic2::grant_world_collectible_to_inventory(state, 38U) &&
              comic2::grant_world_collectible_to_inventory(state, 91U) &&
              comic2::grant_world_collectible_to_inventory(state, 93U) &&
-             comic2::grant_world_collectible_to_inventory(state, 100U),
-         "granting 4 authentic keys must succeed");
+             comic2::grant_world_collectible_to_inventory(state, 100U) &&
+             comic2::grant_world_collectible_to_inventory(state, 110U),
+         "granting authentic keys & corkscrew must succeed");
   state.clock_placed = true;
-  state.player.score = 5432;
-  state.player.gems = 18;
-  state.player.lives = 5;
   state.current_level = 1;
   state.current_room = 3;
   state.story_script_progress = 4;
@@ -143,9 +149,19 @@ void test_savegame_mutation_roundtrip() {
   comic2::savegame_write_snapshot(state, bytes);
   expect(bytes.size() == comic2::kDosSavegameSize,
          "savegame_write_snapshot should emit 3,127 bytes");
+  expect(bytes[comic2::kDosMappedObjectsBytes + 18U] == 7U &&
+             bytes[comic2::kDosMappedObjectsBytes + 19U] == 4U,
+         "DS:0x0222 fuel must be stored as unpacked BCD (47 -> 0x0407)");
+  expect(bytes[comic2::kDosMappedObjectsBytes + 20U] == 8U &&
+             bytes[comic2::kDosMappedObjectsBytes + 21U] == 1U,
+         "DS:0x0224 gems must be stored as unpacked BCD (18 -> 0x0108)");
+  expect(bytes[comic2::kDosMappedObjectsBytes + 23U] == 0x50U &&
+             bytes[comic2::kDosMappedObjectsBytes + 24U] == 0x01U,
+         "DS:0x0227 magic must always be 0x0150");
 
   comic2::RuntimeState loaded = comic2::make_default_runtime_state();
-  comic2::savegame_read_snapshot(loaded, bytes);
+  expect(comic2::savegame_read_snapshot(loaded, bytes),
+         "valid 0x0150 savegame must load");
 
   expect(loaded.player.x == 320, "mutated x should roundtrip");
   expect(loaded.player.y == 128, "mutated y should roundtrip");
@@ -155,30 +171,45 @@ void test_savegame_mutation_roundtrip() {
          "mutated story_script_progress should roundtrip");
   expect(loaded.player.facing_right == false,
          "mutated facing direction should roundtrip");
-  expect(loaded.player.animation_state == 3,
-         "mutated animation state should roundtrip");
+  expect(loaded.player.is_swimming == true,
+         "DS:0x0219 is_swimming should roundtrip");
+  expect(loaded.selected_teleporter_world == 4U,
+         "DS:0x021A selected_teleporter_world should roundtrip");
   expect(loaded.player.firepower == 3, "mutated firepower should roundtrip");
-  expect(loaded.player.boots_equipped == true,
-         "mutated boots should roundtrip");
-  expect(loaded.progression.boots_acquired == true,
-         "mutated boots progression should roundtrip");
-  expect(loaded.player.lantern_equipped == true,
-         "mutated lantern should roundtrip");
-  expect(loaded.progression.lantern_acquired == true,
-         "mutated lantern progression should roundtrip");
+  expect(loaded.player.pickaxe_equipped == true,
+         "DS:0x021D pickaxe_equipped should roundtrip");
+  expect(loaded.player.jetpack_equipped == true,
+         "DS:0x021E jetpack_equipped should roundtrip");
   expect(loaded.player.wand_equipped == true, "mutated wand should roundtrip");
   expect(loaded.progression.wand_acquired == true,
          "mutated wand progression should roundtrip");
+  expect(loaded.player.corkscrew_equipped == true,
+         "corkscrew should reconstruct from world_items");
   expect(loaded.player.key_count == 4, "mutated key count should roundtrip");
   expect(loaded.progression.keys_collected == 4,
          "mutated keys progression should roundtrip");
   expect(loaded.clock_placed == true,
          "mutated clock_placed (tail +17) should roundtrip");
-  expect(loaded.player.score == 5432, "mutated score should roundtrip");
-  expect(loaded.player.gems == 18, "mutated gems should roundtrip");
-  expect(loaded.player.lives == 5, "mutated lives should roundtrip");
+  expect(loaded.player.fuel == 47U, "BCD fuel (DS:0x0222) should roundtrip");
+  expect(loaded.player.gems == 18U, "BCD gems (DS:0x0224) should roundtrip");
+  expect(loaded.player.pickaxe_crystal_count == 3U,
+         "DS:0x0226 crystals shattered should roundtrip");
+  expect(loaded.stage_boss_alive[2] == 0U &&
+             loaded.stage_boss_alive[14] == 0U &&
+             loaded.stage_boss_alive[0] == 1U,
+         "DS:0x0229..0x0237 boss-alive flags should roundtrip");
+  expect(loaded.unlocked_door_ptrs.size() == 2U &&
+             loaded.unlocked_door_ptrs[0] == 0x0253U &&
+             loaded.unlocked_door_ptrs[1] == 0x027BU,
+         "DS:0x0253..0x028E unlocked doors should roundtrip");
   expect(loaded.current_level == 1, "mutated level should roundtrip");
   expect(loaded.current_room == 3, "mutated room should roundtrip");
+
+  // Reject bad magic (DS:0x0227 != 0x0150)
+  bytes[comic2::kDosMappedObjectsBytes + 23U] = 0x10U;
+  comic2::RuntimeState bad_magic = comic2::make_default_runtime_state();
+  expect(!comic2::savegame_read_snapshot(bad_magic, bytes),
+         "savegame_read_snapshot must reject invalid magic != 0x0150");
 }
 
 void test_reference_original_frcfg_roundtrip() {
@@ -296,7 +327,7 @@ void test_disk_file_io_helpers() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
   state.player.x = 448;
   state.player.y = 120;
-  state.player.score = 7777;
+  state.player.fuel = 77U;
 
   expect(comic2::savegame_write_snapshot_file(state, save_path),
          "savegame_write_snapshot_file should succeed");
@@ -307,7 +338,7 @@ void test_disk_file_io_helpers() {
   expect(comic2::savegame_read_snapshot_file(loaded_state, save_path),
          "savegame_read_snapshot_file should succeed");
   expect(loaded_state.player.x == 448, "file-loaded X should match");
-  expect(loaded_state.player.score == 7777, "file-loaded score should match");
+  expect(loaded_state.player.fuel == 77U, "file-loaded fuel should match");
 
   // 2. Config file I/O
   state.dos_config.player_count = 1;
@@ -349,41 +380,51 @@ void test_config_roundtrip_preserves_settings() {
   state.ui.music_volume = 0x05;
   state.ui.sfx_volume = 0x07;
   state.ui.display_scale = 0x02;
+  state.dos_config.player_count = 2;
+  state.dos_config.player_awards[0] = 3;
+  state.dos_config.player_awards[1] = 6;
 
   std::vector<std::uint8_t> bytes;
   comic2::cfg_save_options(state, bytes);
-  expect(bytes.size() >= 3, "config save should write at least three bytes");
+  expect(bytes.size() == comic2::kDosConfigSize,
+         "config save should write 102 bytes");
+  expect(bytes[82 + 4 * 2] == 3 && bytes[82 + 4 * 2 + 1] == 0 &&
+             bytes[82 + 5 * 2] == 6 && bytes[82 + 5 * 2 + 1] == 0,
+         "FR.CFG must never overwrite records[4..5] with volume/display_scale");
 
   comic2::RuntimeState loaded = comic2::make_default_runtime_state();
   comic2::cfg_load_options_or_defaults(loaded, bytes);
-  expect(loaded.ui.music_volume == 0x05, "music volume should roundtrip");
-  expect(loaded.ui.sfx_volume == 0x07, "sfx volume should roundtrip");
-  expect(loaded.ui.display_scale == 0x02, "display scale should roundtrip");
+  expect(loaded.dos_config.player_awards[0] == 3 &&
+             loaded.dos_config.player_awards[1] == 6,
+         "FR.CFG player awards should roundtrip cleanly");
+  expect(loaded.ui.music_volume == 0x04 && loaded.ui.sfx_volume == 0x04 &&
+             loaded.ui.display_scale == 0x01,
+         "FR.CFG must keep host audio/scale defaults separate from DOS awards");
 }
 
 void test_snapshot_roundtrip_preserves_state() {
   comic2::RuntimeState state = comic2::make_default_runtime_state();
-  state.player.score = 0x1234;
-  state.player.gems = 0x07;
-  state.player.lives = 0x03;
-  state.player.hp = 0x09;
+  state.player.fuel = 34;
+  state.player.gems = 7;
+  state.player.firepower = 3;
+  state.selected_teleporter_world = 2;
   state.current_level = 2;
   state.current_room = 4;
-  state.ui.menu_state = comic2::MenuState::Options;
 
   std::vector<std::uint8_t> bytes;
   comic2::savegame_write_snapshot(state, bytes);
   expect(!bytes.empty(), "snapshot writer should emit data");
 
   comic2::RuntimeState loaded = comic2::make_default_runtime_state();
-  comic2::savegame_read_snapshot(loaded, bytes);
+  expect(comic2::savegame_read_snapshot(loaded, bytes),
+         "snapshot reader should succeed");
   expect(loaded.current_level == 2, "level should roundtrip");
   expect(loaded.current_room == 4, "room should roundtrip");
-  expect(loaded.player.score == 0x1234, "score should roundtrip");
-  expect(loaded.player.gems == 0x07, "gems should roundtrip");
-  expect(loaded.player.lives == 0x03, "lives should roundtrip");
-  expect(loaded.ui.menu_state == comic2::MenuState::Options,
-         "menu state should roundtrip");
+  expect(loaded.player.fuel == 34, "fuel should roundtrip");
+  expect(loaded.player.gems == 7, "gems should roundtrip");
+  expect(loaded.player.firepower == 3, "firepower should roundtrip");
+  expect(loaded.selected_teleporter_world == 2,
+         "selected_teleporter_world should roundtrip");
 }
 
 void test_config_loader_stops_at_truncated_payload() {
@@ -407,10 +448,9 @@ void test_savegame_slots_000_to_005_and_high_score_awards_roundtrip() {
     comic2::RuntimeState state = comic2::make_default_runtime_state();
     state.player.x = static_cast<std::int16_t>(96 + slot * 32);
     state.player.y = static_cast<std::int16_t>(64 + slot * 8);
-    state.player.score = static_cast<std::uint16_t>(1000 + slot * 250);
-    state.player.corkscrew_equipped = (slot % 2 == 0);
-    state.player.boots_equipped = (slot >= 1U);
-    state.player.lantern_equipped = (slot >= 2U);
+    state.player.fuel = static_cast<std::uint8_t>(20 + slot * 10);
+    state.player.pickaxe_equipped = (slot % 2 == 0);
+    state.player.jetpack_equipped = (slot >= 1U);
     state.player.wand_equipped = (slot >= 3U);
     state.current_level = static_cast<std::uint16_t>(slot);
     state.current_room = static_cast<std::uint16_t>(slot % 3U);
@@ -424,19 +464,17 @@ void test_savegame_slots_000_to_005_and_high_score_awards_roundtrip() {
     comic2::RuntimeState loaded = comic2::make_default_runtime_state();
     expect(comic2::savegame_read_slot_file(loaded, temp_dir, slot),
            "savegame_read_slot_file must succeed for GAME.000..005");
-    expect(loaded.player.x == state.player.x &&
-               loaded.player.y == state.player.y &&
-               loaded.player.score == state.player.score &&
-               loaded.player.corkscrew_equipped ==
-                   state.player.corkscrew_equipped &&
-               loaded.player.boots_equipped == state.player.boots_equipped &&
-               loaded.player.lantern_equipped ==
-                   state.player.lantern_equipped &&
-               loaded.player.wand_equipped == state.player.wand_equipped &&
-               loaded.current_level == state.current_level &&
-               loaded.current_room == state.current_room,
-           "GAME.000..005 slot roundtrip must preserve all player and "
-           "equipment fields");
+    expect(
+        loaded.player.x == state.player.x &&
+            loaded.player.y == state.player.y &&
+            loaded.player.fuel == state.player.fuel &&
+            loaded.player.pickaxe_equipped == state.player.pickaxe_equipped &&
+            loaded.player.jetpack_equipped == state.player.jetpack_equipped &&
+            loaded.player.wand_equipped == state.player.wand_equipped &&
+            loaded.current_level == state.current_level &&
+            loaded.current_room == state.current_room,
+        "GAME.000..005 slot roundtrip must preserve all player and "
+        "equipment fields");
   }
 
   // Verify FR.CFG player_awards (ds_high_scores_buffer records[4..8]) roundtrip
@@ -539,8 +577,11 @@ void test_clock_placed_and_key_count_independent_and_canonical_world_items() {
   // world_items without reloading a room must NOT be overwritten on save.
   {
     std::vector<std::uint8_t> legacy(comic2::kDosSavegameSize, 0U);
+    legacy[comic2::kDosMappedObjectsBytes + 23U] = 0x50U;
+    legacy[comic2::kDosMappedObjectsBytes + 24U] = 0x01U;
     comic2::RuntimeState state = comic2::make_default_runtime_state();
-    comic2::savegame_read_snapshot(state, legacy);
+    expect(comic2::savegame_read_snapshot(state, legacy),
+           "legacy savegame with valid 0x0150 magic must load");
     expect(state.mapped_objects.size() == 250U,
            "legacy load populates mapped_objects");
     state.world_items[5].level = comic2::kCollectibleLevelCollected;
@@ -602,4 +643,18 @@ void run_persistence_tests() {
   test_savegame_slots_000_to_005_and_high_score_awards_roundtrip();
   test_savegame_read_snapshot_floor_snaps_unaligned_x();
   test_clock_placed_and_key_count_independent_and_canonical_world_items();
+
+  // Unlocked doors must persist across level entry transitions.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.unlocked_door_ptrs = {0x0253U, 0x027BU};
+    comic2::PendingRoomTransition pending{.target_room = 0U,
+                                          .target_player_x = 0,
+                                          .target_level = std::uint16_t{1U}};
+    state.pending_room_transition = pending;
+    state.flags.level_transition_pending = true;
+    comic2::handle_level_transition(state);
+    expect(state.unlocked_door_ptrs.size() == 2U,
+           "unlocked_door_ptrs must persist across level transitions");
+  }
 }

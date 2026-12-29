@@ -1840,6 +1840,157 @@ void ui_render_game_selection_panel(EgaPlanarSurface &surface,
   }
 }
 
+void step_teleporter_panel(RuntimeState &state) {
+  // DOS 1000:66E3..6779 -> 1000:2323..2340: Stage 5 R3 6-zone teleporter panel
+  // (2x3 grid navigation, Jump/Fire/Enter/ESC exits to pedestal (0x288, 0x70)).
+  if (!state.ui.teleporter_panel_active) {
+    return;
+  }
+
+  std::uint16_t world =
+      std::min<std::uint16_t>(state.selected_teleporter_world, 5U);
+  bool move_up = false;
+  bool move_down = false;
+  bool move_left = false;
+  bool move_right = false;
+  bool confirm = false;
+
+  if (state.input.sdl_keyboard_active) {
+    const std::uint8_t sc = state.input.last_dos_scancode;
+    if (sc != 0U) {
+      if (sc == state.key_bindings.up) {
+        move_up = true;
+      } else if (sc == state.key_bindings.down) {
+        move_down = true;
+      } else if (sc == state.key_bindings.left) {
+        move_left = true;
+      } else if (sc == state.key_bindings.right) {
+        move_right = true;
+      } else if (sc == state.key_bindings.jump ||
+                 sc == state.key_bindings.fire || sc == 0x1CU || sc == 0x01U) {
+        confirm = true;
+      }
+      state.input.last_dos_scancode = 0U;
+    }
+  } else {
+    if (state.input.up_pressed) {
+      move_up = true;
+      state.input.up_pressed = false;
+    } else if (state.input.down_pressed) {
+      move_down = true;
+      state.input.down_pressed = false;
+    } else if (state.input.left_pressed) {
+      move_left = true;
+      state.input.left_pressed = false;
+    } else if (state.input.right_pressed) {
+      move_right = true;
+      state.input.right_pressed = false;
+    } else if (state.input.jump_pressed || state.input.fire_pressed ||
+               state.input.last_dos_scancode == 0x1CU ||
+               state.input.last_dos_scancode == 0x01U) {
+      // DOS 1000:670C..6725: only Jump, Fire, Enter (0x1C), or ESC (0x01)
+      // confirm/exit the teleporter panel; pause is not in the input mask.
+      confirm = true;
+      state.input.jump_pressed = false;
+      state.input.fire_pressed = false;
+      state.input.last_dos_scancode = 0U;
+    }
+  }
+
+  if (move_up && world > 2U) {
+    world = static_cast<std::uint16_t>(world - 3U);
+  } else if (move_down && world < 3U) {
+    world = static_cast<std::uint16_t>(world + 3U);
+  } else if (move_left && world != 0U && world != 3U) {
+    world = static_cast<std::uint16_t>(world - 1U);
+  } else if (move_right && world != 2U && world != 5U) {
+    world = static_cast<std::uint16_t>(world + 1U);
+  }
+  state.selected_teleporter_world = world;
+
+  if (confirm) {
+    state.ui.teleporter_panel_active = false;
+    state.input.last_dos_scancode = 0U; // DOS 1000:6771
+    // DOS 1000:6777 -> 1000:2323..233E -> 1000:227B..2320: force room reload
+    // (setting [0x6FA]=0xFFFF), place Comic at pedestal (0x288, 0x70), and run
+    // the full spr_animate_player reset sequence.
+    execute_dos_room_spawn_reset(state, state.current_level, state.current_room,
+                                 /*spawn_x=*/0x288, /*spawn_y=*/0x70,
+                                 /*force_level_reload=*/true);
+    state.player.door_cooldown = 5U;
+  }
+}
+
+void render_teleporter_panel(EgaPlanarSurface &surface, RuntimeState &state) {
+  // DOS 1000:677A..6805: Stage 5 R3 6-zone teleporter panel renderer.
+  state.palette.loaded = true;
+  state.palette.entries = make_default_ega_palette();
+  apply_teleporter_panel_palette_script(state.palette.entries,
+                                        state.palette.cycle_ticks);
+
+  if (state.bezel_frame.has_value() &&
+      can_blit_opaque_image(surface, 0, 0, *state.bezel_frame)) {
+    gfx_rle_blit_opaque_4plane(surface, 0, 0, *state.bezel_frame);
+  }
+
+  static constexpr std::array<const char *, 6> kWorldNames = {
+      "NATURE", "MAGIC", "TIME", "ICE", "TECHNO", "DREAMS",
+  };
+  struct WorldButtonPos {
+    std::size_t x;
+    std::size_t y;
+  };
+  // DS:0x9E90 button coordinates
+  static constexpr std::array<WorldButtonPos, 6> kWorldButtons = {{
+      {24, 24},
+      {88, 24},
+      {152, 24},
+      {24, 112},
+      {88, 112},
+      {152, 112},
+  }};
+
+  const std::size_t world_idx = std::min<std::size_t>(
+      static_cast<std::size_t>(state.selected_teleporter_world), 5U);
+
+  if (state.menu_panel.has_value() &&
+      can_blit_opaque_image(surface, 8, 8, *state.menu_panel)) {
+    gfx_rle_blit_opaque_4plane(surface, 8, 8, *state.menu_panel);
+  } else {
+    draw_rect(surface, 8, 8, kPlayfieldWidth, kPlayfieldHeight, 0x08U);
+  }
+
+  if (state.menu_buttons.size() >= 2U &&
+      can_make_masked_sprite_image(state.menu_buttons[0]) &&
+      can_make_masked_sprite_image(state.menu_buttons[1])) {
+    const auto selected_img = make_masked_sprite_image(state.menu_buttons[0]);
+    const auto unselected_img = make_masked_sprite_image(state.menu_buttons[1]);
+    for (std::size_t i = 0; i < kWorldButtons.size(); ++i) {
+      const auto &btn = (i == world_idx) ? selected_img : unselected_img;
+      if (kWorldButtons[i].x < surface.width_pixels() &&
+          kWorldButtons[i].y < surface.height_rows()) {
+        gfx_rle_blit_masked_or_4plane(surface, kWorldButtons[i].x,
+                                      kWorldButtons[i].y, btn);
+      }
+    }
+  }
+
+  // Clear text box at (0x88, 0x5A) = (136, 90), 48x8 (0x30 x 0x08) to black,
+  // then draw world name in color 0x09 (1000:6798..67DC).
+  draw_rect(surface, 136, 90, 48, 8, 0x00U);
+  blit_string(surface, 136, 90, kWorldNames[world_idx], 0x09U);
+
+  // Blit selected 32x16 realm icon at (0x60, 0x4C) = (96, 76)
+  // (1000:67DE..67FA).
+  const auto &icons = get_embedded_teleporter_realm_icons();
+  if (world_idx < icons.size() &&
+      can_blit_opaque_image(surface, 96, 76, icons[world_idx])) {
+    gfx_rle_blit_opaque_4plane(surface, 96, 76, icons[world_idx]);
+  }
+
+  hud_render_overlay(surface, state);
+}
+
 // cppcheck-suppress unusedFunction ; reserved for Phase 10
 bool ui_show_modal_prompt_wait_key(RuntimeState &state,
                                    const std::string &prompt,
@@ -3138,9 +3289,13 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
           state.player.animation_state = 0U;
           state.player.invuln_ticks = 0U;
           if (!state.assets_root.empty()) {
-            load_room_tilemap_from_asset_root(state, state.assets_root,
-                                              state.current_level,
-                                              state.current_room);
+            // DOS initializes [0x6FA] = 0xFFFF before the initial room load, so
+            // Level 5 save starts still evaluate map_parse_room_header.
+            state.current_level = 0xFFFFU;
+            if (!load_room_tilemap_from_asset_root(state, state.assets_root,
+                                                   spawn_level, spawn_room)) {
+              state.current_level = spawn_level;
+            }
             const std::int32_t vp_w =
                 state.bezel_frame.has_value() ? kPlayfieldWidth : 320;
             const std::int32_t vp_h =
@@ -3253,6 +3408,7 @@ bool update_game_lifecycle(RuntimeState &state, const InputState &input,
       // 1000:3C13) run outside game_main_loop.
       const bool can_pause =
           !state.ui.npc_dialog_active && !state.ui.inventory_bar_active &&
+          !state.ui.teleporter_panel_active && !state.finale_cutscene.active &&
           !state.door_animation.active() && !state.transition_state.active &&
           state.player.death_freeze_ticks == 0U && !state.ui.modal_active;
       const bool esc_pressed =

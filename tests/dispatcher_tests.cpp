@@ -12,6 +12,7 @@
 #include "comic2/game_state.hpp"
 #include "comic2/level_data.hpp"
 #include "comic2/player_controller.hpp"
+#include "comic2/renderer.hpp"
 #include "comic2/room_loader.hpp"
 #include "comic2/ui.hpp"
 
@@ -1514,32 +1515,28 @@ void test_transition_zone_vertical_warp_vehicle_coast_and_swim() {
            "stationary idle player at interior zone must not ping-pong");
   }
 
-  // 2. Interior zone warp (x_vel == 0, no horizontal input).
+  // 2. Interior zone entry (x_vel == 0, no horizontal input).
   {
     comic2::RuntimeState warp_state;
     warp_state.current_level = 0;
     warp_state.current_room = 1;
     warp_state.level_data = comic2::get_level_runtime_data(0);
     warp_state.room_grid = make_open_grid(64, 40);
-    warp_state.player.x = 64;
-    warp_state.player.y = 96;
+    warp_state.player.x = 992;
+    warp_state.player.y = 544;
     warp_state.room_entrance_x = 64;
     warp_state.room_entrance_y = 96;
     warp_state.player.is_airborne = false;
     warp_state.player.is_physics_active = false;
-    warp_state.player.wand_equipped = true;
-    warp_state.warp_beacon = std::pair<std::int16_t, std::int16_t>{992, 544};
-    warp_state.input.teleport_pressed = true;
     const auto tick = dispatcher.run_tick(warp_state);
     expect(tick.stage == comic2::DispatchStage::InputHandling,
-           "grounded warp tick should execute InputHandling stage");
-    expect(
-        warp_state.flags.level_transition_pending &&
-            warp_state.pending_room_transition.has_value() &&
-            warp_state.pending_room_transition->target_level ==
-                std::optional<std::uint16_t>(1U) &&
-            warp_state.pending_room_transition->target_room == 0U,
-        "warping into interior zone with x_vel == 0 must trigger transition");
+           "grounded interior-zone tick should execute InputHandling stage");
+    expect(warp_state.flags.level_transition_pending &&
+               warp_state.pending_room_transition.has_value() &&
+               warp_state.pending_room_transition->target_level ==
+                   std::optional<std::uint16_t>(1U) &&
+               warp_state.pending_room_transition->target_room == 0U,
+           "interior zone with x_vel == 0 must trigger transition");
   }
 
   // 3. Symmetric vehicle exemption on both left and right edges.
@@ -3480,6 +3477,263 @@ void test_swimming_transition_into_dry_room_exits_on_first_tick() {
          "exiting swimming in a dry room must queue WaterSplashOut");
 }
 
+void test_projectile_wall_trigger_and_impact_spark() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.level_data = comic2::get_level_runtime_data(0U);
+  state.tile_ceiling_threshold = 30U;
+  state.has_loaded_tile_thresholds = true;
+  state.room_grid.tile_w = 16U;
+  state.room_grid.tile_h = 8U;
+  state.room_grid.row_pointers = {0, 16, 32, 48, 64, 80, 96, 112};
+  state.room_grid.tile_data.assign(16U * 8U, 0x50U);
+  // Level 0 projectile_trigger: tile 25 -> 139.
+  comic2::set_tile_at_coords(state.room_grid, 4, 2, 25U);
+
+  // In-viewport hit triggers type-1 transient effect and spark.
+  state.projectiles.push_back(comic2::ProjectileState{
+      .x = 50, .y = 32, .x_vel = 16, .y_vel = 0, .active = true});
+  comic2::ProjectileBounds bounds{0, 256, 0, 128};
+  comic2::advance_runtime_projectiles(state, bounds, 0, 0, 208, 160);
+  expect(!state.projectiles[0].active,
+         "projectile must deactivate on wall hit");
+  expect(state.projectile_impact_sparks.size() == 1U &&
+             state.projectile_impact_sparks[0].x == 66 &&
+             state.projectile_impact_sparks[0].y == 32,
+         "in-viewport wall hit must record exact impact spark world coords");
+  // Verify bezel playfield offset (8, 8) applies uniformly to spark rendering
+  // (matching DOS 1000:5E38..5E3B and fireball 1000:5DDB..5DDE).
+  {
+    comic2::Ega4PlaneImage bezel{};
+    bezel.width_bytes = 40U;
+    bezel.height_rows = 200U;
+    bezel.row_span_bytes = 8000U;
+    for (auto &plane : bezel.planes) {
+      plane.assign(8000U, 0x00U);
+    }
+    state.bezel_frame = bezel;
+    state.camera_x = 0;
+    state.camera_y = 0;
+    comic2::EgaPlanarSurface frame(320, 200);
+    frame.clear(0x00U);
+    comic2::draw_runtime_projectile_sprites(frame, state, comic2::kPlayfieldX,
+                                            comic2::kPlayfieldY);
+    bool saw_spark_at_bezel_offset = false;
+    bool saw_spark_outside_bezel_offset = false;
+    for (std::size_t y = 0; y < 200U; ++y) {
+      for (std::size_t x = 0; x < 320U; ++x) {
+        const std::uint8_t b0 = frame.get_plane_byte(0, x / 8U, y);
+        const std::uint8_t b1 = frame.get_plane_byte(1, x / 8U, y);
+        const std::uint8_t b2 = frame.get_plane_byte(2, x / 8U, y);
+        const std::uint8_t b3 = frame.get_plane_byte(3, x / 8U, y);
+        const std::uint8_t bit = static_cast<std::uint8_t>(0x80U >> (x % 8U));
+        if (((b0 | b1 | b2 | b3) & bit) != 0U) {
+          if (x >= 74U && x < 82U && y >= 40U && y < 48U) {
+            saw_spark_at_bezel_offset = true;
+          } else {
+            saw_spark_outside_bezel_offset = true;
+          }
+        }
+      }
+    }
+    expect(saw_spark_at_bezel_offset && !saw_spark_outside_bezel_offset,
+           "impact spark must render strictly within (66+8, 32+8)..(73+8, "
+           "39+8) under bezel offset");
+    state.bezel_frame.reset();
+  }
+  expect(state.transient_tile_effects[0].type == 1U &&
+             state.transient_tile_effects[0].replacement_tile == 139U &&
+             state.transient_tile_effects[0].x == 64 &&
+             state.transient_tile_effects[0].y == 32,
+         "in-viewport wall hit must spawn Level 0 projectile_trigger effect");
+
+  // Commit replacement tile after 3 ticks.
+  comic2::update_transient_tile_effects(state);
+  comic2::update_transient_tile_effects(state);
+  comic2::update_transient_tile_effects(state);
+  expect(comic2::get_tile_at_pixels(state.room_grid, 64, 32) == 139U,
+         "transient effect must commit replacement tile 139 after 3 ticks");
+
+  // Out-of-viewport hit must NOT trigger breakable wall or spark.
+  comic2::set_tile_at_coords(state.room_grid, 14, 2, 25U);
+  state.projectiles.clear();
+  state.projectiles.push_back(comic2::ProjectileState{
+      .x = 210, .y = 32, .x_vel = 16, .y_vel = 0, .active = true});
+  comic2::advance_runtime_projectiles(state, bounds, 0, 0, 208, 160);
+  expect(state.projectile_impact_sparks.empty(),
+         "out-of-viewport projectile must not record impact spark");
+  expect(comic2::get_tile_at_pixels(state.room_grid, 224, 32) == 25U,
+         "out-of-viewport projectile must not trigger wall break");
+}
+
+void test_time_machine_clock_placed_gate() {
+  // Without clock_placed: door stays in Level 11 Room 7 without Teleport SFX.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.current_level = 11U;
+    state.current_room = 7U;
+    state.player.x = 656;
+    state.player.y = 96;
+    state.player.key_mask = 0x07FFU;
+    state.unlocked_door_ptrs = {0x027BU};
+    state.clock_placed = false;
+    state.input.up_pressed = true;
+    state.audio.pending_events.clear();
+    expect(comic2::try_enter_doorway(state),
+           "Time Machine door should respond to Up");
+    expect(state.flags.level_transition_pending &&
+               state.pending_room_transition.has_value() &&
+               state.pending_room_transition->stay_in_current_room &&
+               state.pending_room_transition->target_level == 11U &&
+               state.pending_room_transition->target_room == 7U,
+           "without clock_placed, Time Machine door must stay in L11 R7");
+    for (const auto ev : state.audio.pending_events) {
+      expect(ev != comic2::AudioEvent::Teleport,
+             "without clock_placed, Time Machine door must not play Teleport");
+    }
+    comic2::handle_level_transition(state);
+    expect(state.door_animation.phase ==
+               comic2::DoorAnimationPhase::SlidingEnter,
+           "stay_in_current_room starts SlidingEnter");
+    for (int i = 0; i < 6; ++i) {
+      comic2::handle_level_transition(state);
+    }
+    expect(state.current_level == 11U && state.current_room == 7U,
+           "after stay_in_current_room animation, Comic stays in L11 R7");
+  }
+
+  // With clock_placed: transitions to Level 12 Room 0 with Teleport SFX.
+  {
+    comic2::RuntimeState state = comic2::make_default_runtime_state();
+    state.current_level = 11U;
+    state.current_room = 7U;
+    state.player.x = 656;
+    state.player.y = 96;
+    state.player.key_mask = 0x07FFU;
+    state.unlocked_door_ptrs = {0x027BU};
+    state.clock_placed = true;
+    state.input.up_pressed = true;
+    state.audio.pending_events.clear();
+    expect(comic2::try_enter_doorway(state),
+           "Time Machine door with clock_placed should respond to Up");
+    expect(state.flags.level_transition_pending &&
+               state.pending_room_transition.has_value() &&
+               !state.pending_room_transition->stay_in_current_room &&
+               state.pending_room_transition->target_level == 12U &&
+               state.pending_room_transition->target_room == 0U,
+           "with clock_placed, Time Machine door must transition to L12 R0");
+    bool saw_teleport = false;
+    for (const auto ev : state.audio.pending_events) {
+      if (ev == comic2::AudioEvent::Teleport) {
+        saw_teleport = true;
+      }
+    }
+    expect(saw_teleport,
+           "with clock_placed, Time Machine door must play Teleport SFX");
+  }
+}
+
+void test_stage2_carrier_offscreen_respawn_and_vehicle_rendering() {
+  comic2::RuntimeState state = comic2::make_default_runtime_state();
+  state.current_level = 2U;
+  state.current_room = 0U;
+  state.camera_x = 400;
+  state.camera_y = 0;
+  state.player.x = 0x0240;
+  state.player.y = 128;
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 8, .x = 800, .y = 64};
+  state.room_grid.tile_w = 64U;
+  state.room_grid.tile_h = 16U;
+  state.room_grid.row_pointers.resize(16U);
+  for (std::size_t r = 0; r < 16U; ++r) {
+    state.room_grid.row_pointers[r] = static_cast<std::uint16_t>(r * 64U);
+  }
+  state.room_grid.tile_data.assign(64U * 16U, 0x50U);
+  // Put rail tiles <= 0x1B on row 8 (y = 128).
+  for (std::uint16_t c = 0; c < 64U; ++c) {
+    comic2::set_tile_at_coords(state.room_grid, c, 8U, 0x19U);
+  }
+
+  comic2::respawn_stage2_carrier_if_offscreen(state);
+  expect(state.carrier.x == 0x0100 && state.carrier.vel_x == 8 &&
+             state.carrier.y == 0x60,
+         "offscreen Stage 2 R0 carrier must respawn & catch up along rail");
+
+  // Verify vehicle sprite rendering blits pixels using level_sprite_offsets.
+  comic2::MaskedSpriteRecord vehicle{};
+  vehicle.width_pixels = 32U;
+  vehicle.height_rows = 32U;
+  vehicle.image_data_off = 128U;
+  vehicle.mask_bytes.assign(128U, 0x00U);
+  for (auto &plane : vehicle.planes) {
+    plane.assign(128U, 0xFFU);
+  }
+  state.level_sprite_offsets = {0x0000U, 0x0286U, 0x050CU, 0x0792U, 0x0A18U};
+  state.level_sprites.assign(5U, vehicle);
+  state.camera_x = 0;
+  state.camera_y = 0;
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 32, .y = 32};
+  comic2::EgaPlanarSurface frame(320, 200);
+  frame.clear(0x00U);
+  comic2::render_bootstrap_surface(frame, state);
+  expect(frame.get_plane_byte(0, 4, 32) == 0xFFU,
+         "unmounted Stage 2 carrier must render at (32, 32)");
+
+  // Mounted Stage 9 minecart rendering.
+  state.carrier = comic2::CarrierState{};
+  state.minecart = comic2::MinecartState{
+      .state = 2U, .vel_y_dir = 0, .vel_y = 0, .x = 64, .y = 48};
+  frame.clear(0x00U);
+  comic2::render_bootstrap_surface(frame, state);
+  expect(frame.get_plane_byte(0, 8, 48) == 0xFFU,
+         "mounted Stage 9 minecart must render at (64, 48)");
+
+  // Partial horizontal clipping triggers respawn via render_bootstrap_surface
+  // (DOS vid_blit_planar_block returns 0 at 1000:7DDA/7DE5), while partial
+  // vertical clipping stays visible and does NOT respawn.
+  state.minecart = comic2::MinecartState{};
+  comic2::Ega4PlaneImage bezel{};
+  bezel.width_bytes = 40U;
+  bezel.height_rows = 200U;
+  bezel.row_span_bytes = 8000U;
+  for (auto &plane : bezel.planes) {
+    plane.assign(8000U, 0x00U);
+  }
+  state.bezel_frame = bezel;
+  state.camera_x = 400;
+  state.camera_y = 0;
+  state.player.x = 0x0240;
+  state.player.y = 128;
+  // Horizontal partial clip on right edge: rel_x = 184, 184 + 32 = 216 > 208.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 8, .x = 584, .y = 64};
+  comic2::render_bootstrap_surface(frame, state);
+  expect(state.carrier.x == 0x0100 && state.carrier.y == 0x60,
+         "render_bootstrap_surface must respawn carrier on horizontal partial "
+         "clip");
+
+  // Vertical partial clip on top edge: rel_x = 100 (fully inside), rel_y = -16,
+  // -16 + 32 = 16 > 0 -> stays visible and must not respawn.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 500, .y = 0};
+  state.camera_x = 400;
+  state.camera_y = 16;
+  comic2::render_bootstrap_surface(frame, state);
+  expect(state.carrier.x == 500 && state.carrier.y == 0,
+         "vertical partial clip must remain visible and not respawn carrier");
+
+  // Dispatcher run_tick triggers carrier respawn after update/combat stages.
+  state.carrier = comic2::CarrierState{
+      .state = 1U, .phase = 2U, .vel_x = 0, .x = 800, .y = 64};
+  state.camera_x = 400;
+  state.camera_y = 0;
+  comic2::GameDispatcher disp = comic2::make_default_game_dispatcher();
+  disp.run_tick(state);
+  expect(state.carrier.x == 0x0100 && state.carrier.y == 0x60,
+         "dispatcher.run_tick must run Stage 2 carrier offscreen respawn");
+}
+
 } // namespace
 
 void run_dispatcher_tests() {
@@ -3553,4 +3807,7 @@ void run_dispatcher_tests() {
   test_npc_921b_remaps_level0_to_level4_after_progress3();
   test_npc_dialog_clears_stale_enter_and_modal_confirmed();
   test_swimming_transition_into_dry_room_exits_on_first_tick();
+  test_projectile_wall_trigger_and_impact_spark();
+  test_time_machine_clock_placed_gate();
+  test_stage2_carrier_offscreen_respawn_and_vehicle_rendering();
 }
